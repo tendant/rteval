@@ -1,6 +1,6 @@
 # Vendor-Agnostic Realtime AI Evaluation & Stress Testing System
 
-**Status:** Final design review\
+**Status:** Approved for implementation (review resolutions folded in 2026-09-19)\
 **Primary implementation:** Go\
 **Specialized evaluators:** Python\
 **Initial scope:** ASR, TTS, translation, speech-to-speech, voice/live
@@ -384,6 +384,16 @@ oracles:
   - no_error
 ```
 
+### Step semantics
+
+-   `wait_for` only matches timeline events recorded **after the step
+    began** (a per-step cursor). A stale `agent.audio.started` from an
+    earlier step never satisfies a later `wait_for`.
+-   `wait_for` supports `count: N` (default 1) for "the Nth occurrence
+    since the cursor".
+-   `send_audio` with `realtime: true` paces frames on the runner clock
+    and records per-frame scheduler lag (see §25).
+
 ### DSL rule
 
 Keep YAML declarative.
@@ -480,6 +490,18 @@ type Transport interface {
 
 Transport does **not** know what `agent.audio.started` means.
 
+### Resolution: no single Transport interface
+
+Realtime WebSocket protocols mix text frames (JSON control) and binary
+frames (audio). A `[]byte` channel loses that distinction, and HTTP
+(request/response) does not fit `Connect/Send/Receive` at all.
+
+-   `transport/websocket` exposes typed frames
+    (`Frame{Type: Text|Binary, Data []byte}`).
+-   `transport/http` exposes a small request/response client.
+-   Adapters depend on the concrete transport package they need. There
+    is no shared `Transport` interface in `core`.
+
 ------------------------------------------------------------------------
 
 ## 11. Target Adapter Layer
@@ -507,6 +529,15 @@ The adapter handles:
 -   authentication wiring.
 
 The adapter emits canonical stream items and timeline observations.
+
+### Resolution: static capabilities and observation ownership
+
+-   Adapters declare capabilities **statically** (`Capabilities()` with
+    no connection). Runtime refinement is optional. This lets `matrix`
+    and `--dry-run` decide RUN/SKIP without connecting.
+-   The runner injects a `timeline.Recorder` into `Open()`. The adapter
+    records only **target-reported** events; the runner records
+    **client-observed** events. See §14.2 for the split.
 
 ### Important rule
 
@@ -681,6 +712,35 @@ error
 
 Not every target must emit every event.
 
+#### Event ownership
+
+Exactly one party records each event name, so adapters and the runner
+never double-emit:
+
+  Recorded by   Events
+  ------------- ---------------------------------------------------------
+  Runner        `session.*`, `user.audio.started/ended`,
+                `agent.audio.started/stopped`
+  Adapter       `vad.*`, `asr.*`, `translation.*`, `agent.response.*`,
+                `llm.*`, `tool.*`, `tts.*`, `error`
+
+#### Definition of `agent.audio.started` / `agent.audio.stopped`
+
+Both are **client observations** derived from received audio items on
+the runner clock:
+
+-   `agent.audio.started`: first agent audio item received since the
+    session started or since the previous `agent.audio.stopped`.
+-   `agent.audio.stopped`: recorded when either (a) an explicit
+    end-of-audio control item arrives, or (b) no agent audio item has
+    arrived for `silence_gap` (default 200 ms) after the last one. The
+    timestamp is that of the **last received audio item**, not the
+    detection time.
+
+Barge-in latency is therefore
+`agent.audio.stopped − user.audio.started` for the interrupting
+utterance, measured entirely on the runner clock.
+
 ### 14.3 Samples
 
 Examples:
@@ -713,6 +773,17 @@ Record both:
 
 -   wall-clock time for correlation;
 -   monotonic time for local latency.
+
+Concretely, every timeline record carries:
+
+``` text
+t_ns    nanoseconds since the run's t0 (runner monotonic clock)
+wall    RFC3339Nano wall time (correlation only)
+```
+
+`t0` is recorded once in `run.json`. Target-side timestamps, if a
+provider reports them, are preserved only under `adapter` metadata and
+are never used by core oracles.
 
 Do not subtract arbitrary wall clocks across machines and call the
 result latency.
@@ -765,6 +836,24 @@ An oracle answers:
 -   latency threshold;
 -   cancellation behavior;
 -   no stale audio after interruption.
+
+#### Latency oracle matching semantics
+
+``` yaml
+latency:
+  from: user.audio.started
+  to: agent.audio.stopped
+  lt: 300ms
+  occurrence: latest   # first | latest | all | nth: N
+```
+
+1.  Select the `from` occurrence(s) per `occurrence` (default `first`).
+2.  For each selected `from`, the matching `to` is the **first** `to`
+    event recorded after it.
+3.  `all` asserts every pair; a missing `to` for any selected `from` is
+    a FAIL with reason `missing_to_event`.
+4.  Optional `interaction_id: same` restricts the pair to the same
+    interaction.
 
 ### State oracle
 
@@ -1485,6 +1574,20 @@ Go runner
 Only introduce a long-running evaluator service if throughput later
 justifies it.
 
+Subprocess protocol (versioned):
+
+``` text
+stdin : {"protocol": 1, "evaluator": "asr.wer", "input": {...}}
+stdout: {"protocol": 1, "evaluator": "asr.wer", "version": "0.3.0",
+         "result": {...}} | {"protocol": 1, "error": "..."}
+```
+
+The evaluator's own `version` is copied into the run's execution
+identity (§37).
+
+WER/CER/entity fidelity are implemented in Go (Levenshtein is trivial);
+Python is reserved for metrics that genuinely need the ML ecosystem.
+
 ------------------------------------------------------------------------
 
 ## 34. Recommended Transport Libraries
@@ -1560,6 +1663,15 @@ PASS
 FAIL
 SKIP (unsupported capability)
 ERROR (test infrastructure/target execution failure)
+```
+
+CLI exit codes for CI:
+
+``` text
+0  all executed scenarios PASS (SKIP does not fail the run)
+1  at least one FAIL
+2  at least one ERROR (infrastructure), regardless of FAIL
+3  usage / configuration error
 ```
 
 Report metrics independently.
@@ -1754,11 +1866,11 @@ machine-readable artifacts.
 Recommended Go-first layout:
 
 ``` text
-realtime-eval/
+rteval/                       module github.com/tendant/rteval
 ├── cmd/
 │   └── rteval/
 │
-├── core/
+├── core/                     no imports outside core + stdlib + yaml
 │   ├── scenario/
 │   ├── capability/
 │   ├── session/
@@ -1772,14 +1884,16 @@ realtime-eval/
 │   └── websocket/
 │
 ├── adapter/
-│   ├── generic/
-│   └── internal/
+│   ├── canonical/            speaks the in-repo reference protocol
+│   └── <provider>/           one directory per real target
+│
+├── testtarget/               in-repo mock live-agent server (§44)
 │
 ├── runner/
 │   ├── functional/
 │   └── load/
 │
-├── evaluator/
+├── evaluator/                Go evaluators
 │   ├── assertion/
 │   ├── latency/
 │   ├── state/
@@ -1787,16 +1901,19 @@ realtime-eval/
 │   ├── translation/
 │   └── audio/
 │
-├── evaluators/
-│   └── python/
+├── python/                   Python evaluators (subprocess, §33)
 │
 ├── fault/
 ├── artifact/
 ├── scenarios/
 │   └── golden/
-├── fixtures/
+├── fixtures/                 generated by ffmpeg, see fixtures/Makefile
 └── docs/
 ```
+
+The §6 dependency direction is enforced by an L0 test
+(`core/deps_test.go`) that inspects `go list -deps` and fails if `core`
+transitively imports `adapter`, `transport`, `runner`, or `evaluator`.
 
 Add gRPC, WebRTC, external adapters, simulators, and advanced evaluators
 only as required.
@@ -1831,6 +1948,25 @@ JSONL Artifact
 
 Use one real live-agent barge-in scenario.
 
+#### Resolution: the V0 target is an in-repo mock
+
+V0 ships `testtarget/`, a Go WebSocket server that simulates a live
+agent: server-side VAD on incoming PCM, paced agent audio output,
+cancel-on-speech, and configurable latencies and fault knobs. It speaks
+the "canonical" reference protocol consumed by `adapter/canonical`.
+
+Rationale:
+
+-   L0/L1 are hermetic and CI-able with no credentials;
+-   oracle failures can be provoked deterministically (raise the mock's
+    stop latency and the barge-in oracle must FAIL);
+-   one adapter cannot prove vendor neutrality; the mock plus one real
+    adapter (V0 step M6) can.
+
+Scheduler-lag **measurement** (§25) is included in V0 because audio
+pacing is the first thing that breaks; thresholds/invalidation stay in
+V2.
+
 V0 acceptance:
 
 1.  load scenario;
@@ -1844,7 +1980,8 @@ V0 acceptance:
 9.  measure interruption latency;
 10. assert cancellation behavior;
 11. save portable artifact;
-12. replay/debug the artifact.
+12. replay/debug the artifact;
+13. run the same scenario unchanged against a second (real) adapter.
 
 Crucially, the scenario must contain **no target/vendor-specific
 fields**.
