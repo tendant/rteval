@@ -380,10 +380,14 @@ func cmdReplay(_ context.Context, args []string) int {
 	reg := evaluator.DefaultRegistry()
 	var results []result.ScenarioResult
 	for _, dir := range dirs {
-		// runs/ also holds summary-*.json and matrix-*.json; a glob like
-		// runs/* picks those up, and they are not run directories.
+		// runs/ also holds summary/matrix JSON files and load-* directories;
+		// a glob like runs/* picks those up, and they are not scenario runs.
 		if st, err := os.Stat(dir); err == nil && !st.IsDir() {
 			fmt.Fprintf(os.Stderr, "rteval: skipping %s: not a run directory\n", dir)
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, artifact.RunFile)); err != nil {
+			fmt.Fprintf(os.Stderr, "rteval: skipping %s: no %s (not a scenario run)\n", dir, artifact.RunFile)
 			continue
 		}
 		res, err := replay(reg, dir)
