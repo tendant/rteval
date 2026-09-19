@@ -1,0 +1,328 @@
+// Package functional executes one scenario against one target and produces
+// a complete, replayable artifact (design §22). It optimises for
+// determinism, exact assertions, and debuggability, not throughput.
+package functional
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/tendant/rteval/artifact"
+	"github.com/tendant/rteval/core/capability"
+	"github.com/tendant/rteval/core/oracle"
+	"github.com/tendant/rteval/core/result"
+	"github.com/tendant/rteval/core/scenario"
+	"github.com/tendant/rteval/core/session"
+	"github.com/tendant/rteval/core/stream"
+	"github.com/tendant/rteval/core/target"
+	"github.com/tendant/rteval/core/timeline"
+	"github.com/tendant/rteval/media"
+)
+
+// Options tunes the runner.
+type Options struct {
+	// RunsDir is where artifacts are written (default "runs").
+	RunsDir string
+	// SilenceGap is the agent audio inactivity that yields agent.audio.stopped
+	// (default 200ms, design §14.2).
+	SilenceGap time.Duration
+	// Frame is the default pacing frame for realtime audio (default 20ms).
+	Frame time.Duration
+	// Settle bounds how long the runner waits after the last step for agent
+	// audio to go quiet before closing the session (default 2s).
+	Settle time.Duration
+	// Versions is recorded in run.json (e.g. rteval version).
+	Versions map[string]string
+	// Logf receives progress output; nil discards.
+	Logf func(format string, args ...any)
+}
+
+func (o Options) withDefaults() Options {
+	if o.RunsDir == "" {
+		o.RunsDir = "runs"
+	}
+	if o.SilenceGap <= 0 {
+		o.SilenceGap = 200 * time.Millisecond
+	}
+	if o.Frame <= 0 {
+		o.Frame = 20 * time.Millisecond
+	}
+	if o.Settle <= 0 {
+		o.Settle = 2 * time.Second
+	}
+	if o.Logf == nil {
+		o.Logf = func(string, ...any) {}
+	}
+	return o
+}
+
+// Runner executes scenarios.
+type Runner struct {
+	Adapters *session.Registry
+	Oracles  *oracle.Registry
+	Opts     Options
+}
+
+// stepError is a behavioural failure during step execution (timeout, send
+// failure). It yields FAIL, not ERROR: the target misbehaved, the harness
+// did not.
+type stepError struct{ error }
+
+func (e stepError) Unwrap() error { return e.error }
+
+// Run executes sc against tgt. Infrastructure problems are returned as an
+// error alongside an ERROR result; behavioural problems are FAIL results
+// with a nil error.
+func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Config) (result.ScenarioResult, error) {
+	opts := r.Opts.withDefaults()
+	started := time.Now()
+	res := result.ScenarioResult{Scenario: sc.Name, Target: tgt.Name}
+	fail := func(outcome result.Outcome, err error) (result.ScenarioResult, error) {
+		res.Outcome = outcome
+		res.Reason = err.Error()
+		res.Duration = time.Since(started)
+		if outcome == result.ERROR {
+			return res, err
+		}
+		return res, nil
+	}
+
+	ad, err := r.Adapters.Get(tgt.Adapter)
+	if err != nil {
+		return fail(result.ERROR, err)
+	}
+	if d := capability.Check(sc.Requires, ad.Capabilities()); !d.Run {
+		res.Outcome = result.SKIP
+		res.Reason = fmt.Sprintf("target lacks capabilities %v", d.Missing)
+		res.Duration = time.Since(started)
+		return res, nil
+	}
+	oracles, err := r.Oracles.Build(sc)
+	if err != nil {
+		return fail(result.ERROR, err)
+	}
+
+	t0 := time.Now()
+	dir, err := artifact.Create(opts.RunsDir, artifact.Run{Scenario: sc, Target: tgt, T0: t0, Versions: opts.Versions})
+	if err != nil {
+		return fail(result.ERROR, fmt.Errorf("artifact: %w", err))
+	}
+	res.RunDir = dir.Path
+	opts.Logf("run %s: %s -> %s", dir.Run.ID, sc.Name, tgt.Name)
+
+	rec := timeline.NewRecorder(t0)
+	rec.AddSink(dir.TimelineSink())
+
+	rec.Event(timeline.SessionCreated)
+	sess, err := ad.Open(ctx, tgt, rec)
+	if err != nil {
+		rec.Event(timeline.Error, timeline.WithAttr("code", "open"), timeline.WithAttr("message", err.Error()))
+		dir.Close(result.ERROR)
+		return fail(result.ERROR, fmt.Errorf("open session: %w", err))
+	}
+	sid := sess.ID()
+	dir.Run.SessionID = sid
+	rec.Event(timeline.SessionConnected, timeline.WithSession(sid))
+
+	capture := media.NewWriter(media.Default)
+	obs := newObserver(rec, sid, opts.SilenceGap, capture)
+	obsCtx, obsCancel := context.WithCancel(ctx)
+	go obs.run(obsCtx, sess)
+
+	ex := &executor{rec: rec, sess: sess, sid: sid, dir: dir, opts: opts, obs: obs, base: filepath.Dir(sc.Path)}
+	stepErr := ex.runSteps(ctx, sc)
+
+	// Let the agent finish or go quiet so agent.audio.stopped is observed.
+	ex.settle(ctx)
+
+	sess.Close()
+	<-obs.done
+	obsCancel()
+	rec.Event(timeline.SessionClosed, timeline.WithSession(sid))
+
+	if err := media.WriteWAVFile(dir.MediaPath("output.wav"), obs.outputFormat(), capture.Bytes()); err != nil {
+		opts.Logf("save output.wav: %v", err)
+	}
+
+	recs := rec.Records()
+	res.Oracles = oracle.EvaluateAll(oracles, recs)
+	res.Outcome = result.Summarize(res.Oracles)
+	var infra error
+	if stepErr != nil {
+		var se stepError
+		if errors.As(stepErr, &se) {
+			if res.Outcome == result.PASS {
+				res.Outcome = result.FAIL
+			}
+			res.Reason = stepErr.Error()
+		} else {
+			res.Outcome = result.ERROR
+			res.Reason = stepErr.Error()
+			infra = stepErr
+		}
+	}
+	res.Duration = time.Since(started)
+
+	if err := dir.WriteResult(res); err != nil && infra == nil {
+		infra = err
+	}
+	if err := dir.WriteMetrics(Metrics(res.Oracles)); err != nil && infra == nil {
+		infra = err
+	}
+	if err := dir.Close(res.Outcome); err != nil && infra == nil {
+		infra = err
+	}
+	if infra != nil && res.Outcome != result.ERROR {
+		res.Outcome = result.ERROR
+		res.Reason = infra.Error()
+	}
+	return res, infra
+}
+
+
+type executor struct {
+	rec  *timeline.Recorder
+	sess session.Session
+	sid  string
+	dir  *artifact.Dir
+	opts Options
+	obs  *observer
+	base string
+	nAud int
+}
+
+func (e *executor) runSteps(ctx context.Context, sc *scenario.Scenario) error {
+	for i, st := range sc.Steps {
+		if f := e.obs.fatalError(); f != nil {
+			return stepError{fmt.Errorf("steps[%d] (%s): target reported fatal error before step: %v", i, st.Kind, f)}
+		}
+		e.opts.Logf("  step %d: %s", i, st.Kind)
+		var err error
+		switch st.Kind {
+		case scenario.StepSendAudio:
+			err = e.sendAudio(ctx, st.SendAudio)
+		case scenario.StepSendText:
+			err = e.sess.Send(ctx, &stream.Text{Role: stream.RoleUser, Text: st.SendText.Text, Final: true})
+			if err != nil {
+				err = stepError{err}
+			}
+		case scenario.StepWaitFor:
+			err = e.waitFor(ctx, st.WaitFor)
+		case scenario.StepSleep:
+			select {
+			case <-time.After(st.Sleep.D()):
+			case <-ctx.Done():
+				err = ctx.Err()
+			}
+		default:
+			err = fmt.Errorf("unknown step kind %q", st.Kind)
+		}
+		if err != nil {
+			return fmt.Errorf("steps[%d] (%s): %w", i, st.Kind, err)
+		}
+	}
+	return nil
+}
+
+// sendAudio streams a fixture, paced at media speed when Realtime is set.
+// It records user.audio.started/ended and a scheduler_lag_ms sample per
+// frame (design §25).
+func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error {
+	path := sa.File
+	if !filepath.IsAbs(path) {
+		path = filepath.Join(e.base, path)
+	}
+	format, pcm, err := media.ReadWAVFile(path)
+	if err != nil {
+		return fmt.Errorf("fixture %s: %w", sa.File, err)
+	}
+	e.nAud++
+	if err := copyFile(path, e.dir.MediaPath(fmt.Sprintf("input-%d.wav", e.nAud))); err != nil {
+		return fmt.Errorf("copy fixture: %w", err)
+	}
+
+	frameDur := e.opts.Frame
+	if sa.Frame > 0 {
+		frameDur = sa.Frame.D()
+	}
+	frames := media.Frames(format, pcm, frameDur)
+	start := time.Now()
+	e.rec.EventAt(start, timeline.UserAudioStarted, timeline.WithSession(e.sid),
+		timeline.WithAttr("file", sa.File), timeline.WithAttr("frames", len(frames)),
+		timeline.WithAttr("duration_ms", format.Duration(len(pcm)).Milliseconds()))
+
+	for i, fr := range frames {
+		if sa.Realtime {
+			scheduled := start.Add(time.Duration(i) * frameDur)
+			if d := time.Until(scheduled); d > 0 {
+				select {
+				case <-time.After(d):
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+			e.rec.Sample("scheduler_lag_ms", float64(time.Since(scheduled).Microseconds())/1000,
+				timeline.WithSession(e.sid), timeline.WithUnit("ms"))
+		}
+		item := &stream.Audio{
+			Codec: stream.CodecPCM16, SampleRate: format.SampleRate, Channels: format.Channels,
+			Payload: fr, Duration: format.Duration(len(fr)),
+		}
+		if err := e.sess.Send(ctx, item); err != nil {
+			e.rec.Event(timeline.UserAudioEnded, timeline.WithSession(e.sid), timeline.WithAttr("aborted", true))
+			return stepError{fmt.Errorf("send frame %d: %w", i, err)}
+		}
+	}
+	e.rec.Event(timeline.UserAudioEnded, timeline.WithSession(e.sid))
+	return nil
+}
+
+// waitFor blocks until Count occurrences of the event are recorded after
+// the step's cursor. A timeout is a behavioural FAIL.
+func (e *executor) waitFor(ctx context.Context, w *scenario.WaitFor) error {
+	cursor := e.rec.Len()
+	want := w.Count
+	if want <= 0 {
+		want = 1
+	}
+	deadline := time.After(w.Timeout.D())
+	for {
+		if n := len(timeline.Events(e.rec.Since(cursor), w.Event)); n >= want {
+			return nil
+		}
+		select {
+		case <-e.rec.Changed():
+		case <-deadline:
+			return stepError{fmt.Errorf("timeout after %s waiting for %s", w.Timeout, w.Event)}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// settle waits for agent audio to go quiet, bounded by Opts.Settle.
+func (e *executor) settle(ctx context.Context) {
+	deadline := time.Now().Add(e.opts.Settle)
+	for time.Now().Before(deadline) {
+		if !e.obs.audioActive() {
+			return
+		}
+		select {
+		case <-time.After(20 * time.Millisecond):
+		case <-ctx.Done():
+			return
+		}
+	}
+}
+
+func copyFile(src, dst string) error {
+	b, err := os.ReadFile(src)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(dst, b, 0o644)
+}

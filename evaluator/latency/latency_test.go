@@ -1,0 +1,85 @@
+package latency
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tendant/rteval/core/result"
+	"github.com/tendant/rteval/core/scenario"
+	"github.com/tendant/rteval/core/timeline"
+	"gopkg.in/yaml.v3"
+)
+
+func decl(t *testing.T, doc string) scenario.Oracle {
+	t.Helper()
+	var o scenario.Oracle
+	if err := yaml.Unmarshal([]byte(doc), &o); err != nil {
+		t.Fatal(err)
+	}
+	return o
+}
+
+func recsAt(ms ...any) []timeline.Record {
+	// pairs of (name, ms)
+	var out []timeline.Record
+	for i := 0; i+1 < len(ms); i += 2 {
+		out = append(out, timeline.Record{Kind: timeline.KindEvent, Name: ms[i].(string), TNs: int64(ms[i+1].(int)) * int64(time.Millisecond)})
+	}
+	return out
+}
+
+func TestEvaluate(t *testing.T) {
+	recs := recsAt(
+		timeline.UserAudioStarted, 0,
+		timeline.AgentAudioStarted, 400,
+		timeline.UserAudioStarted, 1000,
+		timeline.AgentAudioStopped, 1150,
+		timeline.AgentAudioStarted, 1500,
+	)
+	cases := []struct {
+		name, doc string
+		want      result.Outcome
+		reason    string
+	}{
+		{"latest passes", "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms, occurrence: latest}", result.PASS, ""},
+		{"latest strict fails", "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 150ms, occurrence: latest}", result.FAIL, "not < 150.0ms"},
+		{"latest lte passes", "latency: {from: user.audio.started, to: agent.audio.stopped, lte: 150ms, occurrence: latest}", result.PASS, ""},
+		{"first to is far", "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms}", result.FAIL, "not < 300.0ms"},
+		{"first eot", "latency: {from: user.audio.started, to: agent.audio.started, lt: 500ms}", result.PASS, ""},
+		{"all one over", "latency: {from: user.audio.started, to: agent.audio.started, lt: 450ms, occurrence: all}", result.FAIL, "500.0ms is not < 450.0ms"},
+		{"all pass", "latency: {from: user.audio.started, to: agent.audio.started, lt: 600ms, occurrence: all}", result.PASS, ""},
+		{"nth 2", "latency: {from: user.audio.started, to: agent.audio.started, lt: 600ms, occurrence: nth, nth: 2}", result.PASS, ""},
+		{"missing from", "latency: {from: vad.eot, to: agent.audio.started, lt: 1s}", result.FAIL, "missing_from_event"},
+		{"missing to", "latency: {from: agent.audio.started, to: agent.audio.stopped, lt: 1s, occurrence: latest}", result.FAIL, "missing_to_event"},
+	}
+	for _, c := range cases {
+		o, err := New(decl(t, c.doc))
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		r := o.Evaluate(recs)
+		if r.Outcome != c.want || !strings.Contains(r.Reason, c.reason) {
+			t.Errorf("%s: got %s %q want %s %q (measured %v)", c.name, r.Outcome, r.Reason, c.want, c.reason, r.Measured)
+		}
+	}
+	o, _ := New(decl(t, "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms, occurrence: latest, metric: barge_in_latency_ms}"))
+	r := o.Evaluate(recs)
+	if r.Measured["metric"] != "barge_in_latency_ms" || r.Measured["value_ms"] != 150.0 {
+		t.Errorf("measured %v", r.Measured)
+	}
+}
+
+func TestNewErrors(t *testing.T) {
+	for _, doc := range []string{
+		"latency: {from: response.audio.delta, to: agent.audio.stopped, lt: 1s}",
+		"latency: {from: user.audio.started, to: agent.audio.stopped}",
+		"latency: {from: user.audio.started, to: agent.audio.stopped, lt: 1s, lte: 2s}",
+		"latency: {from: user.audio.started, to: agent.audio.stopped, lt: 1s, occurrence: sometimes}",
+		"latency: {from: user.audio.started, to: agent.audio.stopped, lt: 1s, occurrence: nth}",
+	} {
+		if _, err := New(decl(t, doc)); err == nil {
+			t.Errorf("expected error for %s", doc)
+		}
+	}
+}

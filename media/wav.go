@@ -119,6 +119,9 @@ func (w *Writer) Write(pcm []byte) { w.buf.Write(pcm) }
 // Len returns bytes captured so far.
 func (w *Writer) Len() int { return w.buf.Len() }
 
+// Bytes returns the captured PCM.
+func (w *Writer) Bytes() []byte { return w.buf.Bytes() }
+
 // Save writes the captured audio to path. It is safe to call with nothing
 // captured; an empty WAV is written.
 func (w *Writer) Save(path string) error { return WriteWAVFile(path, w.f, w.buf.Bytes()) }

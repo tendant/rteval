@@ -1,0 +1,242 @@
+package functional
+
+import (
+	"context"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tendant/rteval/adapter/canonical"
+	"github.com/tendant/rteval/artifact"
+	"github.com/tendant/rteval/core/result"
+	"github.com/tendant/rteval/core/scenario"
+	"github.com/tendant/rteval/core/session"
+	"github.com/tendant/rteval/core/target"
+	"github.com/tendant/rteval/core/timeline"
+	"github.com/tendant/rteval/evaluator"
+	"github.com/tendant/rteval/media"
+	"github.com/tendant/rteval/testtarget"
+)
+
+const bargeIn = `
+version: v1
+name: barge-in-basic
+requires:
+  all: [audio.input, audio.output, agent.realtime, agent.interruption]
+steps:
+  - send_audio: {file: fixtures/utt1.wav, realtime: true}
+  - wait_for: {event: agent.audio.started, timeout: 2s}
+  - sleep: 300ms
+  - send_audio: {file: fixtures/utt2.wav, realtime: true}
+oracles:
+  - latency:
+      from: user.audio.started
+      to: agent.audio.stopped
+      lt: 300ms
+      occurrence: latest
+      metric: barge_in_latency_ms
+  - event_order: {events: [vad.eot, agent.audio.started, agent.response.cancelled]}
+  - count: {event: agent.response.cancelled, eq: 1}
+  - no_error
+`
+
+func fixtures(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "fixtures"), 0o755)
+	for name, d := range map[string]time.Duration{"utt1.wav": 400 * time.Millisecond, "utt2.wav": 300 * time.Millisecond} {
+		if err := media.WriteWAVFile(filepath.Join(dir, "fixtures", name), media.Default, media.Tone(media.Default, 300, 0.5, d)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "barge-in.yaml"), []byte(bargeIn), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func mock(t *testing.T, cfg testtarget.Config) string {
+	t.Helper()
+	srv := httptest.NewServer(testtarget.New(cfg))
+	t.Cleanup(srv.Close)
+	return "ws" + strings.TrimPrefix(srv.URL, "http")
+}
+
+func fastMock() testtarget.Config {
+	c := testtarget.DefaultConfig()
+	c.VADSilence = 150 * time.Millisecond
+	c.ResponseDelay = 100 * time.Millisecond
+	c.StopLatency = 60 * time.Millisecond
+	return c
+}
+
+func newRunner(t *testing.T, dir string) *Runner {
+	t.Helper()
+	ad := session.NewRegistry()
+	ad.Register(canonical.Adapter{})
+	return &Runner{Adapters: ad, Oracles: evaluator.DefaultRegistry(), Opts: Options{RunsDir: filepath.Join(dir, "runs"), Logf: t.Logf}}
+}
+
+func TestBargeInPass(t *testing.T) {
+	dir := fixtures(t)
+	sc, err := scenario.Load(filepath.Join(dir, "barge-in.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newRunner(t, dir)
+	res, err := r.Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, fastMock())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.PASS {
+		t.Fatalf("outcome %s: %s\n%+v", res.Outcome, res.Reason, res.Oracles)
+	}
+	for _, o := range res.Oracles {
+		t.Logf("  %-70s %s %v", o.Name, o.Outcome, o.Measured)
+	}
+
+	// Artifact is complete and replayable.
+	d, recs, err := artifact.Open(res.RunDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.Run.Outcome != result.PASS || d.Run.SessionID == "" || d.Run.Scenario.Name != "barge-in-basic" {
+		t.Errorf("run.json %+v", d.Run)
+	}
+	for _, f := range []string{"result.json", "metrics.json", "media/input-1.wav", "media/input-2.wav", "media/output.wav"} {
+		if _, err := os.Stat(filepath.Join(res.RunDir, f)); err != nil {
+			t.Errorf("missing %s", f)
+		}
+	}
+	_, out, err := media.ReadWAVFile(filepath.Join(res.RunDir, "media/output.wav"))
+	if err != nil || len(out) == 0 {
+		t.Errorf("output.wav: %v len=%d", err, len(out))
+	}
+
+	// Client-observed events are present and ordered; scheduler lag sampled.
+	for _, name := range []string{timeline.SessionCreated, timeline.SessionConnected, timeline.UserAudioStarted, timeline.UserAudioEnded,
+		timeline.AgentAudioStarted, timeline.AgentAudioStopped, timeline.SessionClosed} {
+		if len(timeline.Events(recs, name)) == 0 {
+			t.Errorf("no %s in timeline", name)
+		}
+	}
+	if n := len(timeline.Events(recs, timeline.UserAudioStarted)); n != 2 {
+		t.Errorf("user.audio.started x%d", n)
+	}
+	lag := timeline.Samples(recs, "scheduler_lag_ms")
+	if len(lag) != 20+15 { // 400ms + 300ms at 20ms frames
+		t.Errorf("scheduler_lag samples %d", len(lag))
+	}
+	for _, s := range lag {
+		if *s.Value > 50 {
+			t.Errorf("scheduler lag %.1fms is suspicious", *s.Value)
+		}
+	}
+	// Re-evaluating the artifact yields the same verdict (replay).
+	oracles, _ := r.Oracles.Build(d.Run.Scenario)
+	for i, o := range oracles {
+		if got := o.Evaluate(recs).Outcome; got != res.Oracles[i].Outcome {
+			t.Errorf("replay %s: %s vs %s", o.Name(), got, res.Oracles[i].Outcome)
+		}
+	}
+}
+
+func TestSlowStopFails(t *testing.T) {
+	dir := fixtures(t)
+	sc, _ := scenario.Load(filepath.Join(dir, "barge-in.yaml"))
+	cfg := fastMock()
+	cfg.StopLatency = 500 * time.Millisecond
+	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "slow", Adapter: canonical.Name, Endpoint: mock(t, cfg)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.FAIL {
+		t.Fatalf("outcome %s %+v", res.Outcome, res.Oracles)
+	}
+	lat := res.Oracles[0]
+	if lat.Outcome != result.FAIL || !strings.Contains(lat.Reason, "not < 300.0ms") {
+		t.Errorf("latency oracle %+v", lat)
+	}
+	// The utterance's own EOT (300ms audio + 150ms silence) cancels the
+	// response before the 500ms stop timer, so the measured value lands
+	// around 400-450ms: still a clear regression against the 300ms budget.
+	if v, _ := lat.Measured["value_ms"].(float64); v < 350 || v > 600 {
+		t.Errorf("measured %.0fms, expected roughly 400-450", v)
+	}
+	// The other oracles still pass: only the latency regressed.
+	for _, o := range res.Oracles[1:] {
+		if o.Outcome != result.PASS {
+			t.Errorf("%s: %s %s", o.Name, o.Outcome, o.Reason)
+		}
+	}
+}
+
+func TestWaitForTimeoutIsFail(t *testing.T) {
+	dir := fixtures(t)
+	sc, _ := scenario.Parse([]byte(`
+version: v1
+name: never-responds
+steps:
+  - send_text: {text: hi}
+  - wait_for: {event: tool.requested, timeout: 200ms}
+oracles: [no_error]
+`))
+	sc.Path = filepath.Join(dir, "x.yaml")
+	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, fastMock())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.FAIL || !strings.Contains(res.Reason, "timeout") {
+		t.Errorf("%s %q", res.Outcome, res.Reason)
+	}
+}
+
+func TestSkipAndError(t *testing.T) {
+	dir := fixtures(t)
+	r := newRunner(t, dir)
+	sc, _ := scenario.Parse([]byte("version: v1\nname: tools\nrequires: {all: [agent.tools]}\nsteps:\n  - sleep: 1ms\n"))
+	res, err := r.Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: "ws://unused"})
+	if err != nil || res.Outcome != result.SKIP || !strings.Contains(res.Reason, "agent.tools") {
+		t.Errorf("skip: %v %+v", err, res)
+	}
+
+	sc2, _ := scenario.Parse([]byte("version: v1\nname: x\nsteps:\n  - sleep: 1ms\n"))
+	res, err = r.Run(context.Background(), sc2, target.Config{Name: "down", Adapter: canonical.Name, Endpoint: "ws://127.0.0.1:1"})
+	if err == nil || res.Outcome != result.ERROR {
+		t.Errorf("unreachable: %v %+v", err, res)
+	}
+	if _, statErr := os.Stat(filepath.Join(res.RunDir, "timeline.jsonl")); statErr != nil {
+		t.Error("ERROR runs should still leave an artifact")
+	}
+
+	res, err = r.Run(context.Background(), sc2, target.Config{Name: "bad", Adapter: "nope"})
+	if err == nil || res.Outcome != result.ERROR {
+		t.Errorf("unknown adapter: %v %+v", err, res)
+	}
+	if res.RunDir != "" {
+		t.Error("no artifact expected before adapter resolution")
+	}
+
+	sc3, _ := scenario.Parse([]byte("version: v1\nname: x\nsteps:\n  - sleep: 1ms\noracles:\n  - magic\n"))
+	res, err = r.Run(context.Background(), sc3, target.Config{Name: "mock", Adapter: canonical.Name})
+	if err == nil || res.Outcome != result.ERROR || !strings.Contains(err.Error(), "unknown oracle") {
+		t.Errorf("bad oracle: %v %+v", err, res)
+	}
+}
+
+func TestSummarize(t *testing.T) {
+	s := Summarize([]float64{5, 1, 4, 2, 3})
+	if s.Count != 5 || s.Min != 1 || s.P50 != 3 || s.Max != 5 || s.P99 != 5 {
+		t.Errorf("%+v", s)
+	}
+	if Summarize(nil).Count != 0 {
+		t.Error("empty")
+	}
+	m := Metrics([]result.OracleResult{{Measured: map[string]any{"metric": "a", "value_ms": 10.0}}, {Measured: map[string]any{"metric": "a", "values_ms": []float64{20, 30}}}, {Measured: nil}})
+	if m["a"].Count != 3 || m["a"].Max != 30 {
+		t.Errorf("%+v", m)
+	}
+}

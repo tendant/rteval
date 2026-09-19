@@ -1,0 +1,130 @@
+package functional
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/tendant/rteval/core/session"
+	"github.com/tendant/rteval/core/stream"
+	"github.com/tendant/rteval/core/timeline"
+	"github.com/tendant/rteval/media"
+)
+
+// observer consumes a session's receive channel and records the
+// client-observed events the runner owns (design §14.2): agent.audio.started
+// and agent.audio.stopped. It also captures agent audio for the artifact.
+//
+// agent.audio.stopped is recorded when an explicit end-of-audio control
+// arrives or when no audio has arrived for silenceGap; in both cases it is
+// stamped with the time of the last received audio item.
+type observer struct {
+	rec        *timeline.Recorder
+	sessionID  string
+	silenceGap time.Duration
+	capture    *media.Writer
+
+	mu          sync.Mutex
+	active      bool
+	lastAudioAt time.Time
+	firstFormat *media.Format
+	fatal       *stream.Error
+	done        chan struct{}
+}
+
+func newObserver(rec *timeline.Recorder, sessionID string, silenceGap time.Duration, capture *media.Writer) *observer {
+	return &observer{rec: rec, sessionID: sessionID, silenceGap: silenceGap, capture: capture, done: make(chan struct{})}
+}
+
+// run blocks until the session's channel closes or ctx is done.
+func (o *observer) run(ctx context.Context, sess session.Session) {
+	defer close(o.done)
+	items := sess.Receive()
+	gap := time.NewTimer(time.Hour)
+	gap.Stop()
+	defer gap.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			o.stop()
+			return
+		case <-gap.C:
+			o.stop()
+		case it, ok := <-items:
+			if !ok {
+				o.stop()
+				return
+			}
+			switch v := it.(type) {
+			case *stream.Audio:
+				o.onAudio(v)
+				gap.Reset(o.silenceGap)
+			case *stream.Control:
+				if v.Op == stream.ControlEndOfAudio {
+					gap.Stop()
+					o.stop()
+				}
+			case *stream.Error:
+				if v.Fatal {
+					o.mu.Lock()
+					o.fatal = v
+					o.mu.Unlock()
+				}
+			}
+		}
+	}
+}
+
+func (o *observer) onAudio(a *stream.Audio) {
+	now := time.Now()
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.firstFormat == nil {
+		f := media.Format{SampleRate: a.SampleRate, Channels: a.Channels}
+		o.firstFormat = &f
+	}
+	if !o.active {
+		o.active = true
+		o.rec.EventAt(now, timeline.AgentAudioStarted, timeline.WithSession(o.sessionID),
+			timeline.WithAttr("offset_bytes", o.capture.Len()))
+	}
+	o.lastAudioAt = now
+	o.capture.Write(a.Payload)
+}
+
+// stop records agent.audio.stopped if audio was active.
+func (o *observer) stop() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !o.active {
+		return
+	}
+	o.active = false
+	o.rec.EventAt(o.lastAudioAt, timeline.AgentAudioStopped, timeline.WithSession(o.sessionID),
+		timeline.WithAttr("offset_bytes", o.capture.Len()))
+}
+
+// audioActive reports whether agent audio is currently flowing.
+func (o *observer) audioActive() bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.active
+}
+
+// fatalError returns the first fatal error seen, if any.
+func (o *observer) fatalError() *stream.Error {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.fatal
+}
+
+// outputFormat returns the format of captured audio, or the default if
+// nothing was received.
+func (o *observer) outputFormat() media.Format {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.firstFormat != nil {
+		return *o.firstFormat
+	}
+	return media.Default
+}

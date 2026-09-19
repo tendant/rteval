@@ -1,0 +1,21 @@
+// Package evaluator wires the built-in Go oracles into a registry.
+package evaluator
+
+import (
+	"github.com/tendant/rteval/core/oracle"
+	"github.com/tendant/rteval/evaluator/assertion"
+	"github.com/tendant/rteval/evaluator/latency"
+)
+
+// RegisterDefaults registers every built-in oracle kind.
+func RegisterDefaults(r *oracle.Registry) {
+	assertion.Register(r)
+	latency.Register(r)
+}
+
+// DefaultRegistry returns a registry with every built-in oracle.
+func DefaultRegistry() *oracle.Registry {
+	r := oracle.NewRegistry()
+	RegisterDefaults(r)
+	return r
+}

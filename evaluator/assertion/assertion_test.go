@@ -1,0 +1,83 @@
+package assertion
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/tendant/rteval/core/oracle"
+	"github.com/tendant/rteval/core/result"
+	"github.com/tendant/rteval/core/scenario"
+	"github.com/tendant/rteval/core/timeline"
+	"gopkg.in/yaml.v3"
+)
+
+func build(t *testing.T, doc string) oracle.Oracle {
+	t.Helper()
+	var d scenario.Oracle
+	if err := yaml.Unmarshal([]byte(doc), &d); err != nil {
+		t.Fatal(err)
+	}
+	r := oracle.NewRegistry()
+	Register(r)
+	os, err := r.Build(&scenario.Scenario{Oracles: []scenario.Oracle{d}})
+	if err != nil {
+		t.Fatalf("%s: %v", doc, err)
+	}
+	return os[0]
+}
+
+func ev(name string, ms int64, attrs map[string]any) timeline.Record {
+	return timeline.Record{Kind: timeline.KindEvent, Name: name, TNs: ms * 1e6, Attributes: attrs}
+}
+
+func TestOracles(t *testing.T) {
+	clean := []timeline.Record{
+		ev(timeline.VADEOT, 100, nil), ev(timeline.AgentAudioStarted, 400, nil),
+		ev(timeline.ToolRequested, 500, nil), ev(timeline.AgentAudioStopped, 900, nil),
+	}
+	withErr := append(append([]timeline.Record{}, clean...), ev(timeline.Error, 950, map[string]any{"code": "boom", "message": "x"}))
+
+	cases := []struct {
+		doc    string
+		recs   []timeline.Record
+		want   result.Outcome
+		reason string
+	}{
+		{"no_error", clean, result.PASS, ""},
+		{"no_error", withErr, result.FAIL, "boom"},
+		{"event_exists: {event: tool.requested}", clean, result.PASS, ""},
+		{"event_exists: {event: tool.failed}", clean, result.FAIL, "occurred 0"},
+		{"count: {event: tool.requested, eq: 1}", clean, result.PASS, ""},
+		{"count: {event: tool.requested, eq: 2}", clean, result.FAIL, "want == 2"},
+		{"count: {event: tool.requested, max: 0}", clean, result.FAIL, "want <= 0"},
+		{"count: {event: tool.requested, min: 1, max: 1}", clean, result.PASS, ""},
+		{"event_order: {events: [vad.eot, agent.audio.started, agent.audio.stopped]}", clean, result.PASS, ""},
+		{"event_order: {events: [agent.audio.started, vad.eot]}", clean, result.FAIL, "did not occur after"},
+		{"event_order: {events: [tool.failed, vad.eot]}", clean, result.FAIL, "never occurred"},
+	}
+	for _, c := range cases {
+		r := build(t, c.doc).Evaluate(c.recs)
+		if r.Outcome != c.want || !strings.Contains(r.Reason, c.reason) {
+			t.Errorf("%s: got %s %q want %s %q", c.doc, r.Outcome, r.Reason, c.want, c.reason)
+		}
+	}
+}
+
+func TestBuildErrors(t *testing.T) {
+	r := oracle.NewRegistry()
+	Register(r)
+	for _, doc := range []string{
+		"event_exists: {event: response.done}",
+		"count: {event: tool.requested}",
+		"event_order: {events: [vad.eot]}",
+		"event_order: {events: [vad.eot, vendor.thing]}",
+	} {
+		var d scenario.Oracle
+		if err := yaml.Unmarshal([]byte(doc), &d); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := r.Build(&scenario.Scenario{Oracles: []scenario.Oracle{d}}); err == nil {
+			t.Errorf("expected error for %s", doc)
+		}
+	}
+}
