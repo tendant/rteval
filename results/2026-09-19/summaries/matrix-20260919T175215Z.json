@@ -1,0 +1,78 @@
+{
+  "generated": "2026-09-19T10:52:15.317464-07:00",
+  "aggregates": [
+    {
+      "scenario": "barge-in-basic",
+      "target": "openai-live",
+      "runs": 3,
+      "outcomes": {
+        "FAIL": 3
+      },
+      "outcome": "FAIL",
+      "metrics": {
+        "barge_in_latency_ms": {
+          "count": 3,
+          "min": 2108.639666,
+          "p50": 2578.89825,
+          "p95": 4628.920833,
+          "p99": 4628.920833,
+          "max": 4628.920833,
+          "mean": 3105.486249666667,
+          "sum": 9316.458749000001
+        },
+        "usage_audio_seconds": {
+          "count": 3,
+          "min": 9,
+          "p50": 9,
+          "p95": 9,
+          "p99": 9,
+          "max": 9,
+          "mean": 9,
+          "sum": 27
+        }
+      },
+      "run_dirs": [
+        "runs/20260919T175112.012Z-eb650d",
+        "runs/20260919T175125.406Z-96337f",
+        "runs/20260919T175137.373Z-537e90"
+      ]
+    },
+    {
+      "scenario": "basic-conversation",
+      "target": "openai-live",
+      "runs": 3,
+      "outcomes": {
+        "PASS": 3
+      },
+      "outcome": "PASS",
+      "metrics": {
+        "response_latency_ms": {
+          "count": 3,
+          "min": 1117.581625,
+          "p50": 1208.519834,
+          "p95": 1216.670166,
+          "p99": 1216.670166,
+          "max": 1216.670166,
+          "mean": 1180.9238750000002,
+          "sum": 3542.7716250000003
+        },
+        "usage_audio_seconds": {
+          "count": 3,
+          "min": 5,
+          "p50": 5,
+          "p95": 5,
+          "p99": 5,
+          "max": 5,
+          "mean": 5,
+          "sum": 15
+        }
+      },
+      "run_dirs": [
+        "runs/20260919T175149.957Z-fdc074",
+        "runs/20260919T175158.239Z-6fa465",
+        "runs/20260919T175206.848Z-8667d3"
+      ]
+    }
+  ],
+  "exit_code": 1
+}

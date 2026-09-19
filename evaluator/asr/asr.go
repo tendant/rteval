@@ -1,9 +1,9 @@
 // Package asr implements reference oracles for speech recognition
 // (design §17, §18):
 //
-//	- wer: {reference: "...", lt: 0.1}          # word error rate
-//	- cer: {reference: "...", lt: 0.05}         # character error rate
-//	- entities: {expect: ["$1,520.35", "493817"]}   # entity fidelity
+//   - wer: {reference: "...", lt: 0.1}          # word error rate
+//   - cer: {reference: "...", lt: 0.05}         # character error rate
+//   - entities: {expect: ["$1,520.35", "493817"]}   # entity fidelity
 //
 // The hypothesis is the `text` attribute of the latest asr.final event
 // (`source: concat` joins every asr.final instead). References are

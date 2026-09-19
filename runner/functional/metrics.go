@@ -1,61 +1,35 @@
 package functional
 
 import (
-	"sort"
-
+	"github.com/tendant/rteval/core/metrics"
 	"github.com/tendant/rteval/core/result"
+	"github.com/tendant/rteval/core/timeline"
 )
 
-// Summary holds percentiles of one named metric across a run.
-type Summary struct {
-	Count int     `json:"count"`
-	Min   float64 `json:"min"`
-	P50   float64 `json:"p50"`
-	P95   float64 `json:"p95"`
-	P99   float64 `json:"p99"`
-	Max   float64 `json:"max"`
-}
+// Sample names the runner and adapters record that belong in every run's
+// metrics. Cumulative samples (usage) contribute their last value; series
+// contribute every value.
+var (
+	cumulativeSamples = []string{"usage_audio_seconds"}
+	seriesSamples     = []string{"scheduler_lag_ms"}
+)
 
-// Metrics collects the measurements reported by oracles into named
-// summaries (design §32). An oracle reports Measured["metric"] (the name),
-// and either Measured["value_ms"] or Measured["values_ms"].
-func Metrics(oracles []result.OracleResult) map[string]Summary {
-	values := map[string][]float64{}
-	for _, o := range oracles {
-		name, _ := o.Measured["metric"].(string)
-		if name == "" {
-			continue
-		}
-		if v, ok := o.Measured["value_ms"].(float64); ok {
-			values[name] = append(values[name], v)
-		}
-		if vs, ok := o.Measured["values_ms"].([]float64); ok {
-			values[name] = append(values[name], vs...)
+// Metrics digests a run: oracle measurements (design §32), provider usage
+// (§38) and generator health (§25).
+func Metrics(oracles []result.OracleResult, recs []timeline.Record) metrics.Set {
+	var c metrics.Collector
+	for name, vs := range (result.ScenarioResult{Oracles: oracles}).MetricValues() {
+		c.AddAll(name, vs)
+	}
+	for _, name := range cumulativeSamples {
+		if ss := timeline.Samples(recs, name); len(ss) > 0 {
+			c.Add(name, *ss[len(ss)-1].Value)
 		}
 	}
-	out := map[string]Summary{}
-	for name, vs := range values {
-		out[name] = Summarize(vs)
-	}
-	return out
-}
-
-// Summarize computes nearest-rank percentiles.
-func Summarize(vs []float64) Summary {
-	if len(vs) == 0 {
-		return Summary{}
-	}
-	s := append([]float64(nil), vs...)
-	sort.Float64s(s)
-	pct := func(p float64) float64 {
-		i := int(p/100*float64(len(s))+0.5) - 1
-		if i < 0 {
-			i = 0
+	for _, name := range seriesSamples {
+		for _, s := range timeline.Samples(recs, name) {
+			c.Add(name, *s.Value)
 		}
-		if i >= len(s) {
-			i = len(s) - 1
-		}
-		return s[i]
 	}
-	return Summary{Count: len(s), Min: s[0], P50: pct(50), P95: pct(95), P99: pct(99), Max: s[len(s)-1]}
+	return c.Set()
 }

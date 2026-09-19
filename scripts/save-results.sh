@@ -32,3 +32,10 @@ else: print('-')")
   echo "| $date | $target | $scenario | $outcome | $metric | [$id]($date/$target/$id/) |" >> results/README.md
   echo "saved $dest ($scenario -> $target: $outcome)"
 done
+# Aggregate summaries from --repeat / matrix runs.
+for f in runs/summary-*.json runs/matrix-*.json; do
+  [ -f "$f" ] || continue
+  mkdir -p "results/$date/summaries"
+  cp "$f" "results/$date/summaries/"
+  echo "saved results/$date/summaries/$(basename "$f")"
+done

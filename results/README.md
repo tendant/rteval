@@ -47,6 +47,12 @@ to run these scenarios repeatedly (V2).
 the service's end-of-turn detection): **1180, 1302, 1245, 1309 ms** over
 four `basic-conversation` runs. Budget set to 2 s.
 
+**First repeated run** (`matrix --repeat 3 --paid`, summary in
+`2026-09-19/summaries/`): `basic-conversation` 3/3 PASS, response latency
+p50 1209 ms / p95 1217 ms — remarkably stable. `barge-in-basic` 0/3 PASS,
+barge-in latency p50 2579 ms / p95 4629 ms, consistent with "finish the
+sentence, then yield". 42 s of audio billed for the six sessions.
+
 **Client delegation.** With the default `delegation: client`, a question
 that needs lookup ("What is the weather like in San Francisco today?")
 makes the model say "Let me check." and emit `session.delegation.created`,
@@ -67,3 +73,9 @@ which the alphanumeric entity comparison tolerates by design.
 | 2026-09-19 | openai-live | barge-in-basic | FAIL | barge_in_latency_ms=1762ms | [20260919T171253.481Z-00c8a6](2026-09-19/openai-live/20260919T171253.481Z-00c8a6/) |
 | 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1309ms | [20260919T171305.786Z-3c493b](2026-09-19/openai-live/20260919T171305.786Z-3c493b/) |
 | 2026-09-19 | openai-transcribe | basic-asr | PASS | wer=0.000 | [20260919T171314.804Z-9d694b](2026-09-19/openai-transcribe/20260919T171314.804Z-9d694b/) |
+| 2026-09-19 | openai-live | barge-in-basic | FAIL | barge_in_latency_ms=2579ms | [20260919T175112.012Z-eb650d](2026-09-19/openai-live/20260919T175112.012Z-eb650d/) |
+| 2026-09-19 | openai-live | barge-in-basic | FAIL | barge_in_latency_ms=4629ms | [20260919T175125.406Z-96337f](2026-09-19/openai-live/20260919T175125.406Z-96337f/) |
+| 2026-09-19 | openai-live | barge-in-basic | FAIL | barge_in_latency_ms=2109ms | [20260919T175137.373Z-537e90](2026-09-19/openai-live/20260919T175137.373Z-537e90/) |
+| 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1118ms | [20260919T175149.957Z-fdc074](2026-09-19/openai-live/20260919T175149.957Z-fdc074/) |
+| 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1209ms | [20260919T175158.239Z-6fa465](2026-09-19/openai-live/20260919T175158.239Z-6fa465/) |
+| 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1217ms | [20260919T175206.848Z-8667d3](2026-09-19/openai-live/20260919T175206.848Z-8667d3/) |

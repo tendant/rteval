@@ -193,11 +193,12 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 		}
 	}
 	res.Duration = time.Since(started)
+	res.Metrics = Metrics(res.Oracles, recs)
 
 	if err := dir.WriteResult(res); err != nil && infra == nil {
 		infra = err
 	}
-	if err := dir.WriteMetrics(Metrics(res.Oracles)); err != nil && infra == nil {
+	if err := dir.WriteMetrics(res.Metrics); err != nil && infra == nil {
 		infra = err
 	}
 	if err := dir.Close(res.Outcome); err != nil && infra == nil {

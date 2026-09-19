@@ -2,7 +2,11 @@
 // CLI exit codes (design §36, §42).
 package result
 
-import "time"
+import (
+	"time"
+
+	"github.com/tendant/rteval/core/metrics"
+)
 
 // Outcome is the verdict for a scenario or a single oracle.
 type Outcome string
@@ -39,6 +43,32 @@ type ScenarioResult struct {
 	Oracles  []OracleResult `json:"oracles,omitempty"`
 	RunDir   string         `json:"run_dir,omitempty"`
 	Duration time.Duration  `json:"duration_ns"`
+	// Metrics are the run's measurements: oracle values, provider usage,
+	// and generator health, digested per name.
+	Metrics metrics.Set `json:"metrics,omitempty"`
+}
+
+// MetricValues extracts the raw observations oracles reported, keyed by
+// metric name. Oracles report Measured["metric"] with "value_ms",
+// "values_ms" (several pairs) or "value" (a rate).
+func (r ScenarioResult) MetricValues() map[string][]float64 {
+	out := map[string][]float64{}
+	for _, o := range r.Oracles {
+		name, _ := o.Measured["metric"].(string)
+		if name == "" {
+			continue
+		}
+		if v, ok := o.Measured["value_ms"].(float64); ok {
+			out[name] = append(out[name], v)
+		}
+		if vs, ok := o.Measured["values_ms"].([]float64); ok {
+			out[name] = append(out[name], vs...)
+		}
+		if v, ok := o.Measured["value"].(float64); ok {
+			out[name] = append(out[name], v)
+		}
+	}
+	return out
 }
 
 // Summarize folds oracle outcomes into a scenario outcome: any ERROR wins,

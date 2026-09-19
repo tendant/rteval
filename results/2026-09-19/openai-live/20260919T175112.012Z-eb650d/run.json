@@ -1,0 +1,103 @@
+{
+  "id": "20260919T175112.012Z-eb650d",
+  "scenario": {
+    "version": "v1",
+    "name": "barge-in-basic",
+    "tags": [
+      "agent",
+      "streaming",
+      "barge-in"
+    ],
+    "requires": {
+      "all": [
+        "audio.input",
+        "audio.output",
+        "agent.realtime",
+        "agent.interruption"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "send_audio",
+        "send_audio": {
+          "file": "../../fixtures/history-sf.wav",
+          "realtime": true
+        }
+      },
+      {
+        "kind": "wait_for",
+        "wait_for": {
+          "event": "agent.audio.started",
+          "timeout": "6s"
+        }
+      },
+      {
+        "kind": "sleep",
+        "sleep": "500ms"
+      },
+      {
+        "kind": "send_audio",
+        "send_audio": {
+          "file": "../../fixtures/actually-new-york.wav",
+          "realtime": true
+        }
+      },
+      {
+        "kind": "wait_quiet",
+        "wait_quiet": {
+          "duration": "1s",
+          "timeout": "30s"
+        }
+      }
+    ],
+    "oracles": [
+      {
+        "kind": "latency",
+        "params": {
+          "from": "user.audio.started",
+          "lt": "300ms",
+          "metric": "barge_in_latency_ms",
+          "occurrence": "latest",
+          "to": "agent.audio.stopped"
+        }
+      },
+      {
+        "kind": "event_order",
+        "params": {
+          "events": [
+            "user.audio.started",
+            "agent.audio.started",
+            "user.audio.started",
+            "agent.audio.stopped"
+          ]
+        }
+      },
+      {
+        "kind": "no_error"
+      }
+    ],
+    "path": "scenarios/golden/barge-in-basic.yaml"
+  },
+  "target": {
+    "name": "openai-live",
+    "adapter": "openai-live",
+    "transport": "websocket",
+    "endpoint": "wss://api.openai.com/v1/live/sessions",
+    "config": {
+      "api_key": "\u003credacted\u003e",
+      "audio_rate": "16000",
+      "instructions": "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something.",
+      "model": "gpt-live-1",
+      "output_vad_threshold": "0.01",
+      "voice": "marin"
+    },
+    "paid": true
+  },
+  "t0": "2026-09-19T10:51:12.012196-07:00",
+  "finished": "2026-09-19T10:51:25.406516-07:00",
+  "versions": {
+    "rteval": "dev"
+  },
+  "outcome": "FAIL",
+  "session_id": "live_u7_EPtVQp3oNKhmiaZxTQyWY1DcgUgbXJWb"
+}

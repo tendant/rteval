@@ -22,6 +22,7 @@ import (
 	"github.com/tendant/rteval/core/session"
 	"github.com/tendant/rteval/core/target"
 	"github.com/tendant/rteval/evaluator"
+	"github.com/tendant/rteval/report"
 	"github.com/tendant/rteval/runner/functional"
 )
 
@@ -70,6 +71,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	runsDir := fs.String("runs-dir", "runs", "directory for run artifacts")
 	outputVAD := fs.Float64("output-vad", 0, "RMS threshold below which received agent audio counts as silence (0 = any frame is audio)")
 	paid := fs.Bool("paid", false, "allow targets marked paid: true in the targets file (they bill per run)")
+	repeat := fs.Int("repeat", 1, "run each scenario this many times and report percentiles")
 	verbose := fs.Bool("v", false, "log step progress")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval run <scenario.yaml|dir>... --target NAME [flags]")
@@ -92,38 +94,154 @@ func cmdRun(ctx context.Context, args []string) int {
 	if err != nil {
 		return usageErr(err)
 	}
-	if tgt.Paid && !*paid {
-		return usageErr(fmt.Errorf("target %q is marked paid; runs are free by default, pass --paid to bill this run", tgt.Name))
+	if err := checkPaid([]target.Config{tgt}, *paid); err != nil {
+		return usageErr(err)
 	}
 	scenarios, err := loadScenarios(paths)
 	if err != nil {
 		return usageErr(err)
 	}
+	if *repeat < 1 {
+		return usageErr(fmt.Errorf("--repeat must be >= 1"))
+	}
 
+	r := newRunner(*runsDir, *outputVAD, *verbose)
+	results := runAll(ctx, r, scenarios, []target.Config{tgt}, *repeat, *repeat == 1)
+	if *repeat == 1 {
+		printSummary(os.Stdout, results)
+		return result.ExitCode(results)
+	}
+	aggs := report.Build(results)
+	report.WriteRepeats(os.Stdout, aggs)
+	writeSummary(*runsDir, "summary", aggs)
+	return report.ExitCode(aggs)
+}
+
+// --- matrix ---
+
+func cmdMatrix(ctx context.Context, args []string) int {
+	fs := newFlags("matrix")
+	targetList := fs.String("targets", "", "comma-separated target names (required)")
+	targetsPath := fs.String("targets-file", "targets.yaml", "targets file")
+	runsDir := fs.String("runs-dir", "runs", "directory for run artifacts")
+	outputVAD := fs.Float64("output-vad", 0, "RMS threshold below which received agent audio counts as silence")
+	paid := fs.Bool("paid", false, "allow targets marked paid: true (they bill per run)")
+	repeat := fs.Int("repeat", 1, "run each scenario this many times per target")
+	verbose := fs.Bool("v", false, "log step progress")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval matrix <scenario.yaml|dir>... --targets a,b,c [flags]")
+		fmt.Fprintln(os.Stderr, "runs every scenario against every target and prints outcome and metric tables")
+		fs.PrintDefaults()
+	}
+	paths, err := parseInterspersed(fs, args)
+	if err != nil {
+		return result.ExitUsage
+	}
+	if len(paths) == 0 || *targetList == "" {
+		fs.Usage()
+		return result.ExitUsage
+	}
+	tf, err := target.Load(*targetsPath)
+	if err != nil {
+		return usageErr(err)
+	}
+	var tgts []target.Config
+	for _, name := range strings.Split(*targetList, ",") {
+		t, err := tf.Get(strings.TrimSpace(name))
+		if err != nil {
+			return usageErr(err)
+		}
+		tgts = append(tgts, t)
+	}
+	if err := checkPaid(tgts, *paid); err != nil {
+		return usageErr(err)
+	}
+	scenarios, err := loadScenarios(paths)
+	if err != nil {
+		return usageErr(err)
+	}
+	if *repeat < 1 {
+		return usageErr(fmt.Errorf("--repeat must be >= 1"))
+	}
+
+	r := newRunner(*runsDir, *outputVAD, *verbose)
+	results := runAll(ctx, r, scenarios, tgts, *repeat, false)
+	aggs := report.Build(results)
+	report.WriteMatrix(os.Stdout, aggs)
+	writeSummary(*runsDir, "matrix", aggs)
+	return report.ExitCode(aggs)
+}
+
+// --- shared ---
+
+// checkPaid enforces "runs are free by default": every paid target needs
+// the explicit flag, and the refusal names all of them at once.
+func checkPaid(tgts []target.Config, allowed bool) error {
+	if allowed {
+		return nil
+	}
+	var paid []string
+	for _, t := range tgts {
+		if t.Paid {
+			paid = append(paid, t.Name)
+		}
+	}
+	if len(paid) == 0 {
+		return nil
+	}
+	return fmt.Errorf("target(s) %s are marked paid; runs are free by default, pass --paid to bill them", strings.Join(paid, ", "))
+}
+
+func newRunner(runsDir string, outputVAD float64, verbose bool) *functional.Runner {
 	r := &functional.Runner{
 		Adapters: adapters(),
 		Oracles:  evaluator.DefaultRegistry(),
 		Opts: functional.Options{
-			RunsDir:            *runsDir,
-			OutputVADThreshold: *outputVAD,
+			RunsDir:            runsDir,
+			OutputVADThreshold: outputVAD,
 			Versions:           map[string]string{"rteval": version},
 		},
 	}
-	if *verbose {
+	if verbose {
 		r.Opts.Logf = func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
 	}
+	return r
+}
 
+// runAll executes scenarios × targets × repeat, target-major so a paid
+// target's sessions are contiguous. Per-run reports print only when asked
+// (single runs); aggregates are rendered by the caller.
+func runAll(ctx context.Context, r *functional.Runner, scenarios []*scenario.Scenario, tgts []target.Config, repeat int, printEach bool) []result.ScenarioResult {
 	var results []result.ScenarioResult
-	for _, sc := range scenarios {
-		res, err := r.Run(ctx, sc, tgt)
-		if err != nil {
-			fmt.Fprintf(os.Stderr, "rteval: %s: %v\n", sc.Name, err)
+	for _, tgt := range tgts {
+		for _, sc := range scenarios {
+			for i := 0; i < repeat; i++ {
+				res, err := r.Run(ctx, sc, tgt)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "rteval: %s -> %s: %v\n", sc.Name, tgt.Name, err)
+				}
+				if printEach {
+					printResult(os.Stdout, res)
+				} else {
+					fmt.Fprintf(os.Stderr, "%-5s %s -> %s (%s)\n", res.Outcome, sc.Name, tgt.Name, res.Duration.Round(time.Millisecond))
+				}
+				results = append(results, res)
+				if ctx.Err() != nil {
+					return results
+				}
+			}
 		}
-		printResult(os.Stdout, res)
-		results = append(results, res)
 	}
-	printSummary(os.Stdout, results)
-	return result.ExitCode(results)
+	return results
+}
+
+func writeSummary(runsDir, kind string, aggs []report.Aggregate) {
+	path := filepath.Join(runsDir, fmt.Sprintf("%s-%s.json", kind, time.Now().UTC().Format("20060102T150405Z")))
+	if err := report.WriteJSON(path, aggs); err != nil {
+		fmt.Fprintf(os.Stderr, "rteval: write %s: %v\n", path, err)
+		return
+	}
+	fmt.Fprintf(os.Stdout, "\nsummary: %s\n", path)
 }
 
 // loadScenarios expands files and directories (non-recursive *.yaml/*.yml).
@@ -283,6 +401,9 @@ func printResult(w io.Writer, res result.ScenarioResult) {
 			line += "  " + o.Reason
 		}
 		fmt.Fprintln(w, line)
+	}
+	if u, ok := res.Metrics["usage_audio_seconds"]; ok && u.Count > 0 {
+		fmt.Fprintf(w, "      billed audio: %.0f s\n", u.Max)
 	}
 }
 

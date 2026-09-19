@@ -25,6 +25,8 @@ bin/rteval run scenarios/golden --target mock              # reference protocol
 bin/rteval run scenarios/golden --target mock-live         # GPT-Live-shaped protocol; lifecycle scenario SKIPs
 bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-slow-stop   # exit 1: FAIL
 bin/rteval replay runs/<id>                                                    # offline re-evaluation
+bin/rteval run scenarios/golden --target mock --repeat 10                      # percentiles across runs
+bin/rteval matrix scenarios/golden --targets mock,mock-live,mock-asr           # targets × scenarios tables
 
 OPENAI_API_KEY=... bin/rteval run scenarios/golden --target openai-live --paid   # the real service
 ```
@@ -34,7 +36,9 @@ bill per use and are refused without `--paid`. CI only ever touches the
 mocks.
 
 Every run writes `runs/<id>/` with `run.json`, `timeline.jsonl`,
-`result.json`, `metrics.json`, and `media/`.
+`result.json`, `metrics.json` (oracle values, provider-billed usage,
+scheduler lag), and `media/`. `--repeat` and `matrix` also write a
+`summary-*.json` / `matrix-*.json` with the aggregates.
 
 Exit codes: `0` all PASS (SKIP is fine), `1` a FAIL, `2` an ERROR, `3` usage.
 

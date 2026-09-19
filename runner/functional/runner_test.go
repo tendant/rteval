@@ -227,17 +227,23 @@ func TestSkipAndError(t *testing.T) {
 	}
 }
 
-func TestSummarize(t *testing.T) {
-	s := Summarize([]float64{5, 1, 4, 2, 3})
-	if s.Count != 5 || s.Min != 1 || s.P50 != 3 || s.Max != 5 || s.P99 != 5 {
-		t.Errorf("%+v", s)
+func TestMetrics(t *testing.T) {
+	v := 7.5
+	recs := []timeline.Record{
+		{Kind: timeline.KindSample, Name: "usage_audio_seconds", Value: new(float64)},
+		{Kind: timeline.KindSample, Name: "usage_audio_seconds", Value: &v},
+		{Kind: timeline.KindSample, Name: "scheduler_lag_ms", Value: &v},
+		{Kind: timeline.KindSample, Name: "scheduler_lag_ms", Value: new(float64)},
 	}
-	if Summarize(nil).Count != 0 {
-		t.Error("empty")
-	}
-	m := Metrics([]result.OracleResult{{Measured: map[string]any{"metric": "a", "value_ms": 10.0}}, {Measured: map[string]any{"metric": "a", "values_ms": []float64{20, 30}}}, {Measured: nil}})
+	m := Metrics([]result.OracleResult{{Measured: map[string]any{"metric": "a", "value_ms": 10.0}}, {Measured: map[string]any{"metric": "a", "values_ms": []float64{20, 30}}}, {Measured: nil}}, recs)
 	if m["a"].Count != 3 || m["a"].Max != 30 {
 		t.Errorf("%+v", m)
+	}
+	if m["usage_audio_seconds"].Count != 1 || m["usage_audio_seconds"].Max != 7.5 {
+		t.Errorf("usage should be the last cumulative value: %+v", m["usage_audio_seconds"])
+	}
+	if m["scheduler_lag_ms"].Count != 2 {
+		t.Errorf("lag: %+v", m["scheduler_lag_ms"])
 	}
 }
 
