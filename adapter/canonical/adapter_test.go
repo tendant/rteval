@@ -37,13 +37,14 @@ func waitEvent(t *testing.T, rec *timeline.Recorder, cursor int, name string, ti
 	t.Helper()
 	deadline := time.After(timeout)
 	for {
+		changed := rec.Changed()
 		for _, r := range rec.Since(cursor) {
 			if r.Kind == timeline.KindEvent && r.Name == name {
 				return r
 			}
 		}
 		select {
-		case <-rec.Changed():
+		case <-changed:
 		case <-deadline:
 			t.Fatalf("timeout waiting for %s; timeline: %v", name, names(rec.Records()))
 		}

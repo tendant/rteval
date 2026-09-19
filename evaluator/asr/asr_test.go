@@ -94,7 +94,7 @@ func TestOracles(t *testing.T) {
 		{"entities: {expect: ['493817']}", nil, result.FAIL, "missing_transcript"},
 	}
 	for _, c := range cases {
-		r := build(t, c.doc).Evaluate(c.recs)
+		r := build(t, c.doc).Evaluate(oracle.Input{Records: c.recs})
 		if r.Outcome != c.want || !strings.Contains(r.Reason, c.reason) {
 			t.Errorf("%s: got %s %q (measured %v) want %s %q", c.doc, r.Outcome, r.Reason, r.Measured, c.want, c.reason)
 		}

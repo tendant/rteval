@@ -1,0 +1,61 @@
+{
+  "scenario": "basic-tts",
+  "target": "openai-tts",
+  "outcome": "PASS",
+  "oracles": [
+    {
+      "name": "latency(user.text.sent -\u003e agent.audio.started, first)",
+      "outcome": "PASS",
+      "measured": {
+        "metric": "tts_ttfa_ms",
+        "threshold_ms": 5000,
+        "value_ms": 2532.278791
+      }
+    },
+    {
+      "name": "audio(output.wav)",
+      "outcome": "PASS",
+      "measured": {
+        "channels": 1,
+        "clipping_ratio": 0,
+        "leading_silence_ms": 440,
+        "metric": "agent_audio_duration_ms",
+        "peak": 0.7359233375041963,
+        "rms": 0.10813447479377851,
+        "sample_rate": 24000,
+        "value_ms": 6650
+      }
+    },
+    {
+      "name": "no_error",
+      "outcome": "PASS",
+      "measured": {
+        "errors": 0
+      }
+    }
+  ],
+  "run_dir": "runs/20260919T194146.300Z-44a690",
+  "duration_ns": 3565805125,
+  "metrics": {
+    "agent_audio_duration_ms": {
+      "count": 1,
+      "min": 6650,
+      "p50": 6650,
+      "p95": 6650,
+      "p99": 6650,
+      "max": 6650,
+      "mean": 6650,
+      "sum": 6650
+    },
+    "tts_ttfa_ms": {
+      "count": 1,
+      "min": 2532.278791,
+      "p50": 2532.278791,
+      "p95": 2532.278791,
+      "p99": 2532.278791,
+      "max": 2532.278791,
+      "mean": 2532.278791,
+      "sum": 2532.278791
+    }
+  }
+}

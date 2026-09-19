@@ -176,7 +176,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	}
 
 	recs := rec.Records()
-	res.Oracles = oracle.EvaluateAll(oracles, recs)
+	res.Oracles = oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir.Path, artifact.MediaDir)})
 	res.Outcome = result.Summarize(res.Oracles)
 	var infra error
 	if stepErr != nil {
@@ -342,6 +342,9 @@ func (e *executor) waitFor(ctx context.Context, w *scenario.WaitFor) error {
 	}
 	deadline := time.After(w.Timeout.D())
 	for {
+		// Take the change channel before scanning: an append between the
+		// scan and the select would otherwise be missed.
+		changed := e.rec.Changed()
 		seen := 0
 		for i, r := range e.rec.Since(e.cursor) {
 			if r.Kind == timeline.KindEvent && r.Name == w.Event {
@@ -356,7 +359,7 @@ func (e *executor) waitFor(ctx context.Context, w *scenario.WaitFor) error {
 			return stepError{fmt.Errorf("target reported fatal error while waiting for %s: %v", w.Event, f)}
 		}
 		select {
-		case <-e.rec.Changed():
+		case <-changed:
 		case <-e.obs.fatalSeen:
 		case <-deadline:
 			return stepError{fmt.Errorf("timeout after %s waiting for %s", w.Timeout, w.Event)}

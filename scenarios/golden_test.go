@@ -15,6 +15,7 @@ import (
 	"github.com/tendant/rteval/adapter/asrhttp"
 	"github.com/tendant/rteval/adapter/canonical"
 	"github.com/tendant/rteval/adapter/openailive"
+	"github.com/tendant/rteval/adapter/ttshttp"
 	"github.com/tendant/rteval/core/result"
 	"github.com/tendant/rteval/core/scenario"
 	"github.com/tendant/rteval/core/session"
@@ -30,6 +31,7 @@ func newRunner(t *testing.T) *functional.Runner {
 	ad.Register(asrhttp.Adapter{})
 	ad.Register(canonical.Adapter{})
 	ad.Register(openailive.Adapter{})
+	ad.Register(ttshttp.Adapter{})
 	return &functional.Runner{Adapters: ad, Oracles: evaluator.DefaultRegistry(),
 		Opts: functional.Options{RunsDir: filepath.Join(t.TempDir(), "runs"), Logf: t.Logf}}
 }
@@ -51,6 +53,7 @@ func targets(base string) map[string]target.Config {
 		"mock-live":        {Name: "mock-live", Adapter: openailive.Name, Endpoint: base + "/live?require_auth=true", Config: map[string]string{"api_key": "mock", "audio_rate": "16000"}},
 		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
 		"mock-asr":         {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
+		"mock-tts":         {Name: "mock-tts", Adapter: ttshttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/tts"},
 	}
 }
 
@@ -73,12 +76,15 @@ func loadGoldens(t *testing.T) []*scenario.Scenario {
 
 func TestGolden(t *testing.T) {
 	// Expected outcome per target; anything not listed must PASS.
-	agentOnly := map[string]result.Outcome{"basic-asr": result.SKIP}
+	// The canonical mock answers text with audio, so basic-tts runs there
+	// too; GPT-Live has no text input; the batch mocks skip everything but
+	// their own scenario.
 	expect := map[string]map[string]result.Outcome{
-		"mock":             agentOnly,
-		"mock-live":        {"barge-in-lifecycle": result.SKIP, "basic-asr": result.SKIP},
-		"mock-live-duplex": {"barge-in-lifecycle": result.SKIP, "basic-asr": result.SKIP},
-		"mock-asr":         {"barge-in-basic": result.SKIP, "barge-in-lifecycle": result.SKIP, "basic-conversation": result.SKIP},
+		"mock":             {"basic-asr": result.SKIP},
+		"mock-live":        {"barge-in-lifecycle": result.SKIP, "basic-asr": result.SKIP, "basic-tts": result.SKIP},
+		"mock-live-duplex": {"barge-in-lifecycle": result.SKIP, "basic-asr": result.SKIP, "basic-tts": result.SKIP},
+		"mock-asr":         {"barge-in-basic": result.SKIP, "barge-in-lifecycle": result.SKIP, "basic-conversation": result.SKIP, "basic-tts": result.SKIP},
+		"mock-tts":         {"barge-in-basic": result.SKIP, "barge-in-lifecycle": result.SKIP, "basic-conversation": result.SKIP, "basic-asr": result.SKIP},
 	}
 	base := mockBase(t)
 	r := newRunner(t)
@@ -119,6 +125,10 @@ func TestGoldenCatchesRegressions(t *testing.T) {
 		{"mock-asr", "basic-asr", "?mutate=1,520:1,250", "entities(2 expected)"},
 		{"mock-asr", "basic-asr", "?transcript=please+transfer+the+money+to+my+account+now", "wer(< 0.200)"},
 		{"mock-asr", "basic-asr", "?status=503", "no_error"},
+		{"mock-tts", "basic-tts", "?silent=true", "audio(output.wav)"},
+		{"mock-tts", "basic-tts", "?clip=true", "audio(output.wav)"},
+		{"mock-tts", "basic-tts", "?delay=4s", "latency(user.text.sent -> agent.audio.started, first)"},
+		{"mock-tts", "basic-tts", "?status=500", "no_error"},
 	}
 	for _, c := range cases {
 		tgt := targets(base)[c.target]

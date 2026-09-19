@@ -115,7 +115,15 @@ func (r *Recorder) Since(cursor int) []Record {
 func (r *Recorder) Records() []Record { return r.Since(0) }
 
 // Changed returns a channel that is closed when the next record is appended.
-// Callers must re-fetch it after each wake-up.
+// Callers must re-fetch it after each wake-up, and must fetch it BEFORE
+// scanning with Since: fetching after the scan can miss an append that
+// happened in between and then wait forever.
+//
+//	for {
+//		ch := rec.Changed()
+//		if found(rec.Since(cursor)) { return }
+//		<-ch
+//	}
 func (r *Recorder) Changed() <-chan struct{} {
 	r.mu.Lock()
 	defer r.mu.Unlock()

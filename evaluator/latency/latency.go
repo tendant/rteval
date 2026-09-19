@@ -106,7 +106,8 @@ func (o *Oracle) threshold() (float64, bool) {
 }
 
 // Evaluate implements oracle.Oracle.
-func (o *Oracle) Evaluate(recs []timeline.Record) result.OracleResult {
+func (o *Oracle) Evaluate(in oracle.Input) result.OracleResult {
+	recs := in.Records
 	thr, strict := o.threshold()
 	res := result.OracleResult{Name: o.Name(), Measured: map[string]any{"metric": o.p.Metric, "threshold_ms": thr}}
 	froms := timeline.Select(timeline.Events(recs, o.p.From), o.occ)

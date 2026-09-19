@@ -14,6 +14,7 @@ import (
 	"github.com/tendant/rteval/adapter/asrhttp"
 	"github.com/tendant/rteval/adapter/canonical"
 	"github.com/tendant/rteval/adapter/openailive"
+	"github.com/tendant/rteval/adapter/ttshttp"
 	"github.com/tendant/rteval/artifact"
 	"github.com/tendant/rteval/core/capability"
 	"github.com/tendant/rteval/core/oracle"
@@ -32,6 +33,7 @@ func adapters() *session.Registry {
 	r.Register(asrhttp.Adapter{})
 	r.Register(canonical.Adapter{})
 	r.Register(openailive.Adapter{})
+	r.Register(ttshttp.Adapter{})
 	return r
 }
 
@@ -324,7 +326,7 @@ func replay(reg *oracle.Registry, dir string) (result.ScenarioResult, error) {
 	if err != nil {
 		return result.ScenarioResult{}, err
 	}
-	ors := oracle.EvaluateAll(oracles, recs)
+	ors := oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir, artifact.MediaDir)})
 	res := result.ScenarioResult{
 		Scenario: d.Run.Scenario.Name, Target: d.Run.Target.Name,
 		Outcome: result.Summarize(ors), Oracles: ors, RunDir: dir,

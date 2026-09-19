@@ -6,13 +6,12 @@ import (
 
 	"github.com/tendant/rteval/core/result"
 	"github.com/tendant/rteval/core/scenario"
-	"github.com/tendant/rteval/core/timeline"
 )
 
 type stub struct{ out result.Outcome }
 
 func (s stub) Name() string { return "stub" }
-func (s stub) Evaluate([]timeline.Record) result.OracleResult {
+func (s stub) Evaluate(Input) result.OracleResult {
 	return result.OracleResult{Outcome: s.out}
 }
 
@@ -26,7 +25,7 @@ func TestRegistryBuildAndEvaluate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	res := EvaluateAll(os, nil)
+	res := EvaluateAll(os, Input{})
 	if len(res) != 2 || res[0].Name != "stub" || result.Summarize(res) != result.FAIL {
 		t.Errorf("%+v", res)
 	}

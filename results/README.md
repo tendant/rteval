@@ -66,6 +66,18 @@ self-contained questions and instruct the model never to delegate.
 entities present; `whisper-1` drops the thousands comma ("$1520.35"),
 which the alphanumeric entity comparison tolerates by design.
 
+### 2026-09-19 — TTS (OpenAI `gpt-4o-mini-tts`, voice alloy, WAV)
+
+`generic-tts-http` worked unchanged against `/v1/audio/speech`: 24 kHz mono
+WAV, no clipping, and the captured clip transcribes back word-perfectly
+through `gpt-4o-transcribe` ("The quick brown fox jumps over the lazy dog,
+then rests in the shade."). Time to first audio for the 5.3 s clip: **3.0 s,
+1.3 s, ~1.4 s** across three requests (non-streaming, so this is the whole
+synthesis time; real-time factor 0.57 → 0.24). The engine pads **~600 ms of
+low-level noise floor** before speech onset — for a voice agent that adds
+directly to perceived response latency. The golden bounds leading silence at
+1 s as a structural check; tighten it per product requirement.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
@@ -79,3 +91,4 @@ which the alphanumeric entity comparison tolerates by design.
 | 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1118ms | [20260919T175149.957Z-fdc074](2026-09-19/openai-live/20260919T175149.957Z-fdc074/) |
 | 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1209ms | [20260919T175158.239Z-6fa465](2026-09-19/openai-live/20260919T175158.239Z-6fa465/) |
 | 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1217ms | [20260919T175206.848Z-8667d3](2026-09-19/openai-live/20260919T175206.848Z-8667d3/) |
+| 2026-09-19 | openai-tts | basic-tts | PASS | tts_ttfa_ms=2532ms | [20260919T194146.300Z-44a690](2026-09-19/openai-tts/20260919T194146.300Z-44a690/) |

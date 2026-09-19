@@ -5,6 +5,7 @@ package oracle
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"sync"
 
@@ -13,11 +14,28 @@ import (
 	"github.com/tendant/rteval/core/timeline"
 )
 
-// Oracle judges a completed timeline.
+// Input is everything an oracle may inspect: the timeline and, for signal
+// oracles (design §16), the run's media directory. Media is stored apart
+// from the timeline (§14.4); MediaPath resolves a captured file.
+type Input struct {
+	Records  []timeline.Record
+	MediaDir string
+}
+
+// MediaPath returns the path of a media file such as "output.wav", or ""
+// when the run has no media directory.
+func (in Input) MediaPath(name string) string {
+	if in.MediaDir == "" {
+		return ""
+	}
+	return filepath.Join(in.MediaDir, name)
+}
+
+// Oracle judges a completed run.
 type Oracle interface {
 	// Name is a human-readable label, e.g. "latency(user.audio.started->agent.audio.stopped)".
 	Name() string
-	Evaluate(recs []timeline.Record) result.OracleResult
+	Evaluate(in Input) result.OracleResult
 }
 
 // Factory builds an oracle from its scenario declaration.
@@ -76,10 +94,10 @@ func (r *Registry) Build(s *scenario.Scenario) ([]Oracle, error) {
 }
 
 // EvaluateAll runs every oracle and returns the results in order.
-func EvaluateAll(oracles []Oracle, recs []timeline.Record) []result.OracleResult {
+func EvaluateAll(oracles []Oracle, in Input) []result.OracleResult {
 	out := make([]result.OracleResult, 0, len(oracles))
 	for _, o := range oracles {
-		res := o.Evaluate(recs)
+		res := o.Evaluate(in)
 		if res.Name == "" {
 			res.Name = o.Name()
 		}

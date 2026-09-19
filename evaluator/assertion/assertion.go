@@ -41,7 +41,8 @@ func newNoError(scenario.Oracle) (oracle.Oracle, error) { return noError{}, nil 
 
 func (noError) Name() string { return KindNoError }
 
-func (noError) Evaluate(recs []timeline.Record) result.OracleResult {
+func (noError) Evaluate(in oracle.Input) result.OracleResult {
+	recs := in.Records
 	errs := timeline.Events(recs, timeline.Error)
 	res := result.OracleResult{Name: KindNoError, Outcome: result.PASS, Measured: map[string]any{"errors": len(errs)}}
 	if len(errs) > 0 {
@@ -109,7 +110,8 @@ func (c *count) Name() string {
 	return fmt.Sprintf("%s(%s %s)", c.kind, c.p.Event, strings.Join(parts, ", "))
 }
 
-func (c *count) Evaluate(recs []timeline.Record) result.OracleResult {
+func (c *count) Evaluate(in oracle.Input) result.OracleResult {
+	recs := in.Records
 	n := len(timeline.Events(recs, c.p.Event))
 	res := result.OracleResult{Name: c.Name(), Outcome: result.PASS, Measured: map[string]any{"count": n}}
 	var why []string
@@ -157,7 +159,8 @@ func (o *eventOrder) Name() string { return "event_order(" + strings.Join(o.p.Ev
 
 // Evaluate checks that each event has an occurrence after the previous
 // matched occurrence (a subsequence match on first-fit occurrences).
-func (o *eventOrder) Evaluate(recs []timeline.Record) result.OracleResult {
+func (o *eventOrder) Evaluate(in oracle.Input) result.OracleResult {
+	recs := in.Records
 	res := result.OracleResult{Name: o.Name(), Outcome: result.PASS}
 	var after int64 = -1
 	for i, name := range o.p.Events {

@@ -45,6 +45,25 @@ targets:
     transport: http
     endpoint: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}asr
 
+  # Batch TTS imitation (HTTP): a tone proportional to the text length.
+  # ?silent=true, ?clip=true, ?delay=2s, ?status=500 provoke failures.
+  mock-tts:
+    adapter: generic-tts-http
+    transport: http
+    endpoint: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}tts
+
+  # Real TTS. Needs OPENAI_API_KEY and --paid; never run by CI.
+  openai-tts:
+    adapter: generic-tts-http
+    transport: http
+    paid: true
+    endpoint: https://api.openai.com/v1/audio/speech
+    config:
+      api_key: ${OPENAI_API_KEY}
+      model: ${OPENAI_TTS_MODEL:-gpt-4o-mini-tts}
+      voice: ${OPENAI_TTS_VOICE:-alloy}
+      response: wav
+
   # Real recognisers. Need keys and --paid; never run by CI.
   openai-transcribe:
     adapter: generic-asr-http

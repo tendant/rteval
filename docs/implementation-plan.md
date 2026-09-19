@@ -166,11 +166,15 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 | HTTP transport | done | `transport/http`: one request/response, multipart helper |
 | Batch ASR adapter | done | `adapter/asrhttp` (`generic-asr-http`); mock at `/asr`; `commit` step added to the DSL |
 | WER / CER / entity fidelity | done | `evaluator/asr`, Go Levenshtein; `basic-asr` golden uses real speech (`fixtures/transfer-request.wav`) |
-| TTS validation + TTFA | next | structural audio oracles on `send_text` → `agent.audio.*`; `user.text.sent` event already recorded |
+| TTS validation + TTFA | done | `evaluator/audio` signal oracle (duration, rate, RMS, clipping, leading silence); `adapter/ttshttp` (`generic-tts-http`, OpenAI `/audio/speech` shape); mock `/tts`; `basic-tts` golden; verified against `gpt-4o-mini-tts` |
 | Translation evaluation | pending | text reference oracles first; semantic judges are V4 |
 | Media transformations | pending | ffmpeg-driven resample/codec/noise for fixtures |
 
-Runner fixes made along the way: `wait_for` aborts on a fatal target
+Oracles now receive `oracle.Input{Records, MediaDir}` so signal oracles can
+read captured media (design §14.4 keeps media out of the timeline).
+
+Runner fixes made along the way: a lost-wakeup race in `wait_for`
+(`Recorder.Changed` must be fetched before scanning); `wait_for` aborts on a fatal target
 error instead of waiting out its timeout; the `wait_for` cursor now
 advances at action steps and past matched events (design §8 updated), so
 batch targets that produce events synchronously during `commit` work.

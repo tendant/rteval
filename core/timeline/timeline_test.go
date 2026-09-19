@@ -118,3 +118,21 @@ func TestQuery(t *testing.T) {
 		t.Error("strictly-after should not match equal t_ns")
 	}
 }
+
+// TestChangedNoLostWakeup pins the documented usage: fetch Changed before
+// scanning, and an append racing the scan still wakes the waiter.
+func TestChangedNoLostWakeup(t *testing.T) {
+	r := NewRecorder(time.Now())
+	for i := 0; i < 200; i++ {
+		cursor := r.Len()
+		go r.Event("x")
+		ch := r.Changed()
+		if len(r.Since(cursor)) == 0 {
+			select {
+			case <-ch:
+			case <-time.After(2 * time.Second):
+				t.Fatal("lost wakeup")
+			}
+		}
+	}
+}

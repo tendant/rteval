@@ -1,0 +1,84 @@
+{
+  "id": "20260919T194146.300Z-44a690",
+  "scenario": {
+    "version": "v1",
+    "name": "basic-tts",
+    "tags": [
+      "tts",
+      "batch"
+    ],
+    "requires": {
+      "all": [
+        "text.input",
+        "audio.output"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "send_text",
+        "send_text": {
+          "text": "The quick brown fox jumps over the lazy dog, then rests in the shade."
+        }
+      },
+      {
+        "kind": "wait_for",
+        "wait_for": {
+          "event": "agent.audio.started",
+          "timeout": "15s"
+        }
+      },
+      {
+        "kind": "wait_quiet",
+        "wait_quiet": {
+          "duration": "1s",
+          "timeout": "30s"
+        }
+      }
+    ],
+    "oracles": [
+      {
+        "kind": "latency",
+        "params": {
+          "from": "user.text.sent",
+          "lt": "5s",
+          "metric": "tts_ttfa_ms",
+          "to": "agent.audio.started"
+        }
+      },
+      {
+        "kind": "audio",
+        "params": {
+          "max_clipping": 0.001,
+          "max_duration": "20s",
+          "max_leading_silence": "1s",
+          "min_duration": "1s",
+          "min_rms": 0.01
+        }
+      },
+      {
+        "kind": "no_error"
+      }
+    ],
+    "path": "scenarios/golden/basic-tts.yaml"
+  },
+  "target": {
+    "name": "openai-tts",
+    "adapter": "generic-tts-http",
+    "transport": "http",
+    "endpoint": "https://api.openai.com/v1/audio/speech",
+    "config": {
+      "api_key": "\u003credacted\u003e",
+      "model": "gpt-4o-mini-tts",
+      "response": "wav",
+      "voice": "alloy"
+    },
+    "paid": true
+  },
+  "t0": "2026-09-19T12:41:46.300379-07:00",
+  "finished": "2026-09-19T12:41:49.867339-07:00",
+  "versions": {
+    "rteval": "dev"
+  },
+  "outcome": "PASS",
+  "session_id": "tts-1789846906300870000"
+}

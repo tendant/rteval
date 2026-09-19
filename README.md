@@ -92,6 +92,7 @@ with WER 0. Save new runs with `scripts/save-results.sh`.
 | `canonical` | in-repo reference: JSON control + binary PCM, full lifecycle events | `agent.tools` (V4) |
 | `openai-live` | OpenAI GPT-Live: all JSON, base64 PCM, transcript deltas, **no** VAD / response / cancel / audio-done events | `text.input`, `observe.vad`, `observe.response` — the protocol has no such events. Scenarios that need them SKIP. |
 | `generic-asr-http` | batch speech-to-text over HTTP: multipart `file` + optional `model`, JSON `text` (OpenAI `/audio/transcriptions` shape and most self-hosted recognisers) | everything realtime; `commit` triggers the request |
+| `generic-tts-http` | batch text-to-speech over HTTP: JSON `input`/`model`/`voice`, WAV or raw PCM back (OpenAI `/audio/speech` shape) | everything realtime; each `send_text` is one request |
 
 ## Oracles
 
@@ -101,6 +102,7 @@ with WER 0. Save new runs with `scripts/save-results.sh`.
 | `no_error`, `event_exists`, `count`, `event_order` | structural timeline assertions |
 | `wer`, `cer` | word / character error rate against `reference` (Levenshtein in Go, simple normalisation) |
 | `entities` | every `expect` entity appears in the transcript, compared alphanumerically (`$1,520.35` ≡ `$1520.35`) — catches wrong amounts/IDs that WER forgives |
+| `audio` | captured audio decodes; optional bounds on duration, sample rate, channels, RMS (silence), clipping ratio, leading silence |
 
 For a full-duplex target that streams silence between responses (GPT-Live
 does), set `output_vad_threshold` in the target config (or `--output-vad`)

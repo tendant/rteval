@@ -1,0 +1,41 @@
+# Text in, speech out: structural audio validation and time to first audio
+# (design §17 TTS). Portable across any target that takes text and returns
+# audio: batch TTS engines and text-capable agents alike.
+version: v1
+name: basic-tts
+tags: [tts, batch]
+
+requires:
+  all:
+    - text.input
+    - audio.output
+
+steps:
+  - send_text:
+      text: "The quick brown fox jumps over the lazy dog, then rests in the shade."
+
+  - wait_for:
+      event: agent.audio.started
+      timeout: 15s
+
+  - wait_quiet:
+      duration: 1s
+      timeout: 30s
+
+oracles:
+  # Time to first audio as the client sees it. For a non-streaming engine
+  # this is the whole synthesis time (~0.5-0.7x real time for a 5s clip).
+  - latency:
+      from: user.text.sent
+      to: agent.audio.started
+      lt: 5s
+      metric: tts_ttfa_ms
+
+  - audio:
+      min_duration: 1s
+      max_duration: 20s
+      min_rms: 0.01
+      max_clipping: 0.001
+      max_leading_silence: 1s
+
+  - no_error

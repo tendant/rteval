@@ -1,6 +1,7 @@
 package latency
 
 import (
+	"github.com/tendant/rteval/core/oracle"
 	"strings"
 	"testing"
 	"time"
@@ -58,13 +59,13 @@ func TestEvaluate(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}
-		r := o.Evaluate(recs)
+		r := o.Evaluate(oracle.Input{Records: recs})
 		if r.Outcome != c.want || !strings.Contains(r.Reason, c.reason) {
 			t.Errorf("%s: got %s %q want %s %q (measured %v)", c.name, r.Outcome, r.Reason, c.want, c.reason, r.Measured)
 		}
 	}
 	o, _ := New(decl(t, "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms, occurrence: latest, metric: barge_in_latency_ms}"))
-	r := o.Evaluate(recs)
+	r := o.Evaluate(oracle.Input{Records: recs})
 	if r.Measured["metric"] != "barge_in_latency_ms" || r.Measured["value_ms"] != 150.0 {
 		t.Errorf("measured %v", r.Measured)
 	}

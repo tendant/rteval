@@ -11,6 +11,7 @@ import (
 
 	"github.com/tendant/rteval/adapter/canonical"
 	"github.com/tendant/rteval/artifact"
+	"github.com/tendant/rteval/core/oracle"
 	"github.com/tendant/rteval/core/result"
 	"github.com/tendant/rteval/core/scenario"
 	"github.com/tendant/rteval/core/session"
@@ -138,7 +139,7 @@ func TestBargeInPass(t *testing.T) {
 	// Re-evaluating the artifact yields the same verdict (replay).
 	oracles, _ := r.Oracles.Build(d.Run.Scenario)
 	for i, o := range oracles {
-		if got := o.Evaluate(recs).Outcome; got != res.Oracles[i].Outcome {
+		if got := o.Evaluate(oracle.Input{Records: recs, MediaDir: filepath.Join(res.RunDir, "media")}).Outcome; got != res.Oracles[i].Outcome {
 			t.Errorf("replay %s: %s vs %s", o.Name(), got, res.Oracles[i].Outcome)
 		}
 	}

@@ -105,7 +105,8 @@ func (o *rate) threshold() (float64, bool) {
 	return *o.p.Lte, false
 }
 
-func (o *rate) Evaluate(recs []timeline.Record) result.OracleResult {
+func (o *rate) Evaluate(in oracle.Input) result.OracleResult {
+	recs := in.Records
 	res := result.OracleResult{Name: o.Name(), Measured: map[string]any{"metric": o.p.Metric}}
 	hyp, ok := Hypothesis(recs, o.p.Source)
 	if !ok {
@@ -181,7 +182,8 @@ func (o *entities) Name() string { return fmt.Sprintf("entities(%d expected)", l
 // Evaluate checks each expected entity appears, as a contiguous
 // alphanumeric run, in the hypothesis. This catches the dangerous case
 // where WER is low but a number or ID is wrong (design §18).
-func (o *entities) Evaluate(recs []timeline.Record) result.OracleResult {
+func (o *entities) Evaluate(in oracle.Input) result.OracleResult {
+	recs := in.Records
 	res := result.OracleResult{Name: o.Name(), Measured: map[string]any{"metric": "entity_error_rate"}}
 	hyp, ok := Hypothesis(recs, o.p.Source)
 	if !ok {

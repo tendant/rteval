@@ -1,0 +1,10 @@
+{"kind":"event","name":"session.created","t_ns":458833,"wall":"2026-09-19T12:41:46.300838-07:00"}
+{"kind":"event","name":"session.connected","t_ns":496083,"wall":"2026-09-19T12:41:46.300875-07:00","session_id":"tts-1789846906300870000"}
+{"kind":"event","name":"user.text.sent","t_ns":506625,"wall":"2026-09-19T12:41:46.300885-07:00","session_id":"tts-1789846906300870000","attributes":{"chars":69}}
+{"kind":"event","name":"tts.started","t_ns":516708,"wall":"2026-09-19T12:41:46.300896-07:00","session_id":"tts-1789846906300870000","attributes":{"chars":69}}
+{"kind":"span","name":"tts","t_ns":516708,"end_t_ns":2532013375,"wall":"2026-09-19T12:41:46.300896-07:00","session_id":"tts-1789846906300870000","span_id":"tts-1","attributes":{"response_bytes":319244,"status":200}}
+{"kind":"event","name":"tts.first_audio","t_ns":2532013375,"wall":"2026-09-19T12:41:48.832374-07:00","session_id":"tts-1789846906300870000"}
+{"kind":"event","name":"tts.completed","t_ns":2532013375,"wall":"2026-09-19T12:41:48.832374-07:00","session_id":"tts-1789846906300870000","attributes":{"duration_ms":6650,"realtime_factor":0.3806761905263158}}
+{"kind":"event","name":"agent.audio.started","t_ns":2532785416,"wall":"2026-09-19T12:41:48.833146-07:00","session_id":"tts-1789846906300870000","attributes":{"offset_bytes":0}}
+{"kind":"event","name":"agent.audio.stopped","t_ns":2532785416,"wall":"2026-09-19T12:41:48.833146-07:00","session_id":"tts-1789846906300870000","attributes":{"offset_bytes":319200}}
+{"kind":"event","name":"session.closed","t_ns":3561707750,"wall":"2026-09-19T12:41:49.86206-07:00","session_id":"tts-1789846906300870000"}

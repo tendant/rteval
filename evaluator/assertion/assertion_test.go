@@ -56,7 +56,7 @@ func TestOracles(t *testing.T) {
 		{"event_order: {events: [tool.failed, vad.eot]}", clean, result.FAIL, "never occurred"},
 	}
 	for _, c := range cases {
-		r := build(t, c.doc).Evaluate(c.recs)
+		r := build(t, c.doc).Evaluate(oracle.Input{Records: c.recs})
 		if r.Outcome != c.want || !strings.Contains(r.Reason, c.reason) {
 			t.Errorf("%s: got %s %q want %s %q", c.doc, r.Outcome, r.Reason, c.want, c.reason)
 		}
