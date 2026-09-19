@@ -256,6 +256,49 @@ func printLoad(w io.Writer, s *load.Summary) {
 	fmt.Fprintf(w, "\nrun: %s\n", s.RunDir)
 }
 
+// --- compare ---
+
+func cmdCompare(_ context.Context, args []string) int {
+	fs := newFlags("compare")
+	baseline := fs.String("baseline", "", "summary/matrix/load JSON, a run directory, or a directory of runs (required)")
+	candidate := fs.String("candidate", "", "same, for the candidate (required)")
+	tolerance := fs.Float64("tolerance", 0.10, "fraction of p95 change that counts as a regression")
+	out := fs.String("out", "", "also write the comparison as JSON to this path")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval compare --baseline A --candidate B [--tolerance 0.1]")
+		fmt.Fprintln(os.Stderr, "compares metrics independently (design §37); exit 1 when anything regressed")
+		fs.PrintDefaults()
+	}
+	if _, err := parseInterspersed(fs, args); err != nil {
+		return result.ExitUsage
+	}
+	if *baseline == "" || *candidate == "" {
+		fs.Usage()
+		return result.ExitUsage
+	}
+	b, err := report.LoadAggregates(*baseline)
+	if err != nil {
+		return usageErr(err)
+	}
+	c, err := report.LoadAggregates(*candidate)
+	if err != nil {
+		return usageErr(err)
+	}
+	cmp := report.Compare(b, c, *tolerance)
+	cmp.Baseline, cmp.Candidate = *baseline, *candidate
+	report.WriteComparison(os.Stdout, cmp)
+	if *out != "" {
+		if err := report.WriteComparisonJSON(*out, cmp); err != nil {
+			fmt.Fprintf(os.Stderr, "rteval: write %s: %v\n", *out, err)
+			return result.ExitError
+		}
+	}
+	if cmp.Regressed > 0 {
+		return result.ExitFail
+	}
+	return result.ExitOK
+}
+
 // --- shared ---
 
 // checkPaid enforces "runs are free by default": every paid target needs

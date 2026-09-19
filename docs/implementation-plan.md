@@ -195,6 +195,15 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 | Reconnect behaviour | pending | needs adapter-level reconnect (`session.reconnected`) |
 | Overload / backpressure | pending | pairs with the load runner and server-side samples |
 
+## Baselines and regression (§37)
+
+`rteval compare --baseline A --candidate B [--tolerance 0.1]` aligns two
+aggregate sets (summary/matrix/load JSON, a run directory, or a directory
+of runs) and reports outcome changes and per-metric p50/p95 deltas;
+regressions beyond the tolerance on p95 (direction-aware: latencies,
+error rates and usage are costs) exit 1. Execution identity (§37
+versions/hashes) is recorded per run but not yet diffed.
+
 ## V4 — Agent evaluation
 
 | Item | State | Notes |

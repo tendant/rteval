@@ -25,6 +25,7 @@ func init() {
 		{"run", "run scenarios against one target (--repeat N for percentiles)", cmdRun},
 		{"matrix", "run scenarios against several targets and tabulate", cmdMatrix},
 		{"load", "run a load profile (many virtual users) against one target", cmdLoad},
+		{"compare", "compare metrics of a baseline and a candidate run set", cmdCompare},
 		{"replay", "re-evaluate oracles from a saved run artifact", cmdReplay},
 		{"targets", "list configured targets and their capabilities", cmdTargets},
 		{"version", "print version", cmdVersion},

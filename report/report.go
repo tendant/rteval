@@ -273,3 +273,5 @@ func sortStrings(s []string) {
 		}
 	}
 }
+
+func jsonMarshal(v any) ([]byte, error) { return json.Marshal(v) }

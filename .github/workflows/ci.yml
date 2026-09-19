@@ -37,6 +37,8 @@ jobs:
           ./bin/rteval run scenarios/golden/basic-tts.yaml --target mock-tts
           ./bin/rteval run scenarios/golden/basic-translation.yaml --target mock-translate
           ./bin/rteval run scenarios/golden/basic-asr.yaml --target mock-asr --repeat 3
+          # Compare the repeat summary with itself: nothing regresses.
+          ./bin/rteval compare --baseline "$(ls runs/summary-*.json | head -1)" --candidate "$(ls runs/summary-*.json | head -1)"
           ./bin/rteval matrix scenarios/golden/basic-asr.yaml scenarios/golden/barge-in-basic.yaml --targets mock,mock-live,mock-asr
           if ./bin/rteval run scenarios/golden/tool-timeout.yaml --target mock-tools-retry; then
             echo "expected the duplicate action to FAIL" && exit 1

@@ -29,6 +29,7 @@ bin/rteval replay runs/<id>                                                    #
 bin/rteval run scenarios/golden --target mock --repeat 10                      # percentiles across runs
 bin/rteval matrix scenarios/golden --targets mock,mock-live,mock-asr           # targets × scenarios tables
 bin/rteval load profiles/smoke.yaml --target mock                              # 10 virtual users, 20 s
+bin/rteval compare --baseline runs/summary-A.json --candidate runs/summary-B.json   # per-metric deltas, exit 1 on regression
 
 OPENAI_API_KEY=... bin/rteval run scenarios/golden --target openai-live --paid   # the real service
 ```
