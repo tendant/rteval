@@ -18,3 +18,11 @@ utterance-1s.wav:
 
 clean:
 	rm -f $(FIXTURES)
+
+# Real speech, generated once with macOS TTS and committed (CI has no
+# `say`). Reference transcript: scenarios/golden/basic-asr.yaml.
+speech: transfer-request.wav
+transfer-request.wav:
+	say -v Samantha -o transfer-request.aiff "Transfer $$1,520.35 to account 4 9 3 8 1 7."
+	$(FFMPEG) $(FLAGS:-f lavfi=) -i transfer-request.aiff $(FMT) $@
+	rm -f transfer-request.aiff

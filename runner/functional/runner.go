@@ -146,7 +146,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	obsCtx, obsCancel := context.WithCancel(ctx)
 	go obs.run(obsCtx, sess)
 
-	ex := &executor{rec: rec, sess: sess, sid: sid, dir: dir, opts: opts, obs: obs, base: filepath.Dir(sc.Path)}
+	ex := &executor{rec: rec, sess: sess, sid: sid, dir: dir, opts: opts, obs: obs, base: filepath.Dir(sc.Path), cursor: rec.Len()}
 	stepErr := ex.runSteps(ctx, sc)
 
 	// Let the agent finish or go quiet so agent.audio.stopped is observed.
@@ -205,6 +205,12 @@ type executor struct {
 	obs  *observer
 	base string
 	nAud int
+	// cursor is the timeline index from which wait_for matches events. It
+	// advances to the start of each action step (send_audio, send_text,
+	// commit) and past each event a wait_for matched, so a wait_for sees
+	// everything the preceding action produced, even synchronously, but
+	// never a stale event from an earlier turn.
+	cursor int
 }
 
 func (e *executor) runSteps(ctx context.Context, sc *scenario.Scenario) error {
@@ -216,9 +222,18 @@ func (e *executor) runSteps(ctx context.Context, sc *scenario.Scenario) error {
 		var err error
 		switch st.Kind {
 		case scenario.StepSendAudio:
+			e.cursor = e.rec.Len()
 			err = e.sendAudio(ctx, st.SendAudio)
 		case scenario.StepSendText:
+			e.cursor = e.rec.Len()
+			e.rec.Event(timeline.UserTextSent, timeline.WithSession(e.sid), timeline.WithAttr("chars", len(st.SendText.Text)))
 			err = e.sess.Send(ctx, &stream.Text{Role: stream.RoleUser, Text: st.SendText.Text, Final: true})
+			if err != nil {
+				err = stepError{err}
+			}
+		case scenario.StepCommit:
+			e.cursor = e.rec.Len()
+			err = e.sess.Send(ctx, &stream.Control{Op: stream.ControlCommit})
 			if err != nil {
 				err = stepError{err}
 			}
@@ -293,18 +308,29 @@ func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error 
 	return nil
 }
 
-// waitFor blocks until Count occurrences of the event are recorded after
-// the step's cursor. A timeout is a behavioural FAIL.
+// waitFor blocks until Count occurrences of the event are recorded at or
+// after the cursor, then moves the cursor past the last one. A timeout is
+// a behavioural FAIL, as is a fatal error from the target while waiting
+// (there is no point waiting out the clock).
 func (e *executor) waitFor(ctx context.Context, w *scenario.WaitFor) error {
-	cursor := e.rec.Len()
 	want := w.Count
 	if want <= 0 {
 		want = 1
 	}
 	deadline := time.After(w.Timeout.D())
 	for {
-		if n := len(timeline.Events(e.rec.Since(cursor), w.Event)); n >= want {
-			return nil
+		seen := 0
+		for i, r := range e.rec.Since(e.cursor) {
+			if r.Kind == timeline.KindEvent && r.Name == w.Event {
+				seen++
+				if seen == want {
+					e.cursor += i + 1
+					return nil
+				}
+			}
+		}
+		if f := e.obs.fatalError(); f != nil {
+			return stepError{fmt.Errorf("target reported fatal error while waiting for %s: %v", w.Event, f)}
 		}
 		select {
 		case <-e.rec.Changed():

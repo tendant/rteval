@@ -1,0 +1,33 @@
+# Batch speech recognition with reference metrics (design §17, §18).
+# fixtures/transfer-request.wav is real speech; the reference is written
+# the way a production recogniser formats numbers, and the entities oracle
+# catches the case where WER is fine but an amount or ID is wrong.
+version: v1
+name: basic-asr
+tags: [asr, batch]
+
+requires:
+  all:
+    - audio.input
+    - asr.batch
+
+steps:
+  - send_audio:
+      file: ../../fixtures/transfer-request.wav
+      realtime: false
+
+  - commit
+
+  - wait_for:
+      event: asr.final
+      timeout: 30s
+
+oracles:
+  - wer:
+      reference: "Transfer $1,520.35 to account 493817."
+      lt: 0.2
+
+  - entities:
+      expect: ["$1,520.35", "493817"]
+
+  - no_error

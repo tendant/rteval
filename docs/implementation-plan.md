@@ -155,7 +155,20 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
   portable goldens and SKIPs the lifecycle one; the same adapter targets
   `wss://api.openai.com/v1/live/sessions` with `OPENAI_API_KEY`.
 
-## Beyond V0
+## V1 — Speech evaluation
 
-V1–V5 follow §44 as written. Order of the first V1 items: HTTP transport →
-ASR WER/CER/entity fidelity in Go → TTS structural checks → TTFA/EOT metrics.
+| Item | State | Notes |
+|---|---|---|
+| HTTP transport | done | `transport/http`: one request/response, multipart helper |
+| Batch ASR adapter | done | `adapter/asrhttp` (`generic-asr-http`); mock at `/asr`; `commit` step added to the DSL |
+| WER / CER / entity fidelity | done | `evaluator/asr`, Go Levenshtein; `basic-asr` golden uses real speech (`fixtures/transfer-request.wav`) |
+| TTS validation + TTFA | next | structural audio oracles on `send_text` → `agent.audio.*`; `user.text.sent` event already recorded |
+| Translation evaluation | pending | text reference oracles first; semantic judges are V4 |
+| Media transformations | pending | ffmpeg-driven resample/codec/noise for fixtures |
+
+Runner fixes made along the way: `wait_for` aborts on a fatal target
+error instead of waiting out its timeout; the `wait_for` cursor now
+advances at action steps and past matched events (design §8 updated), so
+batch targets that produce events synchronously during `commit` work.
+
+V2–V5 follow §44 as written.

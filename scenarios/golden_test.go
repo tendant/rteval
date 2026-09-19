@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/tendant/rteval/adapter/asrhttp"
 	"github.com/tendant/rteval/adapter/canonical"
 	"github.com/tendant/rteval/adapter/openailive"
 	"github.com/tendant/rteval/core/result"
@@ -25,6 +26,7 @@ import (
 func newRunner(t *testing.T) *functional.Runner {
 	t.Helper()
 	ad := session.NewRegistry()
+	ad.Register(asrhttp.Adapter{})
 	ad.Register(canonical.Adapter{})
 	ad.Register(openailive.Adapter{})
 	return &functional.Runner{Adapters: ad, Oracles: evaluator.DefaultRegistry(),
@@ -45,6 +47,7 @@ func targets(base string) map[string]target.Config {
 		"mock":             {Name: "mock", Adapter: canonical.Name, Endpoint: base + "/"},
 		"mock-live":        {Name: "mock-live", Adapter: openailive.Name, Endpoint: base + "/live?require_auth=true", Config: map[string]string{"api_key": "mock", "audio_rate": "16000"}},
 		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
+		"mock-asr":         {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
 	}
 }
 
@@ -67,9 +70,12 @@ func loadGoldens(t *testing.T) []*scenario.Scenario {
 
 func TestGolden(t *testing.T) {
 	// Expected outcome per target; anything not listed must PASS.
+	agentOnly := map[string]result.Outcome{"basic-asr": result.SKIP}
 	expect := map[string]map[string]result.Outcome{
-		"mock-live":        {"barge-in-lifecycle": result.SKIP},
-		"mock-live-duplex": {"barge-in-lifecycle": result.SKIP},
+		"mock":             agentOnly,
+		"mock-live":        {"barge-in-lifecycle": result.SKIP, "basic-asr": result.SKIP},
+		"mock-live-duplex": {"barge-in-lifecycle": result.SKIP, "basic-asr": result.SKIP},
+		"mock-asr":         {"barge-in-basic": result.SKIP, "barge-in-lifecycle": result.SKIP, "basic-conversation": result.SKIP},
 	}
 	base := mockBase(t)
 	r := newRunner(t)
@@ -107,6 +113,9 @@ func TestGoldenCatchesRegressions(t *testing.T) {
 		{"mock-live", "barge-in-basic", "&stop_latency=500ms", "latency(user.audio.started -> agent.audio.stopped, latest)"},
 		{"mock-live", "basic-conversation", "&response_delay=2s", "latency(user.audio.ended -> agent.audio.started, first)"},
 		{"mock-live", "basic-conversation", "&error_after=500ms&response_delay=5s", "no_error"},
+		{"mock-asr", "basic-asr", "?mutate=1,520:1,250", "entities(2 expected)"},
+		{"mock-asr", "basic-asr", "?transcript=please+transfer+the+money+to+my+account+now", "wer(< 0.200)"},
+		{"mock-asr", "basic-asr", "?status=503", "no_error"},
 	}
 	for _, c := range cases {
 		tgt := targets(base)[c.target]
@@ -129,7 +138,7 @@ func TestGoldenCatchesRegressions(t *testing.T) {
 				if want && o.Outcome != result.FAIL {
 					t.Errorf("%s should FAIL, got %s", o.Name, o.Outcome)
 				}
-				if !want && o.Outcome == result.FAIL && c.oracle != "no_error" {
+				if !want && o.Outcome == result.FAIL && c.oracle != "no_error" && !strings.HasPrefix(c.oracle, "wer") {
 					t.Errorf("%s should not FAIL: %s", o.Name, o.Reason)
 				}
 			}

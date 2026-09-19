@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/tendant/rteval/adapter/asrhttp"
 	"github.com/tendant/rteval/adapter/canonical"
 	"github.com/tendant/rteval/adapter/openailive"
 	"github.com/tendant/rteval/artifact"
@@ -27,6 +28,7 @@ import (
 // adapters is the set of adapters compiled into this binary (design §35).
 func adapters() *session.Registry {
 	r := session.NewRegistry()
+	r.Register(asrhttp.Adapter{})
 	r.Register(canonical.Adapter{})
 	r.Register(openailive.Adapter{})
 	return r
@@ -266,6 +268,8 @@ func printResult(w io.Writer, res result.ScenarioResult) {
 			line += fmt.Sprintf("  %v ms", vs)
 		} else if n, ok := o.Measured["count"].(int); ok {
 			line += fmt.Sprintf("  count=%d", n)
+		} else if v, ok := o.Measured["value"].(float64); ok {
+			line += fmt.Sprintf("  %.3f", v)
 		}
 		if o.Reason != "" {
 			line += "  " + o.Reason

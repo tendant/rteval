@@ -3,6 +3,7 @@ package evaluator
 
 import (
 	"github.com/tendant/rteval/core/oracle"
+	"github.com/tendant/rteval/evaluator/asr"
 	"github.com/tendant/rteval/evaluator/assertion"
 	"github.com/tendant/rteval/evaluator/latency"
 )
@@ -11,6 +12,7 @@ import (
 func RegisterDefaults(r *oracle.Registry) {
 	assertion.Register(r)
 	latency.Register(r)
+	asr.Register(r)
 }
 
 // DefaultRegistry returns a registry with every built-in oracle.

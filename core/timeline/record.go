@@ -18,7 +18,7 @@ const (
 )
 
 // Canonical event names (design §14.2). Ownership: the runner records
-// session.*, user.audio.*, and agent.audio.*; adapters record the rest.
+// session.*, user.*, and agent.audio.*; adapters record the rest.
 const (
 	SessionCreated     = "session.created"
 	SessionConnected   = "session.connected"
@@ -27,6 +27,7 @@ const (
 
 	UserAudioStarted = "user.audio.started"
 	UserAudioEnded   = "user.audio.ended"
+	UserTextSent     = "user.text.sent"
 
 	VADSpeechStarted = "vad.speech.started"
 	VADSpeechEnded   = "vad.speech.ended"
@@ -141,7 +142,7 @@ func WithUnit(u string) Option { return func(r *Record) { r.Unit = u } }
 // into them.
 var KnownEvents = map[string]bool{
 	SessionCreated: true, SessionConnected: true, SessionReconnected: true, SessionClosed: true,
-	UserAudioStarted: true, UserAudioEnded: true,
+	UserAudioStarted: true, UserAudioEnded: true, UserTextSent: true,
 	VADSpeechStarted: true, VADSpeechEnded: true, VADEOT: true,
 	ASRPartial: true, ASRFinal: true,
 	TranslationStarted: true, TranslationCompleted: true,

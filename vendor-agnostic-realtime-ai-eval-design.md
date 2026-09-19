@@ -389,11 +389,17 @@ oracles:
 
 ### Step semantics
 
--   `wait_for` only matches timeline events recorded **after the step
-    began** (a per-step cursor). A stale `agent.audio.started` from an
-    earlier step never satisfies a later `wait_for`.
+-   `wait_for` matches timeline events at or after a **cursor** that
+    advances to the start of each action step (`send_audio`, `send_text`,
+    `commit`) and past each event a `wait_for` matched. A `wait_for`
+    therefore sees everything the preceding action produced, even when a
+    batch target produced it synchronously during the action, but a stale
+    `agent.audio.started` from an earlier turn never satisfies it.
 -   `wait_for` supports `count: N` (default 1) for "the Nth occurrence
     since the cursor".
+-   `commit` tells the target the current input is complete. Batch
+    targets process on commit; realtime targets with server VAD may treat
+    it as an early end-of-turn or ignore it.
 -   `send_audio` with `realtime: true` paces frames on the runner clock
     and records per-frame scheduler lag (see §25).
 

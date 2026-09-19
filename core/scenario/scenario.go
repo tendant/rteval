@@ -36,6 +36,10 @@ const (
 	StepSendText  = "send_text"
 	StepWaitFor   = "wait_for"
 	StepSleep     = "sleep"
+	// StepCommit tells the target the current input is complete. Batch
+	// targets (e.g. HTTP ASR) process on commit; realtime targets with
+	// server VAD may treat it as an early end-of-turn or ignore it.
+	StepCommit = "commit"
 )
 
 // Step is one scenario action. Exactly one of the pointer fields is set,
@@ -71,9 +75,16 @@ type WaitFor struct {
 	Count int `yaml:"count,omitempty" json:"count,omitempty"`
 }
 
-// UnmarshalYAML decodes the `- kind: {...}` single-key mapping form and the
-// `- sleep: 500ms` scalar form.
+// UnmarshalYAML decodes the `- kind: {...}` single-key mapping form, the
+// `- sleep: 500ms` scalar-value form, and the bare `- commit` form.
 func (s *Step) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		if n.Value != StepCommit {
+			return fmt.Errorf("line %d: unknown step %q", n.Line, n.Value)
+		}
+		s.Kind = StepCommit
+		return nil
+	}
 	kind, val, err := singleKey(n)
 	if err != nil {
 		return err
@@ -263,6 +274,7 @@ func (st Step) validate() error {
 		if *st.Sleep <= 0 {
 			return fmt.Errorf("sleep must be positive")
 		}
+	case StepCommit:
 	default:
 		return fmt.Errorf("unknown step kind")
 	}

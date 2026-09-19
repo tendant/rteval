@@ -240,3 +240,32 @@ func TestSummarize(t *testing.T) {
 		t.Errorf("%+v", m)
 	}
 }
+
+func TestWaitForCursorSemantics(t *testing.T) {
+	// Two consecutive wait_for on the same event must match successive
+	// occurrences, and a wait_for after an action must see events the action
+	// produced synchronously.
+	dir := fixtures(t)
+	sc, _ := scenario.Parse([]byte(`
+version: v1
+name: cursor
+steps:
+  - send_text: {text: one}
+  - wait_for: {event: agent.audio.started, timeout: 3s}
+  - wait_for: {event: agent.audio.stopped, timeout: 10s}
+  - send_text: {text: two}
+  - wait_for: {event: agent.audio.started, timeout: 3s}
+oracles:
+  - count: {event: agent.audio.started, eq: 2}
+`))
+	sc.Path = filepath.Join(dir, "x.yaml")
+	cfg := fastMock()
+	cfg.ResponseDuration = 300 * time.Millisecond
+	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, cfg)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.PASS {
+		t.Fatalf("%s: %s %+v", res.Outcome, res.Reason, res.Oracles)
+	}
+}

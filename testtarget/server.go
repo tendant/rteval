@@ -38,10 +38,11 @@ type Server struct {
 // New creates a reference-protocol server with cfg.
 func New(cfg Config) *Server { return &Server{Config: cfg} }
 
-// Handler returns a mux serving the reference protocol at "/" and the
-// GPT-Live imitation at "/live", both with cfg.
+// Handler returns a mux serving the reference protocol at "/", the
+// GPT-Live imitation at "/live", and the batch ASR imitation at "/asr".
 func Handler(cfg Config, logf func(string, ...any)) http.Handler {
 	mux := http.NewServeMux()
+	mux.Handle("/asr", ASRServer{})
 	mux.Handle("/live", &LiveServer{Config: cfg, Logf: logf})
 	mux.Handle("/", &Server{Config: cfg, Logf: logf})
 	return mux

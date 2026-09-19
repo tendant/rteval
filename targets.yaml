@@ -35,6 +35,22 @@ targets:
       audio_rate: "16000"
       output_vad_threshold: "0.01"
 
+  # Batch ASR imitation (HTTP). Returns the reference transcript of
+  # fixtures/transfer-request.wav; ?mutate=1,520:1,250 corrupts the amount.
+  mock-asr:
+    adapter: generic-asr-http
+    transport: http
+    endpoint: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}asr
+
+  # Real recognisers. Need keys; not exercised by CI.
+  openai-transcribe:
+    adapter: generic-asr-http
+    transport: http
+    endpoint: https://api.openai.com/v1/audio/transcriptions
+    config:
+      api_key: ${OPENAI_API_KEY}
+      model: ${OPENAI_TRANSCRIBE_MODEL:-gpt-4o-transcribe}
+
   # The real thing. Needs OPENAI_API_KEY; not exercised by CI.
   openai-live:
     adapter: openai-live

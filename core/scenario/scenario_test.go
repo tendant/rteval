@@ -28,6 +28,7 @@ steps:
       realtime: true
   - send_text:
       text: hello
+  - commit
 oracles:
   - latency:
       from: user.audio.started
@@ -42,7 +43,7 @@ func TestParseBargeIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Name != "barge-in-basic" || len(s.Steps) != 5 || len(s.Oracles) != 2 {
+	if s.Name != "barge-in-basic" || len(s.Steps) != 6 || len(s.Oracles) != 2 {
 		t.Fatalf("%+v", s)
 	}
 	if !capability.NewSet(s.Requires.All...).Has(capability.AgentInterruption) {
@@ -56,6 +57,9 @@ func TestParseBargeIn(t *testing.T) {
 	}
 	if st := s.Steps[2]; st.Kind != StepSleep || st.Sleep.D() != 500*time.Millisecond {
 		t.Errorf("step2 %+v", st)
+	}
+	if st := s.Steps[5]; st.Kind != StepCommit {
+		t.Errorf("step5 %+v", st)
 	}
 	if o := s.Oracles[0]; o.Kind != "latency" || o.Params["lt"] != "300ms" {
 		t.Errorf("oracle0 %+v", o)
@@ -109,6 +113,7 @@ func TestRejects(t *testing.T) {
 		{"nested model", "version: v1\nname: x\nsteps:\n  - send_text: {text: hi, model: gpt}\n", "target configuration"},
 		{"vendor event", "version: v1\nname: x\nsteps:\n  - wait_for: {event: response.audio.delta, timeout: 1s}\n", "not a canonical event"},
 		{"unknown step", "version: v1\nname: x\nsteps:\n  - fly: {}\n", "unknown step"},
+		{"unknown bare step", "version: v1\nname: x\nsteps:\n  - fly\n", "unknown step"},
 		{"unknown capability", "version: v1\nname: x\nrequires: {all: [magic]}\nsteps:\n  - sleep: 1s\n", "unknown capability"},
 		{"bad version", "version: v2\nname: x\nsteps:\n  - sleep: 1s\n", "unsupported scenario version"},
 		{"no steps", "version: v1\nname: x\n", "at least one step"},
