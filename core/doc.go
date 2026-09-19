@@ -3,6 +3,6 @@
 // timelines, oracles, and results.
 //
 // Dependency rule (design §6): core must never import an adapter, a
-// transport, a runner, an evaluator, or a provider SDK. deps_test.go
+// transport, a runner, an evaluator, or a vendor SDK. deps_test.go
 // enforces this.
 package core

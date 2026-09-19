@@ -14,7 +14,7 @@ var (
 	seriesSamples     = []string{"scheduler_lag_ms"}
 )
 
-// Metrics digests a run: oracle measurements (design §32), provider usage
+// Metrics digests a run: oracle measurements (design §32), billed usage
 // (§38) and generator health (§25).
 func Metrics(oracles []result.OracleResult, recs []timeline.Record) metrics.Set {
 	var c metrics.Collector

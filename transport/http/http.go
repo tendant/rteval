@@ -39,7 +39,7 @@ type Response struct {
 }
 
 // Do performs the request. Non-2xx statuses are returned as *StatusError
-// with the body attached, so adapters can surface provider messages.
+// with the body attached, so adapters can surface the target's messages.
 func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	hc := c.HTTP
 	if hc == nil {

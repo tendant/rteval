@@ -1,5 +1,5 @@
 // Package stream defines the canonical items that flow through a session
-// (design §12). The model is intentionally small; provider features that do
+// (design §12). The model is intentionally small; vendor features that do
 // not map onto it belong in adapter metadata, not here.
 package stream
 

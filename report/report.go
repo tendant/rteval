@@ -58,7 +58,7 @@ func Build(results []result.ScenarioResult) []Aggregate {
 		for name, vs := range r.MetricValues() {
 			c.AddAll(name, vs)
 		}
-		// Provider usage is one cumulative value per run; keep each run's
+		// Billed usage is one cumulative value per run; keep each run's
 		// so Sum is the total billed across repeats.
 		if u, ok := r.Metrics["usage_audio_seconds"]; ok && u.Count > 0 {
 			c.Add("usage_audio_seconds", u.Max)

@@ -4,7 +4,7 @@ Vendor-agnostic evaluation and stress testing for realtime AI interactions:
 ASR, TTS, translation, speech-to-speech, and voice/live agents.
 
 The same scenario runs unchanged against an internal service, a local model,
-or an external provider. Vendor protocols live in adapters; scenarios,
+or an external vendor's service. Vendor protocols live in adapters; scenarios,
 timelines, oracles, and results are canonical.
 
 > Scenarios describe behavior. Targets provide capabilities. Adapters
@@ -12,6 +12,7 @@ timelines, oracles, and results are canonical.
 > streams. Timelines record reality. Oracles determine correctness.
 
 - Design: [`vendor-agnostic-realtime-ai-eval-design.md`](vendor-agnostic-realtime-ai-eval-design.md)
+- Terminology: [`CONTEXT.md`](CONTEXT.md) — the words used in scenarios, code and reports, and the ones to avoid
 - Plan and status: [`docs/implementation-plan.md`](docs/implementation-plan.md)
 
 ## Quick start
@@ -37,7 +38,7 @@ bill per use and are refused without `--paid`. CI only ever touches the
 mocks.
 
 Every run writes `runs/<id>/` with `run.json`, `timeline.jsonl`,
-`result.json`, `metrics.json` (oracle values, provider-billed usage,
+`result.json`, `metrics.json` (oracle values, billed usage,
 scheduler lag), and `media/`. `--repeat` and `matrix` also write a
 `summary-*.json` / `matrix-*.json` with the aggregates.
 

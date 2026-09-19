@@ -43,7 +43,7 @@ type ScenarioResult struct {
 	Oracles  []OracleResult `json:"oracles,omitempty"`
 	RunDir   string         `json:"run_dir,omitempty"`
 	Duration time.Duration  `json:"duration_ns"`
-	// Metrics are the run's measurements: oracle values, provider usage,
+	// Metrics are the run's measurements: oracle values, billed usage,
 	// and generator health, digested per name.
 	Metrics metrics.Set `json:"metrics,omitempty"`
 }

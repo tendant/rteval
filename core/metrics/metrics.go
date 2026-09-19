@@ -1,4 +1,4 @@
-// Package metrics defines provider-neutral metric summaries (design §32).
+// Package metrics defines vendor-neutral metric summaries (design §32).
 // A metric is a named series of float64 observations; a Summary is its
 // nearest-rank percentile digest.
 package metrics

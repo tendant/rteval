@@ -138,7 +138,7 @@ func WithAdapter(k string, v any) Option {
 func WithUnit(u string) Option { return func(r *Record) { r.Unit = u } }
 
 // KnownEvents is the canonical event vocabulary. Scenarios may only wait
-// for or assert on these names; adapters must translate provider events
+// for or assert on these names; adapters must translate vendor events
 // into them.
 var KnownEvents = map[string]bool{
 	SessionCreated: true, SessionConnected: true, SessionReconnected: true, SessionClosed: true,

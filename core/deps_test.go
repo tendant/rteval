@@ -7,7 +7,7 @@ import (
 )
 
 // TestDependencyBoundary enforces design §6: core must never import an
-// adapter, transport, runner, evaluator, the mock target, or a provider SDK.
+// adapter, transport, runner, evaluator, the mock target, or a vendor SDK.
 func TestDependencyBoundary(t *testing.T) {
 	out, err := exec.Command("go", "list", "-deps", "-f", "{{.ImportPath}}", "./...").Output()
 	if err != nil {
