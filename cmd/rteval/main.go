@@ -24,6 +24,7 @@ func init() {
 	commands = []command{
 		{"run", "run scenarios against one target (--repeat N for percentiles)", cmdRun},
 		{"matrix", "run scenarios against several targets and tabulate", cmdMatrix},
+		{"load", "run a load profile (many virtual users) against one target", cmdLoad},
 		{"replay", "re-evaluate oracles from a saved run artifact", cmdReplay},
 		{"targets", "list configured targets and their capabilities", cmdTargets},
 		{"version", "print version", cmdVersion},

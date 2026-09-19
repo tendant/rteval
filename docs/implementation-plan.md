@@ -172,6 +172,23 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 
 **V1 is complete.**
 
+## V2 — Load
+
+| Item | State | Notes |
+|---|---|---|
+| Load profile schema | done | `core/loadprofile`: users, ramp_up, duration, think_time, scenarios, relative mix, lag threshold, artifact policy, seed |
+| Load runner | done | `runner/load`: worker pool of virtual users over the functional runner; ramp; deterministic weighted mix; window + grace; `load.json`, `timeseries.jsonl`; artifacts kept for failed sessions only |
+| Aggregate percentiles | done | reuses `report.Build` |
+| Generator scheduler-lag validation | done | run marked INVALID (exit 2) when any session's p95 pacing lag exceeds `max_scheduler_lag_ms`; 150 concurrent mock sessions ran at p95 0.8 ms |
+| Server-side metrics (CPU/GPU/queues) | pending | needs a sample source per target (Prometheus scrape or adapter-provided) |
+| Simultaneous-state capacity model (§24) | pending | requires per-session state exposure from the runner |
+| Distributions for utterance length / arrival | pending | V2 later |
+
+The load runner runs each session through the functional runner, so it
+inherits full per-session fidelity at the cost of one artifact directory
+per session (deleted on PASS). At thousands of sessions that becomes the
+bottleneck; a lighter in-memory session path is the next step if needed.
+
 Oracles now receive `oracle.Input{Records, MediaDir}` so signal oracles can
 read captured media (design §14.4 keeps media out of the timeline).
 

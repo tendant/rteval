@@ -1,0 +1,16 @@
+# A small load profile for the mocks: 10 virtual users for 20 seconds.
+# Scenario names in the mix refer to files under `scenarios`.
+version: v1
+name: smoke
+users: 10
+ramp_up: 5s
+duration: 15s
+think_time: 200ms
+scenarios: [../scenarios/golden]
+mix:
+  basic-conversation: 60
+  barge-in-basic: 40
+# Sessions whose audio pacing lags more than this are the generator's
+# fault, not the target's; the run is then INVALID (design §25).
+max_scheduler_lag_ms: 50
+artifacts: failed

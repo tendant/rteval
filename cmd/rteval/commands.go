@@ -18,6 +18,7 @@ import (
 	"github.com/tendant/rteval/adapter/ttshttp"
 	"github.com/tendant/rteval/artifact"
 	"github.com/tendant/rteval/core/capability"
+	"github.com/tendant/rteval/core/loadprofile"
 	"github.com/tendant/rteval/core/oracle"
 	"github.com/tendant/rteval/core/result"
 	"github.com/tendant/rteval/core/scenario"
@@ -26,6 +27,7 @@ import (
 	"github.com/tendant/rteval/evaluator"
 	"github.com/tendant/rteval/report"
 	"github.com/tendant/rteval/runner/functional"
+	"github.com/tendant/rteval/runner/load"
 )
 
 // adapters is the set of adapters compiled into this binary (design §35).
@@ -174,6 +176,84 @@ func cmdMatrix(ctx context.Context, args []string) int {
 	report.WriteMatrix(os.Stdout, aggs)
 	writeSummary(*runsDir, "matrix", aggs)
 	return report.ExitCode(aggs)
+}
+
+// --- load ---
+
+func cmdLoad(ctx context.Context, args []string) int {
+	fs := newFlags("load")
+	targetName := fs.String("target", "", "target name from the targets file (required)")
+	targetsPath := fs.String("targets", "targets.yaml", "targets file")
+	runsDir := fs.String("runs-dir", "runs", "directory for run artifacts")
+	outputVAD := fs.Float64("output-vad", 0, "RMS threshold below which received agent audio counts as silence")
+	paid := fs.Bool("paid", false, "allow targets marked paid: true (they bill per session)")
+	users := fs.Int("users", 0, "override the profile's users")
+	duration := fs.Duration("duration", 0, "override the profile's duration")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval load <profile.yaml> --target NAME [flags]")
+		fs.PrintDefaults()
+	}
+	paths, err := parseInterspersed(fs, args)
+	if err != nil {
+		return result.ExitUsage
+	}
+	if len(paths) != 1 || *targetName == "" {
+		fs.Usage()
+		return result.ExitUsage
+	}
+	tf, err := target.Load(*targetsPath)
+	if err != nil {
+		return usageErr(err)
+	}
+	tgt, err := tf.Get(*targetName)
+	if err != nil {
+		return usageErr(err)
+	}
+	if err := checkPaid([]target.Config{tgt}, *paid); err != nil {
+		return usageErr(err)
+	}
+	p, err := loadprofile.Load(paths[0])
+	if err != nil {
+		return usageErr(err)
+	}
+	if *users > 0 {
+		p.Users = *users
+	}
+	if *duration > 0 {
+		p.Duration = scenario.Duration(*duration)
+	}
+
+	lr := &load.Runner{
+		Functional: newRunner(*runsDir, *outputVAD, false),
+		Opts: load.Options{
+			RunsDir:  *runsDir,
+			Session:  functional.Options{OutputVADThreshold: *outputVAD, Versions: map[string]string{"rteval": version}},
+			Progress: func(line string) { fmt.Fprintln(os.Stderr, line) },
+		},
+	}
+	fmt.Fprintf(os.Stderr, "load %s: %d users, ramp %s, duration %s -> %s\n", p.Name, p.Users, p.RampUp, p.Duration, tgt.Name)
+	sum, err := lr.Run(ctx, p, tgt)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "rteval: %v\n", err)
+		return result.ExitError
+	}
+	printLoad(os.Stdout, sum)
+	return load.ExitCode(sum)
+}
+
+func printLoad(w io.Writer, s *load.Summary) {
+	fmt.Fprintf(w, "%s %s -> %s: %d sessions in %s (peak %d active)\n", s.Outcome, s.Profile.Name, s.Target.Name,
+		s.Sessions, s.Finished.Sub(s.Started).Round(time.Second), s.Generator.PeakActive)
+	if s.Reason != "" {
+		fmt.Fprintf(w, "      %s\n", s.Reason)
+	}
+	fmt.Fprintf(w, "      outcomes: %d PASS, %d FAIL, %d SKIP, %d ERROR  (session failure rate %.1f%%)\n",
+		s.Outcomes[result.PASS], s.Outcomes[result.FAIL], s.Outcomes[result.SKIP], s.Outcomes[result.ERROR], s.FailureRate*100)
+	fmt.Fprintf(w, "      generator: scheduler lag p95 %.1fms, max %.1fms (threshold %.0fms)\n",
+		s.Generator.SchedulerLagP95Ms, s.Generator.SchedulerLagMaxMs, s.Generator.ThresholdMs)
+	fmt.Fprintln(w)
+	report.WriteRepeats(w, s.Aggregates)
+	fmt.Fprintf(w, "\nrun: %s\n", s.RunDir)
 }
 
 // --- shared ---

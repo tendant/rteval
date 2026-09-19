@@ -27,6 +27,7 @@ bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-slow-stop   # 
 bin/rteval replay runs/<id>                                                    # offline re-evaluation
 bin/rteval run scenarios/golden --target mock --repeat 10                      # percentiles across runs
 bin/rteval matrix scenarios/golden --targets mock,mock-live,mock-asr           # targets × scenarios tables
+bin/rteval load profiles/smoke.yaml --target mock                              # 10 virtual users, 20 s
 
 OPENAI_API_KEY=... bin/rteval run scenarios/golden --target openai-live --paid   # the real service
 ```
@@ -83,6 +84,7 @@ The artifact keeps the audio as transmitted.
 | `adapter/` | one package per target protocol: `canonical` (reference protocol) and `openai-live` (OpenAI GPT-Live WebSocket). |
 | `testtarget/` | mock live agent: one behaviour engine (VAD, paced response, cancel-on-speech, fault knobs via query params) behind two wire protocols, `/` and `/live`. |
 | `runner/functional/` | executes steps, records client-observed events, writes artifacts. |
+| `runner/load/`, `profiles/` | virtual users with ramp, mix and think time; per-scenario percentiles, session failure rate, generator self-validation (§25). |
 | `evaluator/` | Go oracles: `latency`, structural assertions, `wer`/`cer`/`entities`. |
 | `artifact/`, `media/` | run directories; PCM/WAV helpers (ffmpeg for anything heavier). |
 | `scenarios/golden/` | L1 suite, run hermetically by `go test ./scenarios/`. |
