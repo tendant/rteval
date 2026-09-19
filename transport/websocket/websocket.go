@@ -12,6 +12,8 @@ import (
 	"sync"
 
 	ws "github.com/coder/websocket"
+
+	"github.com/tendant/rteval/fault"
 )
 
 // FrameType distinguishes text (usually JSON control) from binary (usually
@@ -44,6 +46,7 @@ type Frame struct {
 type Conn struct {
 	c       *ws.Conn
 	writeMu sync.Mutex
+	faults  *faults // nil unless the dial context carried a fault.Spec
 }
 
 // DialOptions configures Dial.
@@ -54,7 +57,9 @@ type DialOptions struct {
 	ReadLimit int64
 }
 
-// Dial connects to url.
+// Dial connects to url. A fault.Spec carried by ctx (see package fault) is
+// applied to the connection: injected latency, disconnects and slow reads
+// happen here, below the adapter.
 func Dial(ctx context.Context, url string, opts *DialOptions) (*Conn, error) {
 	if opts == nil {
 		opts = &DialOptions{}
@@ -63,7 +68,11 @@ func Dial(ctx context.Context, url string, opts *DialOptions) (*Conn, error) {
 	if err != nil {
 		return nil, fmt.Errorf("websocket dial %s: %w", url, err)
 	}
-	return wrap(c, opts.ReadLimit), nil
+	conn := wrap(c, opts.ReadLimit)
+	if spec := fault.FromContext(ctx); spec != nil {
+		conn.applyFaults(spec)
+	}
+	return conn, nil
 }
 
 // Accept upgrades an incoming HTTP request. Used by in-repo servers such as
@@ -86,6 +95,13 @@ func wrap(c *ws.Conn, limit int64) *Conn {
 
 // Send writes one frame.
 func (c *Conn) Send(ctx context.Context, f Frame) error {
+	if c.faults != nil {
+		return c.faults.send(c, ctx, f)
+	}
+	return c.rawSend(ctx, f)
+}
+
+func (c *Conn) rawSend(ctx context.Context, f Frame) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	switch f.Type {
@@ -100,6 +116,13 @@ func (c *Conn) Send(ctx context.Context, f Frame) error {
 // Receive reads the next frame. A closed connection returns an error
 // wrapping net.ErrClosed or a *websocket.CloseError; use IsClosed.
 func (c *Conn) Receive(ctx context.Context) (Frame, error) {
+	if c.faults != nil {
+		return c.faults.receive(c, ctx)
+	}
+	return c.rawReceive(ctx)
+}
+
+func (c *Conn) rawReceive(ctx context.Context) (Frame, error) {
 	mt, data, err := c.c.Read(ctx)
 	if err != nil {
 		return Frame{}, err
@@ -116,6 +139,9 @@ func (c *Conn) Receive(ctx context.Context) (Frame, error) {
 // closed counts as closed, not as an error: which side wins that race is
 // not an observation about the target.
 func (c *Conn) Close() error {
+	if c.faults != nil {
+		c.faults.close()
+	}
 	err := c.c.Close(ws.StatusNormalClosure, "")
 	if err == nil || IsClosed(err) || errors.Is(err, net.ErrClosed) ||
 		strings.Contains(err.Error(), "use of closed network connection") {

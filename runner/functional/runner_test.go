@@ -303,3 +303,69 @@ oracles: [no_error]
 		t.Errorf("took %v; should abort promptly", d)
 	}
 }
+
+func TestInjectedLatencyShowsInMeasurements(t *testing.T) {
+	// The mock answers ~150ms after EOT; with 200ms one-way latency the
+	// client-observed response latency grows by roughly one round trip.
+	dir := fixtures(t)
+	sc, _ := scenario.Parse([]byte(`
+version: v1
+name: latency
+steps:
+  - send_audio: {file: fixtures/utt1.wav, realtime: true}
+  - wait_for: {event: agent.audio.started, timeout: 5s}
+oracles:
+  - latency: {from: user.audio.ended, to: agent.audio.started, lt: 5s, metric: response_latency_ms}
+faults:
+  - network: {latency: 200ms}
+`))
+	sc.Path = filepath.Join(dir, "x.yaml")
+	url := mock(t, fastMock())
+	r := newRunner(t, dir)
+	res, err := r.Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: url})
+	if err != nil {
+		t.Fatal(err)
+	}
+	withFault := res.Oracles[0].Measured["value_ms"].(float64)
+
+	sc.Faults = nil
+	res2, _ := r.Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: url})
+	baseline := res2.Oracles[0].Measured["value_ms"].(float64)
+	if delta := withFault - baseline; delta < 300 || delta > 600 {
+		t.Errorf("latency delta %.0fms (with %.0f, without %.0f); expected ~400ms round trip", delta, withFault, baseline)
+	}
+	recs, _ := os.ReadFile(filepath.Join(res.RunDir, "timeline.jsonl"))
+	if !strings.Contains(string(recs), `"faults":"network(latency=200ms)"`) {
+		t.Error("session.created should carry the fault description")
+	}
+	if lag := res.Metrics["scheduler_lag_ms"]; lag.P95 > 20 {
+		t.Errorf("injected latency inflated scheduler lag to p95 %.1fms; it must not stall the sender", lag.P95)
+	}
+}
+
+func TestClientDisconnectFailsPromptly(t *testing.T) {
+	dir := fixtures(t)
+	sc, _ := scenario.Parse([]byte(`
+version: v1
+name: vanish
+steps:
+  - send_audio: {file: fixtures/utt1.wav, realtime: true}
+  - wait_for: {event: agent.audio.started, timeout: 5s}
+  - wait_quiet: {duration: 500ms, timeout: 20s}
+oracles: [no_error]
+faults:
+  - client: {disconnect_after: 700ms}
+`))
+	sc.Path = filepath.Join(dir, "x.yaml")
+	start := time.Now()
+	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, fastMock())})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.FAIL {
+		t.Errorf("expected FAIL, got %s: %s", res.Outcome, res.Reason)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v; a vanished connection must fail fast, not wait out timeouts", d)
+	}
+}

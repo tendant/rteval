@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/tendant/rteval/fault"
 )
 
 // Client issues requests. The zero value uses a 60s timeout.
@@ -40,10 +42,19 @@ type Response struct {
 
 // Do performs the request. Non-2xx statuses are returned as *StatusError
 // with the body attached, so adapters can surface the target's messages.
+// A fault.Spec on ctx with network latency delays the request and the
+// response by that latency (plus jitter) each.
 func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	hc := c.HTTP
 	if hc == nil {
 		hc = &stdhttp.Client{Timeout: 60 * time.Second}
+	}
+	var delay *fault.Delayer
+	if spec := fault.FromContext(ctx); spec != nil && spec.Network != nil {
+		delay = fault.NewDelayer(*spec.Network)
+		if err := fault.Wait(ctx, delay.Next()); err != nil {
+			return Response{}, err
+		}
 	}
 	r, err := stdhttp.NewRequestWithContext(ctx, req.Method, req.URL, bytes.NewReader(req.Body))
 	if err != nil {
@@ -62,6 +73,11 @@ func (c *Client) Do(ctx context.Context, req Request) (Response, error) {
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if delay != nil {
+		if werr := fault.Wait(ctx, delay.Next()); werr != nil {
+			return Response{}, werr
+		}
+	}
 	out := Response{Status: resp.StatusCode, Header: resp.Header, Body: body, Duration: time.Since(start)}
 	if err != nil {
 		return out, err

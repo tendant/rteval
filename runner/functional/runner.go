@@ -19,6 +19,7 @@ import (
 	"github.com/tendant/rteval/core/stream"
 	"github.com/tendant/rteval/core/target"
 	"github.com/tendant/rteval/core/timeline"
+	"github.com/tendant/rteval/fault"
 	"github.com/tendant/rteval/media"
 )
 
@@ -133,8 +134,16 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 		rec.AddSink(func(r timeline.Record) { opts.Sink(id, r) })
 	}
 
-	rec.Event(timeline.SessionCreated)
-	sess, err := ad.Open(ctx, tgt, rec)
+	// Faults are attached to the context the adapter dials with; the
+	// transports apply them below the adapter (design §26).
+	spec := faultSpec(sc)
+	openCtx := fault.With(ctx, spec)
+	var createdOpts []timeline.Option
+	if !spec.IsZero() {
+		createdOpts = append(createdOpts, timeline.WithAttr("faults", spec.String()))
+	}
+	rec.Event(timeline.SessionCreated, createdOpts...)
+	sess, err := ad.Open(openCtx, tgt, rec)
 	if err != nil {
 		rec.Event(timeline.Error, timeline.WithAttr("code", "open"), timeline.WithAttr("message", err.Error()))
 		dir.Close(result.ERROR)
@@ -216,6 +225,23 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 		res.Reason = infra.Error()
 	}
 	return res, infra
+}
+
+// faultSpec converts a scenario's faults into the transport-level spec.
+func faultSpec(sc *scenario.Scenario) *fault.Spec {
+	var spec fault.Spec
+	for _, f := range sc.Faults {
+		if f.Network != nil {
+			spec.Network = &fault.Network{Latency: f.Network.Latency.D(), Jitter: f.Network.Jitter.D(), Seed: f.Network.Seed}
+		}
+		if f.Client != nil {
+			spec.Client = &fault.Client{DisconnectAfter: f.Client.DisconnectAfter.D(), SlowReader: f.Client.SlowReader.D()}
+		}
+	}
+	if spec.IsZero() {
+		return nil
+	}
+	return &spec
 }
 
 type executor struct {

@@ -1,0 +1,42 @@
+# basic-conversation over a slow, jittery link (design §26, §27): 150 ms
+# one-way latency with 30 ms jitter injected on the runner side. Response
+# latency as the user experiences it grows by about one round trip.
+version: v1
+name: conversation-lossy-network
+tags: [agent, streaming, network, fault]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+
+faults:
+  - network:
+      latency: 150ms
+      jitter: 30ms
+
+steps:
+  - send_audio:
+      file: ../../fixtures/history-sf.wav
+      realtime: true
+
+  - wait_for:
+      event: agent.audio.started
+      timeout: 8s
+
+  - wait_quiet:
+      duration: 1s
+      timeout: 30s
+
+oracles:
+  - latency:
+      from: user.audio.ended
+      to: agent.audio.started
+      lt: 2500ms
+      metric: response_latency_ms
+
+  - event_order:
+      events: [user.audio.started, user.audio.ended, agent.audio.started, agent.audio.stopped]
+
+  - no_error

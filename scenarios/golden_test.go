@@ -82,7 +82,7 @@ func TestGolden(t *testing.T) {
 	// The canonical mock answers text with audio, so basic-tts runs there
 	// too; GPT-Live has no text input; the batch mocks skip everything but
 	// their own scenario.
-	agent := []string{"barge-in-basic", "barge-in-lifecycle", "basic-conversation"}
+	agent := []string{"barge-in-basic", "barge-in-lifecycle", "basic-conversation", "conversation-lossy-network"}
 	asr := []string{"basic-asr", "asr-telephony", "asr-noisy"}
 	skip := func(names ...string) map[string]result.Outcome {
 		m := map[string]result.Outcome{}

@@ -1321,6 +1321,13 @@ faults:
       delay: 500ms
 ```
 
+Resolution: network and client faults are injected by the runner below
+the adapter (the transports read a fault spec from the session context),
+so every adapter gets them for free and the target cannot tell. Injected
+latency is applied asynchronously so the generator's own pacing is not
+disturbed. Service faults cannot be injected into a real target
+portably; the mocks expose them as configuration.
+
 Verify:
 
 -   bounded queues;

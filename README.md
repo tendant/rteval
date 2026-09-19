@@ -76,6 +76,17 @@ Conditions are declared on the input, not baked into fixtures:
 Resampling uses ffmpeg; G.711 μ-law and seeded white noise are built in.
 The artifact keeps the audio as transmitted.
 
+Faults are declared on the scenario and injected below the adapter:
+
+```yaml
+faults:
+  - network: {latency: 150ms, jitter: 30ms}   # both directions, order preserved
+  - client: {disconnect_after: 3s}            # or slow_reader: 50ms
+```
+
+Injected latency never stalls the sender, so the generator's own pacing
+lag stays honest.
+
 ## Layout
 
 | Path | Role |

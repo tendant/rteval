@@ -181,8 +181,19 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 | Aggregate percentiles | done | reuses `report.Build` |
 | Generator scheduler-lag validation | done | run marked INVALID (exit 2) when any session's p95 pacing lag exceeds `max_scheduler_lag_ms`; 150 concurrent mock sessions ran at p95 0.8 ms |
 | Server-side metrics (CPU/GPU/queues) | pending | needs a sample source per target (Prometheus scrape or adapter-provided) |
-| Simultaneous-state capacity model (§24) | pending | requires per-session state exposure from the runner |
+| Simultaneous-state capacity model (§24) | done | functional runner `Sink` option; load time series carries user/agent speaking, overlap, idle; peak overlap in summary |
 | Distributions for utterance length / arrival | pending | V2 later |
+
+## V3 — Faults
+
+| Item | State | Notes |
+|---|---|---|
+| Network latency / jitter | done | `faults: [network: {latency, jitter}]`; delayed writer/reader in the WebSocket transport, request/response delay in HTTP; order preserved; sender never stalled |
+| Client disconnect / slow reader | done | `client: {disconnect_after, slow_reader}`; abrupt TCP close looks like a transport failure and fails fast |
+| Packet loss / bandwidth | pending | not meaningful over TCP framing; needs WebRTC (V5) or an out-of-band shaper |
+| Target service delay / failure | mocks only | query knobs (`response_delay`, `error_after`, `status`); no portable way to inject into a real target |
+| Reconnect behaviour | pending | needs adapter-level reconnect (`session.reconnected`) |
+| Overload / backpressure | pending | pairs with the load runner and server-side samples |
 
 The load runner runs each session through the functional runner, so it
 inherits full per-session fidelity at the cost of one artifact directory

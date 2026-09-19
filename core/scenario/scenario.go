@@ -25,9 +25,47 @@ type Scenario struct {
 	Requires capability.Requirement `yaml:"requires" json:"requires"`
 	Steps    []Step                 `yaml:"steps" json:"steps"`
 	Oracles  []Oracle               `yaml:"oracles,omitempty" json:"oracles,omitempty"`
+	// Faults are injected on the runner side for the whole session
+	// (design §26): network latency/jitter, client disconnect, slow reads.
+	Faults []Fault `yaml:"faults,omitempty" json:"faults,omitempty"`
 
 	// Path is where the scenario was loaded from; used to resolve fixtures.
 	Path string `yaml:"-" json:"path,omitempty"`
+}
+
+// Fault is one injected fault; exactly one field is set.
+type Fault struct {
+	Network *NetworkFault `yaml:"network,omitempty" json:"network,omitempty"`
+	Client  *ClientFault  `yaml:"client,omitempty" json:"client,omitempty"`
+}
+
+// NetworkFault delays traffic in both directions.
+type NetworkFault struct {
+	Latency Duration `yaml:"latency,omitempty" json:"latency,omitempty"`
+	Jitter  Duration `yaml:"jitter,omitempty" json:"jitter,omitempty"`
+	Seed    int64    `yaml:"seed,omitempty" json:"seed,omitempty"`
+}
+
+// ClientFault makes the runner misbehave as a client.
+type ClientFault struct {
+	DisconnectAfter Duration `yaml:"disconnect_after,omitempty" json:"disconnect_after,omitempty"`
+	SlowReader      Duration `yaml:"slow_reader,omitempty" json:"slow_reader,omitempty"`
+}
+
+func (f Fault) validate() error {
+	switch {
+	case f.Network != nil && f.Client != nil, f.Network == nil && f.Client == nil:
+		return fmt.Errorf("a fault is exactly one of network or client")
+	case f.Network != nil:
+		if f.Network.Latency < 0 || f.Network.Jitter < 0 || (f.Network.Latency == 0 && f.Network.Jitter == 0) {
+			return fmt.Errorf("network fault needs a positive latency and/or jitter")
+		}
+	case f.Client != nil:
+		if f.Client.DisconnectAfter < 0 || f.Client.SlowReader < 0 || (f.Client.DisconnectAfter == 0 && f.Client.SlowReader == 0) {
+			return fmt.Errorf("client fault needs disconnect_after and/or slow_reader")
+		}
+	}
+	return nil
 }
 
 // Step kinds.
@@ -290,6 +328,11 @@ func (s *Scenario) Validate() error {
 	for i, o := range s.Oracles {
 		if o.Kind == "" {
 			return fmt.Errorf("oracles[%d]: kind is required", i)
+		}
+	}
+	for i, f := range s.Faults {
+		if err := f.validate(); err != nil {
+			return fmt.Errorf("faults[%d]: %w", i, err)
 		}
 	}
 	return nil

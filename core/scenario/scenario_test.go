@@ -79,6 +79,16 @@ func TestParseBargeIn(t *testing.T) {
 	}
 }
 
+func TestFaultsParse(t *testing.T) {
+	s, err := Parse([]byte("version: v1\nname: x\nsteps:\n  - sleep: 1ms\nfaults:\n  - network: {latency: 150ms, jitter: 20ms}\n  - client: {disconnect_after: 2s}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Faults) != 2 || s.Faults[0].Network.Latency.D() != 150*time.Millisecond || s.Faults[1].Client.DisconnectAfter.D() != 2*time.Second {
+		t.Errorf("%+v", s.Faults)
+	}
+}
+
 func TestTransformParses(t *testing.T) {
 	s, err := Parse([]byte("version: v1\nname: x\nsteps:\n  - send_audio: {file: a.wav, transform: {sample_rate: 8000, codec: g711u, snr_db: 10}}\n"))
 	if err != nil {
@@ -133,6 +143,8 @@ func TestRejects(t *testing.T) {
 		{"bad codec", "version: v1\nname: x\nsteps:\n  - send_audio: {file: a.wav, transform: {codec: opus}}\n", "not supported"},
 		{"empty transform", "version: v1\nname: x\nsteps:\n  - send_audio: {file: a.wav, transform: {}}\n", "no effect"},
 		{"low rate", "version: v1\nname: x\nsteps:\n  - send_audio: {file: a.wav, transform: {sample_rate: 4000}}\n", ">= 8000"},
+		{"empty fault", "version: v1\nname: x\nsteps:\n  - sleep: 1ms\nfaults:\n  - {}\n", "exactly one"},
+		{"zero latency", "version: v1\nname: x\nsteps:\n  - sleep: 1ms\nfaults:\n  - network: {}\n", "positive latency"},
 		{"bad duration", "version: v1\nname: x\nsteps:\n  - sleep: soon\n", "invalid duration"},
 		{"multi-key step", "version: v1\nname: x\nsteps:\n  - sleep: 1s\n    send_text: {text: a}\n", "single-key"},
 	}
