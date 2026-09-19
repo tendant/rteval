@@ -75,8 +75,8 @@ func TestCapabilities(t *testing.T) {
 	if !d.Run {
 		t.Errorf("barge-in requirement should run: %+v", d)
 	}
-	if capability.Check(capability.Requirement{All: []capability.Capability{capability.AgentTools}}, Adapter{}.Capabilities()).Run {
-		t.Error("tools should be unsupported")
+	if capability.Check(capability.Requirement{All: []capability.Capability{capability.TranslationText}}, Adapter{}.Capabilities()).Run {
+		t.Error("translation should be unsupported")
 	}
 }
 

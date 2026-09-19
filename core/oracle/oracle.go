@@ -20,6 +20,8 @@ import (
 type Input struct {
 	Records  []timeline.Record
 	MediaDir string
+	// RunDir is the artifact directory; state oracles read state.json there.
+	RunDir string
 }
 
 // MediaPath returns the path of a media file such as "output.wav", or ""

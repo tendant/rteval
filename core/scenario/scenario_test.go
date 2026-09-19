@@ -79,6 +79,31 @@ func TestParseBargeIn(t *testing.T) {
 	}
 }
 
+func TestToolsParse(t *testing.T) {
+	s, err := Parse([]byte(`
+version: v1
+name: x
+steps:
+  - sleep: 1ms
+tools:
+  - name: calendar.create
+    arguments: {date: "2026-09-25", time: "16:00"}
+    result: {status: ok, event_id: e1}
+    delay: 200ms
+  - name: weather.lookup
+    error: "service unavailable"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.Tools) != 2 || s.Tools[0].Arguments["date"] != "2026-09-25" || s.Tools[0].Delay.D() != 200*time.Millisecond || s.Tools[1].Error == "" {
+		t.Errorf("%+v", s.Tools)
+	}
+	if _, err := Parse([]byte("version: v1\nname: x\nsteps:\n  - sleep: 1ms\ntools:\n  - name: a\n  - name: a\n")); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestFaultsParse(t *testing.T) {
 	s, err := Parse([]byte("version: v1\nname: x\nsteps:\n  - sleep: 1ms\nfaults:\n  - network: {latency: 150ms, jitter: 20ms}\n  - client: {disconnect_after: 2s}\n"))
 	if err != nil {

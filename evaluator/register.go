@@ -8,6 +8,7 @@ import (
 	"github.com/tendant/rteval/evaluator/audio"
 	"github.com/tendant/rteval/evaluator/latency"
 	"github.com/tendant/rteval/evaluator/text"
+	"github.com/tendant/rteval/evaluator/tool"
 )
 
 // RegisterDefaults registers every built-in oracle kind.
@@ -17,6 +18,7 @@ func RegisterDefaults(r *oracle.Registry) {
 	asr.Register(r)
 	audio.Register(r)
 	text.Register(r)
+	tool.Register(r)
 }
 
 // DefaultRegistry returns a registry with every built-in oracle.

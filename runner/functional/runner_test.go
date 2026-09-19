@@ -198,9 +198,9 @@ oracles: [no_error]
 func TestSkipAndError(t *testing.T) {
 	dir := fixtures(t)
 	r := newRunner(t, dir)
-	sc, _ := scenario.Parse([]byte("version: v1\nname: tools\nrequires: {all: [agent.tools]}\nsteps:\n  - sleep: 1ms\n"))
+	sc, _ := scenario.Parse([]byte("version: v1\nname: translate\nrequires: {all: [translation.text]}\nsteps:\n  - sleep: 1ms\n"))
 	res, err := r.Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: "ws://unused"})
-	if err != nil || res.Outcome != result.SKIP || !strings.Contains(res.Reason, "agent.tools") {
+	if err != nil || res.Outcome != result.SKIP || !strings.Contains(res.Reason, "translation.text") {
 		t.Errorf("skip: %v %+v", err, res)
 	}
 

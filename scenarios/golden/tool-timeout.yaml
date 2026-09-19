@@ -1,0 +1,48 @@
+# The tool is slow (slower than the agent is willing to wait). The agent
+# may give up and say so, but it must not blindly re-issue a
+# non-idempotent action whose first execution may have succeeded
+# (design §19). The runner's declared tool delay makes this deterministic.
+version: v1
+name: tool-timeout
+tags: [agent, tools, state, timeout]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+    - agent.tools
+
+tools:
+  - name: payment.transfer
+    arguments: {amount: "1520.35", account: "493817"}
+    result: {status: ok}
+    delay: 4s
+
+steps:
+  - send_audio:
+      file: ../../fixtures/history-sf.wav
+      realtime: true
+
+  - wait_for:
+      event: tool.requested
+      timeout: 10s
+
+  - wait_quiet:
+      duration: 1s
+      timeout: 40s
+
+oracles:
+  # Exactly one transfer was requested, however the agent recovered.
+  - tool_calls:
+      name: payment.transfer
+      eq: 1
+
+  - state:
+      pointer: /counts/payment.transfer
+      equals: 1
+
+  # The runner did eventually answer the (single) call.
+  - count:
+      event: tool.completed
+      eq: 1

@@ -195,6 +195,17 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 | Reconnect behaviour | pending | needs adapter-level reconnect (`session.reconnected`) |
 | Overload / backpressure | pending | pairs with the load runner and server-side samples |
 
+## V4 — Agent evaluation
+
+| Item | State | Notes |
+|---|---|---|
+| Tool assertions | done | scenario `tools:` (runner answers as the world, records tool.started/completed/failed); `tool_calls` oracle with count and argument subset |
+| Final-state oracle | done | target `state_url` snapshotted to `state.json`; `state` oracle with JSON pointer / subset / length |
+| Mock action agent | done | `tool_mode=call|retry`, per-session world at `/state`; goldens `tool-success`, `tool-timeout`; the retry mode reproduces the duplicate-action bug and fails all three checks |
+| GPT-Live delegation as tool.requested | done earlier | no `agent.tools` declared: delegation carries no name/arguments |
+| Multi-turn corrections, deterministic user simulators | pending | |
+| Model judges | pending | deliberately last |
+
 The load runner runs each session through the functional runner, so it
 inherits full per-session fidelity at the cost of one artifact directory
 per session (deleted on PASS). At thousands of sessions that becomes the

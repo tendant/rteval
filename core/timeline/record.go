@@ -18,7 +18,9 @@ const (
 )
 
 // Canonical event names (design §14.2). Ownership: the runner records
-// session.*, user.*, and agent.audio.*; adapters record the rest.
+// session.*, user.*, agent.audio.* and, because it executes tools as the
+// world, tool.started/completed/failed; adapters record the rest,
+// including tool.requested.
 const (
 	SessionCreated     = "session.created"
 	SessionConnected   = "session.connected"

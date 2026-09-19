@@ -37,6 +37,11 @@ type observer struct {
 	fatal       *stream.Error
 	fatalSeen   chan struct{} // closed when the first fatal error arrives
 	done        chan struct{}
+
+	// onToolCall, when set, is run in its own goroutine for each tool call
+	// the target makes; the runner answers as the world (design §19).
+	onToolCall func(*stream.ToolCall)
+	tools      sync.WaitGroup
 }
 
 func newObserver(rec *timeline.Recorder, sessionID string, silenceGap time.Duration, vadThreshold float64, capture *media.Writer) *observer {
@@ -90,6 +95,14 @@ func (o *observer) run(ctx context.Context, sess session.Session) {
 					if first {
 						close(o.fatalSeen)
 					}
+				}
+			case *stream.ToolCall:
+				if o.onToolCall != nil {
+					o.tools.Add(1)
+					go func(call *stream.ToolCall) {
+						defer o.tools.Done()
+						o.onToolCall(call)
+					}(v)
 				}
 			}
 		}

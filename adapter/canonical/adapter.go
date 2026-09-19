@@ -35,7 +35,7 @@ func (Adapter) Capabilities() capability.Set {
 	return capability.NewSet(
 		capability.AudioInput, capability.AudioOutput,
 		capability.TextInput,
-		capability.AgentRealtime, capability.AgentInterruption,
+		capability.AgentRealtime, capability.AgentInterruption, capability.AgentTools,
 		capability.ObserveVAD, capability.ObserveResponse,
 		capability.TransportWebSocket,
 	)
@@ -61,6 +61,9 @@ func (Adapter) Open(ctx context.Context, cfg target.Config, rec *timeline.Record
 	start := wire.Message{Type: wire.SessionStart, Audio: &wire.AudioFormat{
 		Codec: "pcm16", SampleRate: format.SampleRate, Channels: format.Channels,
 	}}
+	for _, t := range session.ToolsFromContext(ctx) {
+		start.Tools = append(start.Tools, wire.Tool{Name: t.Name, Arguments: t.Arguments})
+	}
 	if err := conn.Send(ctx, websocket.Frame{Type: websocket.Text, Data: wire.Encode(start)}); err != nil {
 		conn.Close()
 		return nil, err
@@ -117,6 +120,8 @@ func (s *Session) Send(ctx context.Context, item stream.Item) error {
 		return s.conn.Send(ctx, websocket.Frame{Type: websocket.Binary, Data: it.Payload})
 	case *stream.Text:
 		return s.sendMsg(ctx, wire.Message{Type: wire.InputText, Text: it.Text})
+	case *stream.ToolResult:
+		return s.sendMsg(ctx, wire.Message{Type: wire.ToolResult, CallID: it.ID, Name: it.Name, Result: it.Result, ErrorText: it.Error})
 	case *stream.Control:
 		switch it.Op {
 		case stream.ControlCommit:
@@ -203,6 +208,10 @@ func (s *Session) handle(m wire.Message) {
 		s.emit(&stream.Transcript{Text: m.Text, Final: m.Final})
 	case wire.AudioEnd:
 		s.emit(&stream.Control{Op: stream.ControlEndOfAudio})
+	case wire.ToolCall:
+		s.rec.Event(timeline.ToolRequested, timeline.WithSession(s.id), timeline.WithAttr("name", m.Name),
+			timeline.WithAttr("id", m.CallID), timeline.WithAttr("arguments", m.Arguments))
+		s.emit(&stream.ToolCall{ID: m.CallID, Name: m.Name, Arguments: m.Arguments})
 	case wire.Error:
 		s.rec.Event(timeline.Error, timeline.WithSession(s.id),
 			timeline.WithAttr("code", m.Code), timeline.WithAttr("message", m.Message), timeline.WithAttr("fatal", m.Fatal))

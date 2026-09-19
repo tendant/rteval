@@ -173,6 +173,21 @@ How late the runner sent an audio frame relative to when realtime pacing
 scheduled it. The load generator's own health signal.
 _Avoid_: jitter (that is network), drift, skew
 
+### Actions
+
+**Tool**:
+An action the agent can ask for by name with arguments. In a scenario, the
+runner offers the tools and plays the world: it answers each call with the
+declared result and records the execution.
+_Avoid_: function, plugin, skill, delegation (a vendor's word for a tool
+request without a name)
+
+**World state**:
+The external state a target exposes after a run, snapshotted into the
+artifact so that "did the action happen, exactly once" is judged from what
+changed rather than from what was said.
+_Avoid_: backend state, database, side effects, ground truth
+
 ### How success is judged
 
 **Oracle**:

@@ -412,7 +412,7 @@ func replay(reg *oracle.Registry, dir string) (result.ScenarioResult, error) {
 	if err != nil {
 		return result.ScenarioResult{}, err
 	}
-	ors := oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir, artifact.MediaDir)})
+	ors := oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir, artifact.MediaDir), RunDir: dir})
 	res := result.ScenarioResult{
 		Scenario: d.Run.Scenario.Name, Target: d.Run.Target.Name,
 		Outcome: result.Summarize(ors), Oracles: ors, RunDir: dir,

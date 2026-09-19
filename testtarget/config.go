@@ -3,6 +3,7 @@ package testtarget
 import (
 	"fmt"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,18 @@ type Config struct {
 	// the session that long after it starts. Exercises the no_error oracle
 	// and fatal-error handling in the runner.
 	ErrorAfter time.Duration
+
+	// ToolMode decides what the agent does with the tools the client
+	// offers at each end of turn (design §19, §40):
+	//   ""        never call a tool
+	//   "call"    call the first offered tool once, wait for the result,
+	//             then respond
+	//   "retry"   like call, but re-issue the call if no result arrives
+	//             within ToolTimeout (the duplicate-action bug)
+	ToolMode string
+	// ToolTimeout is how long the agent waits for a tool result before
+	// giving up (or retrying in "retry" mode).
+	ToolTimeout time.Duration
 }
 
 // DefaultConfig is a well-behaved live agent.
@@ -42,6 +55,7 @@ func DefaultConfig() Config {
 		StopLatency:      80 * time.Millisecond,
 		FrameInterval:    20 * time.Millisecond,
 		ToneHz:           660,
+		ToolTimeout:      2 * time.Second,
 	}
 }
 
@@ -66,6 +80,7 @@ func (c Config) FromQuery(q url.Values) (Config, error) {
 		"stop_latency":      &c.StopLatency,
 		"frame_interval":    &c.FrameInterval,
 		"error_after":       &c.ErrorAfter,
+		"tool_timeout":      &c.ToolTimeout,
 	} {
 		if err := dur(key, dst); err != nil {
 			return c, err
@@ -74,6 +89,14 @@ func (c Config) FromQuery(q url.Values) (Config, error) {
 	if v := q.Get("vad_threshold"); v != "" {
 		if _, err := fmt.Sscanf(v, "%g", &c.VADThreshold); err != nil {
 			return c, fmt.Errorf("vad_threshold: %w", err)
+		}
+	}
+	if v := q.Get("tool_mode"); v != "" {
+		switch v {
+		case "call", "retry", "none":
+			c.ToolMode = strings.TrimSuffix(v, "none")
+		default:
+			return c, fmt.Errorf("tool_mode: unknown %q (call|retry|none)", v)
 		}
 	}
 	if v := q.Get("tone_hz"); v != "" {

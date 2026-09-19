@@ -21,6 +21,15 @@ type Emitter interface {
 	AudioEnd()
 	// Transcript reports what the mock "heard" (for text input).
 	Transcript(text string)
+	// ToolCall asks the client to run a tool.
+	ToolCall(id, name string, args map[string]any)
+}
+
+// ToolDecl is a tool the client offered, with the arguments the mock will
+// call it with.
+type ToolDecl struct {
+	Name      string
+	Arguments map[string]any
 }
 
 // Engine is the protocol-independent behaviour of the mock live agent:
@@ -40,11 +49,30 @@ type Engine struct {
 	respDone    chan struct{}
 	utteranceID int
 	closed      bool
+
+	tools      []ToolDecl
+	toolSeq    int
+	toolResult chan string // ids of results received
 }
 
 // NewEngine creates an engine that emits through em.
 func NewEngine(cfg Config, format media.Format, em Emitter) *Engine {
-	return &Engine{cfg: cfg, format: format, em: em}
+	return &Engine{cfg: cfg, format: format, em: em, toolResult: make(chan string, 16)}
+}
+
+// SetTools records the tools the client offered.
+func (e *Engine) SetTools(tools []ToolDecl) {
+	e.mu.Lock()
+	e.tools = tools
+	e.mu.Unlock()
+}
+
+// ToolResult delivers the client's answer to a tool call.
+func (e *Engine) ToolResult(id string) {
+	select {
+	case e.toolResult <- id:
+	default:
+	}
 }
 
 // Audio feeds one frame of user audio.
@@ -147,6 +175,9 @@ func (e *Engine) onEOT() {
 
 func (e *Engine) respond(ctx context.Context, done chan struct{}) {
 	defer close(done)
+	if !e.useTool(ctx) {
+		return
+	}
 	select {
 	case <-time.After(e.cfg.ResponseDelay):
 	case <-ctx.Done():
@@ -166,6 +197,70 @@ func (e *Engine) respond(ctx context.Context, done chan struct{}) {
 		}
 	}
 	e.finishResponse("agent.response.completed", nil)
+}
+
+// useTool performs the configured tool behaviour before a response: call
+// the first offered tool and wait for its result, retrying on timeout in
+// "retry" mode (the duplicate-action bug, design §19). It returns false if
+// the response was cancelled meanwhile.
+func (e *Engine) useTool(ctx context.Context) bool {
+	e.mu.Lock()
+	mode, tools := e.cfg.ToolMode, e.tools
+	e.mu.Unlock()
+	if mode == "" || len(tools) == 0 {
+		return true
+	}
+	// Drain stale results from earlier turns.
+	for {
+		select {
+		case <-e.toolResult:
+			continue
+		default:
+		}
+		break
+	}
+	attempts := 1
+	if mode == "retry" {
+		attempts = 2
+	}
+	for i := 0; i < attempts; i++ {
+		e.mu.Lock()
+		e.toolSeq++
+		id := "call_" + itoa(e.toolSeq)
+		e.mu.Unlock()
+		e.em.ToolCall(id, tools[0].Name, tools[0].Arguments)
+		timeout := time.NewTimer(e.cfg.ToolTimeout)
+		for {
+			select {
+			case <-ctx.Done():
+				timeout.Stop()
+				return false
+			case got := <-e.toolResult:
+				if got == id {
+					timeout.Stop()
+					return true
+				}
+				continue // a late result for an earlier call
+			case <-timeout.C:
+			}
+			break
+		}
+	}
+	// Gave up: respond anyway, as a real agent might, and say so.
+	e.event("error", map[string]any{"code": "tool_timeout", "message": "no tool result within " + e.cfg.ToolTimeout.String()})
+	return true
+}
+
+func itoa(n int) string {
+	if n == 0 {
+		return "0"
+	}
+	var b []byte
+	for n > 0 {
+		b = append([]byte{byte('0' + n%10)}, b...)
+		n /= 10
+	}
+	return string(b)
 }
 
 // CancelResponse stops a playing response. Safe to call when idle.

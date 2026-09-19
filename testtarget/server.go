@@ -14,9 +14,11 @@ package testtarget
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -31,23 +33,74 @@ type Server struct {
 	Config Config
 	// Logf receives diagnostic output; nil discards.
 	Logf func(format string, args ...any)
+	// World records tool calls per session; StateHandler serves it.
+	World *World
 
 	nextID atomic.Int64
 }
 
 // New creates a reference-protocol server with cfg.
-func New(cfg Config) *Server { return &Server{Config: cfg} }
+func New(cfg Config) *Server { return &Server{Config: cfg, World: NewWorld()} }
+
+// World is the mock's external state: which tools each session's agent
+// asked to run, with what arguments. A final-state oracle reads it.
+type World struct {
+	mu    sync.Mutex
+	calls map[string][]worldCall // session id -> calls
+}
+
+type worldCall struct {
+	Name      string         `json:"name"`
+	ID        string         `json:"id"`
+	Arguments map[string]any `json:"arguments,omitempty"`
+}
+
+// NewWorld creates an empty world.
+func NewWorld() *World { return &World{calls: map[string][]worldCall{}} }
+
+// Record notes a tool call issued in a session.
+func (w *World) Record(session, id, name string, args map[string]any) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.calls[session] = append(w.calls[session], worldCall{Name: name, ID: id, Arguments: args})
+}
+
+// Snapshot returns a session's state: {"calls": [...], "counts": {name: n}}.
+func (w *World) Snapshot(session string) map[string]any {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	calls := w.calls[session]
+	counts := map[string]int{}
+	for _, c := range calls {
+		counts[c.Name]++
+	}
+	if calls == nil {
+		calls = []worldCall{}
+	}
+	return map[string]any{"session": session, "calls": calls, "counts": counts}
+}
+
+// StateHandler serves GET /state?session=<id> as JSON.
+func (w *World) StateHandler() http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		rw.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(rw).Encode(w.Snapshot(r.URL.Query().Get("session")))
+	})
+}
 
 // Handler returns a mux serving the reference protocol at "/", the
 // GPT-Live imitation at "/live", and the batch ASR, TTS and translation
 // imitations at "/asr", "/tts" and "/translate".
 func Handler(cfg Config, logf func(string, ...any)) http.Handler {
 	mux := http.NewServeMux()
+	srv := New(cfg)
+	srv.Logf = logf
+	mux.Handle("/state", srv.World.StateHandler())
 	mux.Handle("/asr", ASRServer{})
 	mux.Handle("/tts", TTSServer{})
 	mux.Handle("/translate", TranslateServer{})
 	mux.Handle("/live", &LiveServer{Config: cfg, Logf: logf})
-	mux.Handle("/", &Server{Config: cfg, Logf: logf})
+	mux.Handle("/", srv)
 	return mux
 }
 
@@ -88,7 +141,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := fmt.Sprintf("mock-%d", s.nextID.Add(1))
-	sess := &session{id: id, cfg: cfg, conn: conn, logf: s.logf, format: media.Default}
+	world := s.World
+	if world == nil {
+		world = NewWorld()
+	}
+	sess := &session{id: id, cfg: cfg, conn: conn, logf: s.logf, format: media.Default, world: world}
 	sess.run(r.Context())
 }
 
@@ -100,6 +157,7 @@ type session struct {
 	logf   func(string, ...any)
 	format media.Format
 	engine *Engine
+	world  *World
 
 	ctx      context.Context
 	eventSeq atomic.Int64
@@ -158,6 +216,11 @@ func (s *session) handleMessage(m wire.Message) (done bool) {
 			s.format = media.Format{SampleRate: m.Audio.SampleRate, Channels: m.Audio.Channels}
 		}
 		s.engine = NewEngine(s.cfg, s.format, s)
+		var tools []ToolDecl
+		for _, t := range m.Tools {
+			tools = append(tools, ToolDecl{Name: t.Name, Arguments: t.Arguments})
+		}
+		s.engine.SetTools(tools)
 		s.send(wire.Message{Type: wire.SessionStarted, SessionID: s.id, Audio: &wire.AudioFormat{
 			Codec: "pcm16", SampleRate: s.format.SampleRate, Channels: s.format.Channels,
 		}})
@@ -172,6 +235,10 @@ func (s *session) handleMessage(m wire.Message) (done bool) {
 	case wire.ResponseCancel:
 		if s.engine != nil {
 			s.engine.CancelResponse("client")
+		}
+	case wire.ToolResult:
+		if s.engine != nil {
+			s.engine.ToolResult(m.CallID)
 		}
 	case wire.SessionClose:
 		return true
@@ -197,6 +264,11 @@ func (s *session) Audio(pcm []byte) {
 func (s *session) AudioEnd() { s.send(wire.Message{Type: wire.AudioEnd}) }
 
 func (s *session) Transcript(string) {} // reported through the asr.final event
+
+func (s *session) ToolCall(id, name string, args map[string]any) {
+	s.world.Record(s.id, id, name, args)
+	s.send(wire.Message{Type: wire.ToolCall, CallID: id, Name: name, Arguments: args})
+}
 
 func (s *session) sendError(code, msg string, fatal bool) {
 	s.send(wire.Message{Type: wire.Error, Code: code, Message: msg, Fatal: fatal})

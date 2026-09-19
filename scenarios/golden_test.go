@@ -50,14 +50,23 @@ func mockBase(t *testing.T) string {
 
 // targets mirrors targets.yaml against the in-process mock.
 func targets(base string) map[string]target.Config {
+	httpBase := "http" + strings.TrimPrefix(base, "ws")
 	return map[string]target.Config{
 		"mock":             {Name: "mock", Adapter: canonical.Name, Endpoint: base + "/"},
+		"mock-tools":       {Name: "mock-tools", Adapter: canonical.Name, Endpoint: base + "/?tool_mode=call", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
 		"mock-live":        {Name: "mock-live", Adapter: openailive.Name, Endpoint: base + "/live?require_auth=true", Config: map[string]string{"api_key": "mock", "audio_rate": "16000"}},
 		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
 		"mock-asr":         {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
 		"mock-tts":         {Name: "mock-tts", Adapter: ttshttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/tts"},
 		"mock-translate":   {Name: "mock-translate", Adapter: texthttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/translate", Config: map[string]string{"response_path": "translation"}},
 	}
+}
+
+func merge(a, b map[string]result.Outcome) map[string]result.Outcome {
+	for k, v := range b {
+		a[k] = v
+	}
+	return a
 }
 
 func loadGoldens(t *testing.T) []*scenario.Scenario {
@@ -83,6 +92,7 @@ func TestGolden(t *testing.T) {
 	// too; GPT-Live has no text input; the batch mocks skip everything but
 	// their own scenario.
 	agent := []string{"barge-in-basic", "barge-in-lifecycle", "basic-conversation", "conversation-lossy-network"}
+	tools := []string{"tool-success", "tool-timeout"}
 	asr := []string{"basic-asr", "asr-telephony", "asr-noisy"}
 	skip := func(names ...string) map[string]result.Outcome {
 		m := map[string]result.Outcome{}
@@ -91,13 +101,16 @@ func TestGolden(t *testing.T) {
 		}
 		return m
 	}
+	// The plain mock offers tools but never calls them (tool-* FAIL there);
+	// mock-tools calls them; the batch mocks skip everything else.
 	expect := map[string]map[string]result.Outcome{
-		"mock":             skip(append(asr, "basic-translation")...),
-		"mock-live":        skip(append(asr, "barge-in-lifecycle", "basic-tts", "basic-translation")...),
-		"mock-live-duplex": skip(append(asr, "barge-in-lifecycle", "basic-tts", "basic-translation")...),
-		"mock-asr":         skip(append(agent, "basic-tts", "basic-translation")...),
-		"mock-tts":         skip(append(append(agent, asr...), "basic-translation")...),
-		"mock-translate":   skip(append(append(agent, asr...), "basic-tts")...),
+		"mock":             merge(skip(append(asr, "basic-translation")...), map[string]result.Outcome{"tool-success": result.FAIL, "tool-timeout": result.FAIL}),
+		"mock-tools":       skip(append(asr, "basic-translation")...),
+		"mock-live":        skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
+		"mock-live-duplex": skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
+		"mock-asr":         skip(append(append(agent, tools...), "basic-tts", "basic-translation")...),
+		"mock-tts":         skip(append(append(append(agent, tools...), asr...), "basic-translation")...),
+		"mock-translate":   skip(append(append(append(agent, tools...), asr...), "basic-tts")...),
 	}
 	base := mockBase(t)
 	r := newRunner(t)
@@ -145,6 +158,7 @@ func TestGoldenCatchesRegressions(t *testing.T) {
 		{"mock-translate", "basic-translation", "?mutate=493817:493871", "entities(2 expected)"},
 		{"mock-translate", "basic-translation", "?mutate=Konto:Account", "text_match(contains, translation.completed)"},
 		{"mock-translate", "basic-translation", "?status=500", "no_error"},
+		{"mock", "tool-timeout", "?tool_mode=retry", "tool_calls(payment.transfer == 1)"},
 	}
 	for _, c := range cases {
 		tgt := targets(base)[c.target]
@@ -167,7 +181,7 @@ func TestGoldenCatchesRegressions(t *testing.T) {
 				if want && o.Outcome != result.FAIL {
 					t.Errorf("%s should FAIL, got %s", o.Name, o.Outcome)
 				}
-				if !want && o.Outcome == result.FAIL && c.oracle != "no_error" && !strings.HasPrefix(c.oracle, "wer") {
+				if !want && o.Outcome == result.FAIL && c.oracle != "no_error" && !strings.HasPrefix(c.oracle, "wer") && !strings.HasPrefix(c.oracle, "tool_calls") {
 					t.Errorf("%s should not FAIL: %s", o.Name, o.Reason)
 				}
 			}

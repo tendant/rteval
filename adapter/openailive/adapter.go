@@ -322,7 +322,8 @@ func (s *Session) handle(ev wire.Event) {
 			id, target = ev.Delegation.ID, ev.Delegation.Target
 		}
 		opts := []timeline.Option{timeline.WithSession(s.id), timeline.WithAttr("name", "delegation"),
-			timeline.WithAttr("id", id), timeline.WithAdapter("raw_event_type", ev.Type), timeline.WithAdapter("target", target)}
+			timeline.WithAttr("id", id), timeline.WithAttr("arguments", map[string]any{"target": target}),
+			timeline.WithAdapter("raw_event_type", ev.Type), timeline.WithAdapter("target", target)}
 		if ev.OffsetMs != nil {
 			opts = append(opts, timeline.WithAdapter("offset_ms", *ev.OffsetMs))
 		}

@@ -79,3 +79,27 @@ func (r *Registry) Names() []string {
 	sort.Strings(out)
 	return out
 }
+
+// ToolDecl is a tool the runner offers a target for the session: the
+// canonical name and, for targets that need them, example arguments.
+type ToolDecl struct {
+	Name      string
+	Arguments map[string]any
+}
+
+type toolsKey struct{}
+
+// WithTools attaches the tools offered for a session to the context an
+// adapter opens it with; adapters that support tools announce them.
+func WithTools(ctx context.Context, tools []ToolDecl) context.Context {
+	if len(tools) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, toolsKey{}, tools)
+}
+
+// ToolsFromContext returns the tools attached by WithTools, if any.
+func ToolsFromContext(ctx context.Context) []ToolDecl {
+	t, _ := ctx.Value(toolsKey{}).([]ToolDecl)
+	return t
+}

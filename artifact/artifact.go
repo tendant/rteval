@@ -30,6 +30,7 @@ const (
 	TimelineFile = "timeline.jsonl"
 	ResultFile   = "result.json"
 	MetricsFile  = "metrics.json"
+	StateFile    = "state.json" // final external state, when the target exposes one
 	MediaDir     = "media"
 )
 

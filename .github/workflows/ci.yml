@@ -38,6 +38,10 @@ jobs:
           ./bin/rteval run scenarios/golden/basic-translation.yaml --target mock-translate
           ./bin/rteval run scenarios/golden/basic-asr.yaml --target mock-asr --repeat 3
           ./bin/rteval matrix scenarios/golden/basic-asr.yaml scenarios/golden/barge-in-basic.yaml --targets mock,mock-live,mock-asr
+          ./bin/rteval run scenarios/golden/tool-success.yaml scenarios/golden/tool-timeout.yaml --target mock-tools
+          if ./bin/rteval run scenarios/golden/tool-timeout.yaml --target mock-tools-retry; then
+            echo "expected the duplicate action to FAIL" && exit 1
+          fi
           ./bin/rteval load profiles/smoke.yaml --target mock --users 5 --duration 8s
           # Paid targets are refused without --paid, even inside a matrix.
           if ./bin/rteval matrix scenarios/golden/basic-asr.yaml --targets mock-asr,openai-transcribe; then

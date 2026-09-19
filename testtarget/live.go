@@ -242,6 +242,8 @@ func (s *liveSession) Audio(pcm []byte) {
 
 func (s *liveSession) AudioEnd() {} // no such event on the primary WebSocket
 
+func (s *liveSession) ToolCall(string, string, map[string]any) {} // delegation is not imitated
+
 func (s *liveSession) Transcript(text string) {
 	now := time.Now()
 	s.send(wire.Event{Type: wire.InputTranscriptDelta, EventID: s.nextEventID(), Delta: text, StartMs: s.ms(now), EndMs: s.ms(now)})

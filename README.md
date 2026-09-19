@@ -87,6 +87,23 @@ faults:
 Injected latency never stalls the sender, so the generator's own pacing
 lag stays honest.
 
+Action agents are judged on what happened, not on what they said:
+
+```yaml
+tools:
+  - name: calendar.create
+    arguments: {date: "2026-09-25", time: "16:00"}   # what a mock agent calls with
+    result: {status: ok}                              # what the runner answers
+    delay: 4s                                         # optional: a slow tool
+oracles:
+  - tool_calls: {name: calendar.create, eq: 1, arguments: {date: "2026-09-25"}}
+  - state: {pointer: /counts/calendar.create, equals: 1}   # from the target's state_url
+```
+
+The runner plays the world: it answers each tool call and records
+`tool.started/completed/failed`; a target's `state_url` (with `{session}`)
+is snapshotted into the artifact as `state.json` after the run.
+
 ## Layout
 
 | Path | Role |
@@ -130,6 +147,7 @@ with WER 0. Save new runs with `scripts/save-results.sh`.
 | `entities` | every `expect` entity appears in the transcript, compared alphanumerically (`$1,520.35` ≡ `$1520.35`) — catches wrong amounts/IDs that WER forgives |
 | `audio` | captured audio decodes; optional bounds on duration, sample rate, channels, RMS (silence), clipping ratio, leading silence |
 | `text_match` | output text equals / contains an expectation (normalised or exact); `wer`/`cer`/`entities` accept `event:` to judge translations |
+| `tool_calls`, `state` | how many times a tool was requested and with what arguments; the final external state (JSON pointer, subset match, array length) |
 
 For a full-duplex target that streams silence between responses (GPT-Live
 does), set `output_vad_threshold` in the target config (or `--output-vad`)

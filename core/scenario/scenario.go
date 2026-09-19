@@ -28,9 +28,27 @@ type Scenario struct {
 	// Faults are injected on the runner side for the whole session
 	// (design §26): network latency/jitter, client disconnect, slow reads.
 	Faults []Fault `yaml:"faults,omitempty" json:"faults,omitempty"`
+	// Tools are what the runner offers the agent and how it answers each
+	// call (design §19). The runner plays the world: it records
+	// tool.started/completed/failed and returns the declared result.
+	Tools []Tool `yaml:"tools,omitempty" json:"tools,omitempty"`
 
 	// Path is where the scenario was loaded from; used to resolve fixtures.
 	Path string `yaml:"-" json:"path,omitempty"`
+}
+
+// Tool is a tool the scenario offers and the runner answers.
+type Tool struct {
+	Name string `yaml:"name" json:"name"`
+	// Arguments are example arguments; mock agents call with them.
+	Arguments map[string]any `yaml:"arguments,omitempty" json:"arguments,omitempty"`
+	// Result is returned to the agent (any JSON value).
+	Result any `yaml:"result,omitempty" json:"result,omitempty"`
+	// Error, when set, is returned instead of Result and the call is
+	// recorded as tool.failed.
+	Error string `yaml:"error,omitempty" json:"error,omitempty"`
+	// Delay simulates execution time before answering (tool-timeout tests).
+	Delay Duration `yaml:"delay,omitempty" json:"delay,omitempty"`
 }
 
 // Fault is one injected fault; exactly one field is set.
@@ -333,6 +351,19 @@ func (s *Scenario) Validate() error {
 	for i, f := range s.Faults {
 		if err := f.validate(); err != nil {
 			return fmt.Errorf("faults[%d]: %w", i, err)
+		}
+	}
+	seen := map[string]bool{}
+	for i, t := range s.Tools {
+		if t.Name == "" {
+			return fmt.Errorf("tools[%d]: name is required", i)
+		}
+		if seen[t.Name] {
+			return fmt.Errorf("tools[%d]: duplicate tool %q", i, t.Name)
+		}
+		seen[t.Name] = true
+		if t.Delay < 0 {
+			return fmt.Errorf("tools[%d]: delay must not be negative", i)
 		}
 	}
 	return nil

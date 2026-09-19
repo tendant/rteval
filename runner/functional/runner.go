@@ -5,9 +5,12 @@ package functional
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/tendant/rteval/artifact"
@@ -21,6 +24,7 @@ import (
 	"github.com/tendant/rteval/core/timeline"
 	"github.com/tendant/rteval/fault"
 	"github.com/tendant/rteval/media"
+	"github.com/tendant/rteval/transport/http"
 )
 
 // Options tunes the runner.
@@ -135,9 +139,11 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	}
 
 	// Faults are attached to the context the adapter dials with; the
-	// transports apply them below the adapter (design §26).
+	// transports apply them below the adapter (design §26). Tools the
+	// scenario offers travel the same way for adapters that announce them.
 	spec := faultSpec(sc)
 	openCtx := fault.With(ctx, spec)
+	openCtx = session.WithTools(openCtx, toolDecls(sc))
 	var createdOpts []timeline.Option
 	if !spec.IsZero() {
 		createdOpts = append(createdOpts, timeline.WithAttr("faults", spec.String()))
@@ -173,6 +179,8 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	}
 	capture := media.NewWriter(media.Default)
 	obs := newObserver(rec, sid, gap, vad, capture)
+	world := &world{rec: rec, sess: sess, sid: sid, tools: sc.Tools}
+	obs.onToolCall = func(call *stream.ToolCall) { world.answer(ctx, call) }
 	obsCtx, obsCancel := context.WithCancel(ctx)
 	go obs.run(obsCtx, sess)
 
@@ -184,15 +192,24 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 
 	sess.Close()
 	<-obs.done
+	obs.tools.Wait()
 	obsCancel()
 	rec.Event(timeline.SessionClosed, timeline.WithSession(sid))
+
+	// Final state (design §16): when the target exposes one, snapshot it
+	// into the artifact so the state oracle judges it now and on replay.
+	if u := tgt.Config["state_url"]; u != "" {
+		if err := snapshotState(ctx, strings.ReplaceAll(u, "{session}", sid), filepath.Join(dir.Path, artifact.StateFile)); err != nil {
+			rec.Event(timeline.Error, timeline.WithSession(sid), timeline.WithAttr("code", "state_snapshot"), timeline.WithAttr("message", err.Error()))
+		}
+	}
 
 	if err := media.WriteWAVFile(dir.MediaPath("output.wav"), obs.outputFormat(), capture.Bytes()); err != nil {
 		opts.Logf("save output.wav: %v", err)
 	}
 
 	recs := rec.Records()
-	res.Oracles = oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir.Path, artifact.MediaDir)})
+	res.Oracles = oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir.Path, artifact.MediaDir), RunDir: dir.Path})
 	res.Outcome = result.Summarize(res.Oracles)
 	var infra error
 	if stepErr != nil {
@@ -225,6 +242,80 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 		res.Reason = infra.Error()
 	}
 	return res, infra
+}
+
+func toolDecls(sc *scenario.Scenario) []session.ToolDecl {
+	var out []session.ToolDecl
+	for _, t := range sc.Tools {
+		out = append(out, session.ToolDecl{Name: t.Name, Arguments: t.Arguments})
+	}
+	return out
+}
+
+// world answers the target's tool calls with the scenario's declared
+// results, recording tool.started and tool.completed/failed. Unknown
+// tools get an error result: the agent asked for something it was not
+// offered.
+type world struct {
+	rec   *timeline.Recorder
+	sess  session.Session
+	sid   string
+	tools []scenario.Tool
+}
+
+func (w *world) answer(ctx context.Context, call *stream.ToolCall) {
+	var decl *scenario.Tool
+	for i := range w.tools {
+		if w.tools[i].Name == call.Name {
+			decl = &w.tools[i]
+		}
+	}
+	opts := []timeline.Option{timeline.WithSession(w.sid), timeline.WithAttr("name", call.Name), timeline.WithAttr("id", call.ID)}
+	w.rec.Event(timeline.ToolStarted, opts...)
+	res := &stream.ToolResult{ID: call.ID, Name: call.Name}
+	switch {
+	case decl == nil:
+		res.Error = "unknown tool " + call.Name
+	case decl.Error != "":
+		res.Error = decl.Error
+	default:
+		res.Result = decl.Result
+		if res.Result == nil {
+			res.Result = map[string]any{"status": "ok"}
+		}
+	}
+	if decl != nil && decl.Delay > 0 {
+		select {
+		case <-time.After(decl.Delay.D()):
+		case <-ctx.Done():
+			return
+		}
+	}
+	if err := w.sess.Send(ctx, res); err != nil {
+		w.rec.Event(timeline.ToolFailed, append(opts, timeline.WithAttr("error", "send: "+err.Error()))...)
+		return
+	}
+	if res.Error != "" {
+		w.rec.Event(timeline.ToolFailed, append(opts, timeline.WithAttr("error", res.Error))...)
+		return
+	}
+	w.rec.Event(timeline.ToolCompleted, opts...)
+}
+
+// snapshotState fetches a JSON document from url into path.
+func snapshotState(ctx context.Context, url, path string) error {
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	resp, err := (&http.Client{}).Do(ctx, http.Request{Method: "GET", URL: url})
+	if err != nil {
+		return err
+	}
+	var v any
+	if err := json.Unmarshal(resp.Body, &v); err != nil {
+		return fmt.Errorf("state at %s is not JSON: %w", url, err)
+	}
+	b, _ := json.MarshalIndent(v, "", "  ")
+	return os.WriteFile(path, b, 0o644)
 }
 
 // faultSpec converts a scenario's faults into the transport-level spec.

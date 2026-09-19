@@ -15,6 +15,7 @@ const (
 	InputCommit    = "input.commit"
 	ResponseCancel = "response.cancel"
 	SessionClose   = "session.close"
+	ToolResult     = "tool.result" // answer to a tool.call
 )
 
 // Server -> client message types.
@@ -24,7 +25,15 @@ const (
 	Transcript     = "transcript"
 	AudioEnd       = "audio.end"
 	Error          = "error"
+	ToolCall       = "tool.call" // the agent asks the client to run a tool
 )
+
+// Tool is a tool the client offers the agent, with example arguments the
+// mock agent uses when it calls it.
+type Tool struct {
+	Name      string         `json:"name"`
+	Arguments map[string]any `json:"arguments,omitempty"`
+}
 
 // AudioFormat is negotiated at session start.
 type AudioFormat struct {
@@ -41,6 +50,13 @@ type Message struct {
 	// session.start / session.started
 	Audio     *AudioFormat `json:"audio,omitempty"`
 	SessionID string       `json:"session_id,omitempty"`
+	Tools     []Tool       `json:"tools,omitempty"` // tools the client offers
+
+	// tool.call / tool.result
+	CallID    string         `json:"call_id,omitempty"`
+	Arguments map[string]any `json:"arguments,omitempty"`
+	Result    any            `json:"result,omitempty"`
+	ErrorText string         `json:"error,omitempty"`
 
 	// event
 	Name       string         `json:"name,omitempty"`
