@@ -6,10 +6,13 @@ package http
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"mime/multipart"
 	stdhttp "net/http"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -104,4 +107,37 @@ func Multipart(fileField, filename string, file []byte, fields map[string]string
 		return nil, "", err
 	}
 	return buf.Bytes(), w.FormDataContentType(), nil
+}
+
+// ExtractString reads a string at a dotted path in a JSON document, e.g.
+// "text" or "choices.0.message.content". Numeric segments index arrays.
+func ExtractString(body []byte, path string) (string, error) {
+	var v any
+	if err := json.Unmarshal(body, &v); err != nil {
+		return "", fmt.Errorf("response is not JSON: %w", err)
+	}
+	cur := v
+	for _, key := range strings.Split(path, ".") {
+		switch node := cur.(type) {
+		case map[string]any:
+			next, ok := node[key]
+			if !ok {
+				return "", fmt.Errorf("response has no %q field", path)
+			}
+			cur = next
+		case []any:
+			i, err := strconv.Atoi(key)
+			if err != nil || i < 0 || i >= len(node) {
+				return "", fmt.Errorf("response has no %q field", path)
+			}
+			cur = node[i]
+		default:
+			return "", fmt.Errorf("response has no %q field", path)
+		}
+	}
+	s, ok := cur.(string)
+	if !ok {
+		return "", fmt.Errorf("response field %q is not a string", path)
+	}
+	return s, nil
 }

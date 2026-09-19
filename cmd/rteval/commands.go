@@ -14,6 +14,7 @@ import (
 	"github.com/tendant/rteval/adapter/asrhttp"
 	"github.com/tendant/rteval/adapter/canonical"
 	"github.com/tendant/rteval/adapter/openailive"
+	"github.com/tendant/rteval/adapter/texthttp"
 	"github.com/tendant/rteval/adapter/ttshttp"
 	"github.com/tendant/rteval/artifact"
 	"github.com/tendant/rteval/core/capability"
@@ -33,6 +34,7 @@ func adapters() *session.Registry {
 	r.Register(asrhttp.Adapter{})
 	r.Register(canonical.Adapter{})
 	r.Register(openailive.Adapter{})
+	r.Register(texthttp.Adapter{})
 	r.Register(ttshttp.Adapter{})
 	return r
 }

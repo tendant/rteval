@@ -167,7 +167,7 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 | Batch ASR adapter | done | `adapter/asrhttp` (`generic-asr-http`); mock at `/asr`; `commit` step added to the DSL |
 | WER / CER / entity fidelity | done | `evaluator/asr`, Go Levenshtein; `basic-asr` golden uses real speech (`fixtures/transfer-request.wav`) |
 | TTS validation + TTFA | done | `evaluator/audio` signal oracle (duration, rate, RMS, clipping, leading silence); `adapter/ttshttp` (`generic-tts-http`, OpenAI `/audio/speech` shape); mock `/tts`; `basic-tts` golden; verified against `gpt-4o-mini-tts` |
-| Translation evaluation | pending | text reference oracles first; semantic judges are V4 |
+| Translation evaluation | done | `adapter/texthttp` (`generic-text-http`, JSON or chat-completions body template); `text_match` oracle; `entities`/`wer` take `event:`; mock `/translate`; `basic-translation` golden verified against gpt-4o-mini |
 | Media transformations | pending | ffmpeg-driven resample/codec/noise for fixtures |
 
 Oracles now receive `oracle.Input{Records, MediaDir}` so signal oracles can

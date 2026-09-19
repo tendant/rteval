@@ -64,6 +64,25 @@ targets:
       voice: ${OPENAI_TTS_VOICE:-alloy}
       response: wav
 
+  # Translation imitation (HTTP): a tiny English → German dictionary.
+  mock-translate:
+    adapter: generic-text-http
+    transport: http
+    endpoint: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}translate
+    config:
+      response_path: translation
+
+  # An LLM as translator through the chat completions shape. Paid.
+  openai-translate:
+    adapter: generic-text-http
+    transport: http
+    paid: true
+    endpoint: https://api.openai.com/v1/chat/completions
+    config:
+      api_key: ${OPENAI_API_KEY}
+      body_template: '{"model":"${OPENAI_TRANSLATE_MODEL:-gpt-4o-mini}","messages":[{"role":"system","content":"Translate the user text from English to German. Output only the translation, preserving numbers, currency amounts and identifiers exactly."},{"role":"user","content":{{text}}}]}'
+      response_path: choices.0.message.content
+
   # Real recognisers. Need keys and --paid; never run by CI.
   openai-transcribe:
     adapter: generic-asr-http

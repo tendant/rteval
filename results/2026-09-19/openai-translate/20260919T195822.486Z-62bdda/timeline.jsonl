@@ -1,0 +1,7 @@
+{"kind":"event","name":"session.created","t_ns":869625,"wall":"2026-09-19T12:58:22.48769-07:00"}
+{"kind":"event","name":"session.connected","t_ns":931875,"wall":"2026-09-19T12:58:22.487753-07:00","session_id":"text-1789847902487732000"}
+{"kind":"event","name":"user.text.sent","t_ns":946042,"wall":"2026-09-19T12:58:22.487767-07:00","session_id":"text-1789847902487732000","attributes":{"chars":47}}
+{"kind":"event","name":"translation.started","t_ns":953875,"wall":"2026-09-19T12:58:22.487775-07:00","session_id":"text-1789847902487732000","attributes":{"chars":47}}
+{"kind":"span","name":"translation","t_ns":953875,"end_t_ns":1477947208,"wall":"2026-09-19T12:58:22.487775-07:00","session_id":"text-1789847902487732000","span_id":"translation-1","attributes":{"status":200}}
+{"kind":"event","name":"translation.completed","t_ns":1477947208,"wall":"2026-09-19T12:58:23.964757-07:00","session_id":"text-1789847902487732000","attributes":{"text":"Überweisen Sie $1.520,35 auf Konto 493817 bis Freitag."}}
+{"kind":"event","name":"session.closed","t_ns":1478259875,"wall":"2026-09-19T12:58:23.96507-07:00","session_id":"text-1789847902487732000"}

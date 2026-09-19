@@ -92,6 +92,8 @@ func TestOracles(t *testing.T) {
 		{"entities: {expect: ['$1,520.35', '493817'], max_missing: 1}", wrongAmount, result.PASS, ""},
 		{"entities: {expect: ['1520.35', '493817']}", dropped, result.FAIL, "missing: [493817]"},
 		{"entities: {expect: ['493817']}", nil, result.FAIL, "missing_transcript"},
+		{"entities: {expect: ['493817'], event: translation.completed}", []timeline.Record{{Kind: timeline.KindEvent, Name: timeline.TranslationCompleted, Attributes: map[string]any{"text": "Konto 493817"}}}, result.PASS, ""},
+		{"entities: {expect: ['493817'], event: translation.completed}", exact, result.FAIL, "missing_transcript: no translation.completed"},
 	}
 	for _, c := range cases {
 		r := build(t, c.doc).Evaluate(oracle.Input{Records: c.recs})
@@ -111,6 +113,8 @@ func TestBuildErrors(t *testing.T) {
 		"wer: {reference: x, lt: 0.1, source: sometimes}",
 		"entities: {}",
 		"entities: {expect: ['$$$']}",
+		"entities: {expect: ['x'], event: vendor.thing}",
+		"wer: {reference: x, lt: 0.1, event: nope}",
 	} {
 		var d scenario.Oracle
 		if err := yaml.Unmarshal([]byte(doc), &d); err != nil {

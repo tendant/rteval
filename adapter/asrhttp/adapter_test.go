@@ -92,10 +92,4 @@ func TestErrors(t *testing.T) {
 	if _, err := (Adapter{}).Open(context.Background(), target.Config{}, timeline.NewRecorder(time.Now())); err == nil {
 		t.Error("missing endpoint should fail")
 	}
-	if _, err := extractText([]byte(`{"result":{"text":"x"}}`), "result.text"); err != nil {
-		t.Error(err)
-	}
-	if _, err := extractText([]byte(`{"text":1}`), "text"); err == nil {
-		t.Error("non-string should fail")
-	}
 }

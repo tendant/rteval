@@ -6,8 +6,10 @@
 //   - entities: {expect: ["$1,520.35", "493817"]}   # entity fidelity
 //
 // The hypothesis is the `text` attribute of the latest asr.final event
-// (`source: concat` joins every asr.final instead). References are
-// normalised with Normalize; entities are compared with Alnum.
+// (`source: concat` joins every occurrence instead; `event:
+// translation.completed` reads another text-carrying event, so the same
+// oracles judge translations). References are normalised with Normalize;
+// entities are compared with Alnum.
 package asr
 
 import (
@@ -34,9 +36,14 @@ func Register(r *oracle.Registry) {
 	r.Register(KindEntities, newEntities)
 }
 
-// Hypothesis extracts the transcript under test from a timeline.
-func Hypothesis(recs []timeline.Record, source string) (string, bool) {
-	finals := timeline.Events(recs, timeline.ASRFinal)
+// Hypothesis extracts the text under test from a timeline: the `text`
+// attribute of the given event (default asr.final), latest occurrence or
+// all concatenated.
+func Hypothesis(recs []timeline.Record, source, event string) (string, bool) {
+	if event == "" {
+		event = timeline.ASRFinal
+	}
+	finals := timeline.Events(recs, event)
 	if len(finals) == 0 {
 		return "", false
 	}
@@ -58,6 +65,7 @@ type rateParams struct {
 	Lt        *float64 `yaml:"lt"`
 	Lte       *float64 `yaml:"lte"`
 	Source    string   `yaml:"source"`
+	Event     string   `yaml:"event"`
 	Metric    string   `yaml:"metric"`
 }
 
@@ -82,6 +90,9 @@ func newRate(kind string, decl scenario.Oracle) (oracle.Oracle, error) {
 	}
 	if p.Source != "" && p.Source != "latest" && p.Source != "concat" {
 		return nil, fmt.Errorf("source: unknown %q (latest|concat)", p.Source)
+	}
+	if p.Event != "" && !timeline.KnownEvents[p.Event] {
+		return nil, fmt.Errorf("event: %q is not a canonical event", p.Event)
 	}
 	if p.Metric == "" {
 		p.Metric = kind
@@ -108,10 +119,10 @@ func (o *rate) threshold() (float64, bool) {
 func (o *rate) Evaluate(in oracle.Input) result.OracleResult {
 	recs := in.Records
 	res := result.OracleResult{Name: o.Name(), Measured: map[string]any{"metric": o.p.Metric}}
-	hyp, ok := Hypothesis(recs, o.p.Source)
+	hyp, ok := Hypothesis(recs, o.p.Source, o.p.Event)
 	if !ok {
 		res.Outcome = result.FAIL
-		res.Reason = "missing_transcript: no asr.final event"
+		res.Reason = "missing_transcript: no " + eventName(o.p.Event) + " event"
 		return res
 	}
 	var ops EditOps
@@ -155,6 +166,7 @@ func (o *rate) Evaluate(in oracle.Input) result.OracleResult {
 type entitiesParams struct {
 	Expect []string `yaml:"expect"`
 	Source string   `yaml:"source"`
+	Event  string   `yaml:"event"`
 	// MaxMissing tolerates this many absent entities (default 0).
 	MaxMissing int `yaml:"max_missing"`
 }
@@ -174,6 +186,9 @@ func newEntities(decl scenario.Oracle) (oracle.Oracle, error) {
 			return nil, fmt.Errorf("expect: %q has no letters or digits", e)
 		}
 	}
+	if p.Event != "" && !timeline.KnownEvents[p.Event] {
+		return nil, fmt.Errorf("event: %q is not a canonical event", p.Event)
+	}
 	return &entities{p: p}, nil
 }
 
@@ -185,10 +200,10 @@ func (o *entities) Name() string { return fmt.Sprintf("entities(%d expected)", l
 func (o *entities) Evaluate(in oracle.Input) result.OracleResult {
 	recs := in.Records
 	res := result.OracleResult{Name: o.Name(), Measured: map[string]any{"metric": "entity_error_rate"}}
-	hyp, ok := Hypothesis(recs, o.p.Source)
+	hyp, ok := Hypothesis(recs, o.p.Source, o.p.Event)
 	if !ok {
 		res.Outcome = result.FAIL
-		res.Reason = "missing_transcript: no asr.final event"
+		res.Reason = "missing_transcript: no " + eventName(o.p.Event) + " event"
 		return res
 	}
 	key := Alnum(hyp)
@@ -208,4 +223,11 @@ func (o *entities) Evaluate(in oracle.Input) result.OracleResult {
 	res.Outcome = result.FAIL
 	res.Reason = fmt.Sprintf("%d of %d entities missing: %v; hypothesis: %q", len(missing), len(o.p.Expect), missing, hyp)
 	return res
+}
+
+func eventName(event string) string {
+	if event == "" {
+		return timeline.ASRFinal
+	}
+	return event
 }

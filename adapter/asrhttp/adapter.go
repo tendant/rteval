@@ -23,7 +23,6 @@ package asrhttp
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
 	stdhttp "net/http"
 	"strings"
@@ -182,7 +181,7 @@ func (s *Session) transcribe(ctx context.Context) error {
 		s.emit(&stream.Error{Code: "request", Message: err.Error(), Fatal: true})
 		return nil
 	}
-	text, err := extractText(resp.Body, s.textField)
+	text, err := http.ExtractString(resp.Body, s.textField)
 	if err != nil {
 		s.rec.Event(timeline.Error, timeline.WithSession(s.id), timeline.WithAttr("code", "bad_response"),
 			timeline.WithAttr("message", err.Error()))
@@ -193,30 +192,6 @@ func (s *Session) transcribe(ctx context.Context) error {
 		timeline.WithAdapter("status", resp.Status))
 	s.emit(&stream.Transcript{Text: text, Final: true})
 	return nil
-}
-
-// extractText reads a top-level (or dotted-path) string field from JSON.
-func extractText(body []byte, path string) (string, error) {
-	var v any
-	if err := json.Unmarshal(body, &v); err != nil {
-		return "", fmt.Errorf("response is not JSON: %w", err)
-	}
-	cur := v
-	for _, key := range strings.Split(path, ".") {
-		m, ok := cur.(map[string]any)
-		if !ok {
-			return "", fmt.Errorf("response has no %q field", path)
-		}
-		cur, ok = m[key]
-		if !ok {
-			return "", fmt.Errorf("response has no %q field", path)
-		}
-	}
-	text, ok := cur.(string)
-	if !ok {
-		return "", fmt.Errorf("response field %q is not a string", path)
-	}
-	return text, nil
 }
 
 // Close implements session.Session. Buffered, uncommitted audio is

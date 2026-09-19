@@ -78,6 +78,14 @@ low-level noise floor** before speech onset — for a voice agent that adds
 directly to perceived response latency. The golden bounds leading silence at
 1 s as a structural check; tighten it per product requirement.
 
+### 2026-09-19 — Translation (OpenAI `gpt-4o-mini` via chat completions)
+
+`generic-text-http` with a chat-completions `body_template` translated
+"Transfer $1,520.35 to account 493817 by Friday." to "Überweisen Sie
+$1.520,35 auf Konto 493817 bis Freitag." in 1.48 s. The entity oracle
+accepts the German number formatting ("1.520,35") because it compares
+alphanumerically; a locale-aware check would be a future refinement.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
@@ -92,3 +100,4 @@ directly to perceived response latency. The golden bounds leading silence at
 | 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1209ms | [20260919T175158.239Z-6fa465](2026-09-19/openai-live/20260919T175158.239Z-6fa465/) |
 | 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1217ms | [20260919T175206.848Z-8667d3](2026-09-19/openai-live/20260919T175206.848Z-8667d3/) |
 | 2026-09-19 | openai-tts | basic-tts | PASS | tts_ttfa_ms=2532ms | [20260919T194146.300Z-44a690](2026-09-19/openai-tts/20260919T194146.300Z-44a690/) |
+| 2026-09-19 | openai-translate | basic-translation | PASS | translation_latency_ms=1477ms | [20260919T195822.486Z-62bdda](2026-09-19/openai-translate/20260919T195822.486Z-62bdda/) |

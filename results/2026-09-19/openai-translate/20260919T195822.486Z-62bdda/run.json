@@ -1,0 +1,84 @@
+{
+  "id": "20260919T195822.486Z-62bdda",
+  "scenario": {
+    "version": "v1",
+    "name": "basic-translation",
+    "tags": [
+      "translation",
+      "text"
+    ],
+    "requires": {
+      "all": [
+        "text.input",
+        "text.output",
+        "translation.text"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "send_text",
+        "send_text": {
+          "text": "Transfer $1,520.35 to account 493817 by Friday."
+        }
+      },
+      {
+        "kind": "wait_for",
+        "wait_for": {
+          "event": "translation.completed",
+          "timeout": "30s"
+        }
+      }
+    ],
+    "oracles": [
+      {
+        "kind": "latency",
+        "params": {
+          "from": "user.text.sent",
+          "lt": "10s",
+          "metric": "translation_latency_ms",
+          "to": "translation.completed"
+        }
+      },
+      {
+        "kind": "entities",
+        "params": {
+          "event": "translation.completed",
+          "expect": [
+            "493817",
+            "1520"
+          ]
+        }
+      },
+      {
+        "kind": "text_match",
+        "params": {
+          "expect": "Konto",
+          "mode": "contains"
+        }
+      },
+      {
+        "kind": "no_error"
+      }
+    ],
+    "path": "scenarios/golden/basic-translation.yaml"
+  },
+  "target": {
+    "name": "openai-translate",
+    "adapter": "generic-text-http",
+    "transport": "http",
+    "endpoint": "https://api.openai.com/v1/chat/completions",
+    "config": {
+      "api_key": "\u003credacted\u003e",
+      "body_template": "{\"model\":\"gpt-4o-mini\",\"messages\":[{\"role\":\"system\",\"content\":\"Translate the user text from English to German. Output only the translation, preserving numbers, currency amounts and identifiers exactly.\"},{\"role\":\"user\",\"content\":{{text}}}]}",
+      "response_path": "choices.0.message.content"
+    },
+    "paid": true
+  },
+  "t0": "2026-09-19T12:58:22.486821-07:00",
+  "finished": "2026-09-19T12:58:23.9665-07:00",
+  "versions": {
+    "rteval": "dev"
+  },
+  "outcome": "PASS",
+  "session_id": "text-1789847902487732000"
+}

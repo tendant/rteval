@@ -63,3 +63,17 @@ func itoa(n int) string {
 	}
 	return string(b)
 }
+
+func TestExtractString(t *testing.T) {
+	body := []byte(`{"text":"a","choices":[{"message":{"content":"b"}}],"n":1}`)
+	for path, want := range map[string]string{"text": "a", "choices.0.message.content": "b"} {
+		if got, err := ExtractString(body, path); err != nil || got != want {
+			t.Errorf("%s: %q %v", path, got, err)
+		}
+	}
+	for _, path := range []string{"missing", "choices.1.message", "n", "text.x"} {
+		if _, err := ExtractString(body, path); err == nil {
+			t.Errorf("%s should fail", path)
+		}
+	}
+}
