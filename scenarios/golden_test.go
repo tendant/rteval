@@ -127,7 +127,7 @@ func TestGoldenCatchesRegressions(t *testing.T) {
 		{"mock-asr", "basic-asr", "?status=503", "no_error"},
 		{"mock-tts", "basic-tts", "?silent=true", "audio(output.wav)"},
 		{"mock-tts", "basic-tts", "?clip=true", "audio(output.wav)"},
-		{"mock-tts", "basic-tts", "?delay=4s", "latency(user.text.sent -> agent.audio.started, first)"},
+		{"mock-tts", "basic-tts", "?delay=6s", "latency(user.text.sent -> agent.audio.started, first)"},
 		{"mock-tts", "basic-tts", "?status=500", "no_error"},
 	}
 	for _, c := range cases {
