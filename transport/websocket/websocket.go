@@ -4,8 +4,11 @@ package websocket
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"strings"
 	"sync"
 
 	ws "github.com/coder/websocket"
@@ -109,9 +112,16 @@ func (c *Conn) Receive(ctx context.Context) (Frame, error) {
 	}
 }
 
-// Close performs a normal closure.
+// Close performs a normal closure. A connection the peer has already
+// closed counts as closed, not as an error: which side wins that race is
+// not an observation about the target.
 func (c *Conn) Close() error {
-	return c.c.Close(ws.StatusNormalClosure, "")
+	err := c.c.Close(ws.StatusNormalClosure, "")
+	if err == nil || IsClosed(err) || errors.Is(err, net.ErrClosed) ||
+		strings.Contains(err.Error(), "use of closed network connection") {
+		return nil
+	}
+	return err
 }
 
 // CloseWithError closes with an application error status.

@@ -54,6 +54,32 @@ func TestEcho(t *testing.T) {
 	}
 }
 
+func TestCloseAfterPeerClosed(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		c, err := Accept(w, r)
+		if err != nil {
+			return
+		}
+		c.Close() // server closes first
+	}))
+	defer srv.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	c, err := Dial(ctx, "ws"+strings.TrimPrefix(srv.URL, "http"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Receive(ctx); err == nil {
+		t.Fatal("expected close from peer")
+	}
+	if err := c.Close(); err != nil {
+		t.Errorf("closing an already-closed connection should succeed: %v", err)
+	}
+	if err := c.Close(); err != nil {
+		t.Errorf("second close: %v", err)
+	}
+}
+
 func TestDialError(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
