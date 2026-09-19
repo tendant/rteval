@@ -27,6 +27,8 @@ jobs:
           sleep 1
           ./bin/rteval targets
           ./bin/rteval run scenarios/golden --target mock -v
+          ./bin/rteval run scenarios/golden --target mock-live
+          ./bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-live-duplex
           if ./bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-slow-stop; then
             echo "expected FAIL exit code" && exit 1
           fi

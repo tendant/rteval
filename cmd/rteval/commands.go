@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tendant/rteval/adapter/canonical"
+	"github.com/tendant/rteval/adapter/openailive"
 	"github.com/tendant/rteval/artifact"
 	"github.com/tendant/rteval/core/capability"
 	"github.com/tendant/rteval/core/oracle"
@@ -27,6 +28,7 @@ import (
 func adapters() *session.Registry {
 	r := session.NewRegistry()
 	r.Register(canonical.Adapter{})
+	r.Register(openailive.Adapter{})
 	return r
 }
 
@@ -64,6 +66,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	targetName := fs.String("target", "", "target name from the targets file (required)")
 	targetsPath := fs.String("targets", "targets.yaml", "targets file")
 	runsDir := fs.String("runs-dir", "runs", "directory for run artifacts")
+	outputVAD := fs.Float64("output-vad", 0, "RMS threshold below which received agent audio counts as silence (0 = any frame is audio)")
 	verbose := fs.Bool("v", false, "log step progress")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval run <scenario.yaml|dir>... --target NAME [flags]")
@@ -95,8 +98,9 @@ func cmdRun(ctx context.Context, args []string) int {
 		Adapters: adapters(),
 		Oracles:  evaluator.DefaultRegistry(),
 		Opts: functional.Options{
-			RunsDir:  *runsDir,
-			Versions: map[string]string{"rteval": version},
+			RunsDir:            *runsDir,
+			OutputVADThreshold: *outputVAD,
+			Versions:           map[string]string{"rteval": version},
 		},
 	}
 	if *verbose {

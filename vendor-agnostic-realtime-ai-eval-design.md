@@ -295,6 +295,9 @@ agent.realtime
 agent.interruption
 agent.tools
 
+observe.vad          target reports vad.* events
+observe.response     target reports agent.response.* events
+
 transport.http
 transport.websocket
 transport.webrtc
@@ -1966,6 +1969,13 @@ Rationale:
 Scheduler-lag **measurement** (§25) is included in V0 because audio
 pacing is the first thing that breaks; thresholds/invalidation stay in
 V2.
+
+The second (real) adapter is OpenAI's GPT-Live WebSocket API. It reports
+no VAD or response-lifecycle events, which is exactly why it was chosen:
+it proves that barge-in and turn latency can be measured from
+client-observed events alone. Two introspection capabilities,
+`observe.vad` and `observe.response`, gate scenarios that assert on
+target-reported lifecycle events (see §7).
 
 V0 acceptance:
 

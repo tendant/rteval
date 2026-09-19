@@ -1,5 +1,10 @@
 # The V0 acceptance scenario (design §44): the user interrupts the agent
 # mid-response and the agent must stop speaking quickly.
+#
+# Portable: every observation here is made by the runner on the client side
+# (user.audio.*, agent.audio.*), so it runs against any target that supports
+# interruption, including full-duplex services that expose no VAD or
+# response events. See barge-in-lifecycle.yaml for the richer assertions.
 version: v1
 name: barge-in-basic
 tags: [agent, streaming, barge-in]
@@ -36,12 +41,7 @@ oracles:
       occurrence: latest
       metric: barge_in_latency_ms
 
-  # The interrupted response must be reported cancelled exactly once.
-  - count:
-      event: agent.response.cancelled
-      eq: 1
-
   - event_order:
-      events: [vad.eot, agent.audio.started, agent.response.cancelled]
+      events: [user.audio.started, agent.audio.started, user.audio.started, agent.audio.stopped]
 
   - no_error

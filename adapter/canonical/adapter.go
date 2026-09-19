@@ -36,6 +36,7 @@ func (Adapter) Capabilities() capability.Set {
 		capability.AudioInput, capability.AudioOutput,
 		capability.TextInput,
 		capability.AgentRealtime, capability.AgentInterruption,
+		capability.ObserveVAD, capability.ObserveResponse,
 		capability.TransportWebSocket,
 	)
 }

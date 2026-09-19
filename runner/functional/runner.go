@@ -30,6 +30,11 @@ type Options struct {
 	// SilenceGap is the agent audio inactivity that yields agent.audio.stopped
 	// (default 200ms, design §14.2).
 	SilenceGap time.Duration
+	// OutputVADThreshold, when > 0, is the RMS level below which received
+	// agent audio counts as silence for agent.audio.started/stopped. Needed
+	// for full-duplex targets that stream silence continuously. A target
+	// may override it with config key "output_vad_threshold".
+	OutputVADThreshold float64
 	// Frame is the default pacing frame for realtime audio (default 20ms).
 	Frame time.Duration
 	// Settle bounds how long the runner waits after the last step for agent
@@ -128,8 +133,16 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	dir.Run.SessionID = sid
 	rec.Event(timeline.SessionConnected, timeline.WithSession(sid))
 
+	vad := opts.OutputVADThreshold
+	if v := tgt.Config["output_vad_threshold"]; v != "" {
+		if _, err := fmt.Sscanf(v, "%g", &vad); err != nil {
+			sess.Close()
+			dir.Close(result.ERROR)
+			return fail(result.ERROR, fmt.Errorf("target %s: output_vad_threshold: %w", tgt.Name, err))
+		}
+	}
 	capture := media.NewWriter(media.Default)
-	obs := newObserver(rec, sid, opts.SilenceGap, capture)
+	obs := newObserver(rec, sid, opts.SilenceGap, vad, capture)
 	obsCtx, obsCancel := context.WithCancel(ctx)
 	go obs.run(obsCtx, sess)
 
@@ -182,7 +195,6 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	}
 	return res, infra
 }
-
 
 type executor struct {
 	rec  *timeline.Recorder

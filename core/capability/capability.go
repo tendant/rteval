@@ -31,6 +31,13 @@ const (
 	AgentInterruption Capability = "agent.interruption"
 	AgentTools        Capability = "agent.tools"
 
+	// Introspection: the target reports these lifecycle events on the
+	// timeline. Scenarios that assert on vad.* or agent.response.* events
+	// must require them; a full-duplex service that exposes neither still
+	// supports barge-in, it just cannot be observed at that granularity.
+	ObserveVAD      Capability = "observe.vad"
+	ObserveResponse Capability = "observe.response"
+
 	TransportHTTP      Capability = "transport.http"
 	TransportWebSocket Capability = "transport.websocket"
 	TransportWebRTC    Capability = "transport.webrtc"
@@ -46,6 +53,7 @@ var Known = NewSet(
 	TTSBatch, TTSStreaming,
 	TranslationText, TranslationSpeech,
 	AgentRealtime, AgentInterruption, AgentTools,
+	ObserveVAD, ObserveResponse,
 	TransportHTTP, TransportWebSocket, TransportWebRTC, TransportGRPC,
 )
 

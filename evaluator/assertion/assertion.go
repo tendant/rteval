@@ -1,10 +1,10 @@
 // Package assertion implements structural and timeline oracles that need
 // no thresholds (design §16):
 //
-//	- no_error                                   # no `error` event recorded
-//	- event_exists: {event: asr.final}            # at least one
-//	- count: {event: tool.requested, eq: 1}       # eq | min | max
-//	- event_order: {events: [vad.eot, agent.audio.started]}
+//   - no_error                                   # no `error` event recorded
+//   - event_exists: {event: asr.final}            # at least one
+//   - count: {event: tool.requested, eq: 1}       # eq | min | max
+//   - event_order: {events: [vad.eot, agent.audio.started]}
 package assertion
 
 import (

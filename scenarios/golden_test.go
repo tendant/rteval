@@ -1,6 +1,7 @@
-// Package scenarios holds the L1 suite: every golden scenario runs against
-// the in-repo mock target and must PASS; known-bad mock configurations must
-// FAIL on exactly the oracle that should catch them (design §41).
+// Package scenarios holds the L1 suite (design §41): every golden scenario
+// runs against both in-repo mock protocols with the expected outcome, and
+// known-bad mock configurations must FAIL on exactly the oracle that should
+// catch them.
 package scenarios
 
 import (
@@ -11,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/tendant/rteval/adapter/canonical"
+	"github.com/tendant/rteval/adapter/openailive"
 	"github.com/tendant/rteval/core/result"
 	"github.com/tendant/rteval/core/scenario"
 	"github.com/tendant/rteval/core/session"
@@ -24,61 +26,98 @@ func newRunner(t *testing.T) *functional.Runner {
 	t.Helper()
 	ad := session.NewRegistry()
 	ad.Register(canonical.Adapter{})
+	ad.Register(openailive.Adapter{})
 	return &functional.Runner{Adapters: ad, Oracles: evaluator.DefaultRegistry(),
 		Opts: functional.Options{RunsDir: filepath.Join(t.TempDir(), "runs"), Logf: t.Logf}}
 }
 
-func mockURL(t *testing.T) string {
+// mockBase starts one server exposing both protocols and returns its ws URL.
+func mockBase(t *testing.T) string {
 	t.Helper()
-	srv := httptest.NewServer(testtarget.New(testtarget.DefaultConfig()))
+	srv := httptest.NewServer(testtarget.Handler(testtarget.DefaultConfig(), nil))
 	t.Cleanup(srv.Close)
-	return "ws" + strings.TrimPrefix(srv.URL, "http") + "/"
+	return "ws" + strings.TrimPrefix(srv.URL, "http")
 }
 
-func TestGolden(t *testing.T) {
+// targets mirrors targets.yaml against the in-process mock.
+func targets(base string) map[string]target.Config {
+	return map[string]target.Config{
+		"mock":             {Name: "mock", Adapter: canonical.Name, Endpoint: base + "/"},
+		"mock-live":        {Name: "mock-live", Adapter: openailive.Name, Endpoint: base + "/live?require_auth=true", Config: map[string]string{"api_key": "mock", "audio_rate": "16000"}},
+		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
+	}
+}
+
+func loadGoldens(t *testing.T) []*scenario.Scenario {
+	t.Helper()
 	files, err := filepath.Glob("golden/*.yaml")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no golden scenarios: %v", err)
 	}
-	url := mockURL(t)
-	r := newRunner(t)
+	var out []*scenario.Scenario
 	for _, f := range files {
 		sc, err := scenario.Load(f)
 		if err != nil {
 			t.Fatalf("%s: %v", f, err)
 		}
-		t.Run(sc.Name, func(t *testing.T) {
-			res, err := r.Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: url})
-			if err != nil {
-				t.Fatal(err)
+		out = append(out, sc)
+	}
+	return out
+}
+
+func TestGolden(t *testing.T) {
+	// Expected outcome per target; anything not listed must PASS.
+	expect := map[string]map[string]result.Outcome{
+		"mock-live":        {"barge-in-lifecycle": result.SKIP},
+		"mock-live-duplex": {"barge-in-lifecycle": result.SKIP},
+	}
+	base := mockBase(t)
+	r := newRunner(t)
+	for name, tgt := range targets(base) {
+		for _, sc := range loadGoldens(t) {
+			want := result.PASS
+			if o, ok := expect[name][sc.Name]; ok {
+				want = o
 			}
-			for _, o := range res.Oracles {
-				t.Logf("%-6s %s %v %s", o.Outcome, o.Name, o.Measured, o.Reason)
-			}
-			if res.Outcome != result.PASS {
-				t.Fatalf("%s: %s", res.Outcome, res.Reason)
-			}
-		})
+			t.Run(name+"/"+sc.Name, func(t *testing.T) {
+				res, err := r.Run(context.Background(), sc, tgt)
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, o := range res.Oracles {
+					t.Logf("%-6s %s %v %s", o.Outcome, o.Name, o.Measured, o.Reason)
+				}
+				if res.Outcome != want {
+					t.Fatalf("got %s (%s), want %s", res.Outcome, res.Reason, want)
+				}
+			})
+		}
 	}
 }
 
 func TestGoldenCatchesRegressions(t *testing.T) {
-	url := mockURL(t)
+	base := mockBase(t)
 	r := newRunner(t)
 	cases := []struct {
-		scenario, query, oracle string
+		target, scenario, query, oracle string
 	}{
-		{"barge-in-basic", "?stop_latency=500ms", "latency(user.audio.started -> agent.audio.stopped, latest)"},
-		{"basic-conversation", "?response_delay=1500ms", "latency(vad.eot -> agent.audio.started, first)"},
-		{"basic-conversation", "?error_after=500ms&response_delay=5s", "no_error"},
+		{"mock", "barge-in-basic", "?stop_latency=500ms", "latency(user.audio.started -> agent.audio.stopped, latest)"},
+		{"mock", "barge-in-lifecycle", "?stop_latency=500ms", "latency(user.audio.started -> agent.audio.stopped, latest)"},
+		{"mock", "basic-conversation", "?response_delay=2s", "latency(user.audio.ended -> agent.audio.started, first)"},
+		{"mock-live", "barge-in-basic", "&stop_latency=500ms", "latency(user.audio.started -> agent.audio.stopped, latest)"},
+		{"mock-live", "basic-conversation", "&response_delay=2s", "latency(user.audio.ended -> agent.audio.started, first)"},
+		{"mock-live", "basic-conversation", "&error_after=500ms&response_delay=5s", "no_error"},
 	}
 	for _, c := range cases {
+		tgt := targets(base)[c.target]
+		tgt.Name = "bad"
+		tgt.Endpoint += c.query
 		sc, err := scenario.Load(filepath.Join("golden", c.scenario+".yaml"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Run(c.scenario+c.query, func(t *testing.T) {
-			res, err := r.Run(context.Background(), sc, target.Config{Name: "bad", Adapter: canonical.Name, Endpoint: url + c.query})
+		t.Run(c.target+"/"+c.scenario+c.query, func(t *testing.T) {
+			res, err := r.Run(context.Background(), sc, tgt)
 			if err != nil {
 				t.Fatal(err)
 			}

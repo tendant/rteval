@@ -1,15 +1,48 @@
 # Targets are independent of scenarios (design §9). Credentials and
 # endpoints come from the environment; nothing here is vendor behaviour.
+#
+# Start the in-repo mock with `make mock`. It serves the reference protocol
+# at / and an imitation of OpenAI's GPT-Live protocol at /live.
 targets:
 
-  # In-repo mock live agent: `go run ./cmd/rteval-testtarget`
   mock:
     adapter: canonical
     transport: websocket
     endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}
 
-  # Same server, tuned to interrupt slowly. Expected to FAIL barge-in-basic.
+  # Same server, tuned to interrupt slowly. Expected to FAIL barge-in-*.
   mock-slow-stop:
     adapter: canonical
     transport: websocket
     endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}?stop_latency=500ms
+
+  # GPT-Live imitation: same engine, vendor-shaped protocol, no lifecycle
+  # events. barge-in-lifecycle SKIPs here.
+  mock-live:
+    adapter: openai-live
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}live?require_auth=true
+    config:
+      api_key: mock
+      audio_rate: "16000"
+
+  # Full-duplex variant streaming silence continuously; needs output VAD.
+  mock-live-duplex:
+    adapter: openai-live
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}live?stream_silence=true
+    config:
+      audio_rate: "16000"
+      output_vad_threshold: "0.01"
+
+  # The real thing. Needs OPENAI_API_KEY; not exercised by CI.
+  openai-live:
+    adapter: openai-live
+    transport: websocket
+    endpoint: wss://api.openai.com/v1/live/sessions
+    config:
+      api_key: ${OPENAI_API_KEY}
+      model: ${OPENAI_LIVE_MODEL:-gpt-live-1}
+      voice: ${OPENAI_LIVE_VOICE:-marin}
+      audio_rate: "16000"
+      instructions: "You are a test agent. Answer every utterance with two or three short sentences."

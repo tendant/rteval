@@ -1,0 +1,56 @@
+# Barge-in with target-reported lifecycle assertions. Requires a target
+# that reports VAD and response events (observe.vad, observe.response);
+# others SKIP rather than FAIL (design §4.2).
+version: v1
+name: barge-in-lifecycle
+tags: [agent, streaming, barge-in]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+    - agent.interruption
+    - observe.vad
+    - observe.response
+
+steps:
+  - send_audio:
+      file: ../../fixtures/utterance-400ms.wav
+      realtime: true
+
+  - wait_for:
+      event: agent.audio.started
+      timeout: 3s
+
+  - sleep: 500ms
+
+  - send_audio:
+      file: ../../fixtures/utterance-300ms.wav
+      realtime: true
+
+oracles:
+  - latency:
+      from: user.audio.started
+      to: agent.audio.stopped
+      lt: 300ms
+      occurrence: latest
+      metric: barge_in_latency_ms
+
+  # End-of-turn latency: target-reported EOT to first agent audio observed
+  # on the client, for the first turn.
+  - latency:
+      from: vad.eot
+      to: agent.audio.started
+      lt: 800ms
+      metric: eot_latency_ms
+
+  # The interrupted response must be reported cancelled exactly once.
+  - count:
+      event: agent.response.cancelled
+      eq: 1
+
+  - event_order:
+      events: [vad.speech.started, vad.eot, agent.response.started, agent.audio.started, agent.response.cancelled]
+
+  - no_error

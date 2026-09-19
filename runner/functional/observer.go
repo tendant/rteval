@@ -18,11 +18,17 @@ import (
 // agent.audio.stopped is recorded when an explicit end-of-audio control
 // arrives or when no audio has arrived for silenceGap; in both cases it is
 // stamped with the time of the last received audio item.
+//
+// With vadThreshold > 0, frames whose RMS is below the threshold do not
+// count as audio for started/stopped purposes (they are still captured).
+// This is for full-duplex targets that stream silence continuously and
+// provide no output VAD of their own.
 type observer struct {
-	rec        *timeline.Recorder
-	sessionID  string
-	silenceGap time.Duration
-	capture    *media.Writer
+	rec          *timeline.Recorder
+	sessionID    string
+	silenceGap   time.Duration
+	vadThreshold float64
+	capture      *media.Writer
 
 	mu          sync.Mutex
 	active      bool
@@ -32,8 +38,8 @@ type observer struct {
 	done        chan struct{}
 }
 
-func newObserver(rec *timeline.Recorder, sessionID string, silenceGap time.Duration, capture *media.Writer) *observer {
-	return &observer{rec: rec, sessionID: sessionID, silenceGap: silenceGap, capture: capture, done: make(chan struct{})}
+func newObserver(rec *timeline.Recorder, sessionID string, silenceGap time.Duration, vadThreshold float64, capture *media.Writer) *observer {
+	return &observer{rec: rec, sessionID: sessionID, silenceGap: silenceGap, vadThreshold: vadThreshold, capture: capture, done: make(chan struct{})}
 }
 
 // run blocks until the session's channel closes or ctx is done.
@@ -57,8 +63,9 @@ func (o *observer) run(ctx context.Context, sess session.Session) {
 			}
 			switch v := it.(type) {
 			case *stream.Audio:
-				o.onAudio(v)
-				gap.Reset(o.silenceGap)
+				if o.onAudio(v) {
+					gap.Reset(o.silenceGap)
+				}
 			case *stream.Control:
 				if v.Op == stream.ControlEndOfAudio {
 					gap.Stop()
@@ -75,7 +82,9 @@ func (o *observer) run(ctx context.Context, sess session.Session) {
 	}
 }
 
-func (o *observer) onAudio(a *stream.Audio) {
+// onAudio captures the frame and reports whether it counts as agent
+// speech.
+func (o *observer) onAudio(a *stream.Audio) bool {
 	now := time.Now()
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -83,13 +92,17 @@ func (o *observer) onAudio(a *stream.Audio) {
 		f := media.Format{SampleRate: a.SampleRate, Channels: a.Channels}
 		o.firstFormat = &f
 	}
+	o.capture.Write(a.Payload)
+	if o.vadThreshold > 0 && media.RMS(a.Payload) < o.vadThreshold {
+		return false
+	}
 	if !o.active {
 		o.active = true
 		o.rec.EventAt(now, timeline.AgentAudioStarted, timeline.WithSession(o.sessionID),
-			timeline.WithAttr("offset_bytes", o.capture.Len()))
+			timeline.WithAttr("offset_bytes", o.capture.Len()-len(a.Payload)))
 	}
 	o.lastAudioAt = now
-	o.capture.Write(a.Payload)
+	return true
 }
 
 // stop records agent.audio.stopped if audio was active.

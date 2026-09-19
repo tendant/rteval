@@ -1,4 +1,5 @@
-# One turn: the user speaks, the agent answers promptly and completes.
+# One turn: the user speaks, the agent answers promptly and finishes.
+# Portable: client-side observations only.
 version: v1
 name: basic-conversation
 tags: [agent, streaming]
@@ -19,23 +20,23 @@ steps:
       timeout: 3s
 
   - wait_for:
-      event: agent.response.completed
+      event: agent.audio.stopped
       timeout: 10s
 
 oracles:
-  # End-of-turn latency: target-reported EOT to first agent audio observed
-  # on the client.
+  # Response latency as the user experiences it: end of their audio to
+  # first agent audio. Includes the target's end-of-turn detection.
   - latency:
-      from: vad.eot
+      from: user.audio.ended
       to: agent.audio.started
-      lt: 800ms
-      metric: eot_latency_ms
+      lt: 1500ms
+      metric: response_latency_ms
 
   - event_order:
-      events: [user.audio.started, vad.speech.started, vad.eot, agent.audio.started, agent.audio.stopped]
+      events: [user.audio.started, user.audio.ended, agent.audio.started, agent.audio.stopped]
 
   - count:
-      event: agent.response.cancelled
-      eq: 0
+      event: agent.audio.started
+      eq: 1
 
   - no_error

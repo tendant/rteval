@@ -1,4 +1,6 @@
-// Command rteval-testtarget runs the in-repo mock live agent.
+// Command rteval-testtarget runs the in-repo mock live agent. It serves
+// the reference protocol at / and an imitation of OpenAI's GPT-Live
+// protocol at /live; both share one behaviour engine.
 package main
 
 import (
@@ -19,13 +21,11 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 
-	srv := testtarget.New(testtarget.DefaultConfig())
-	srv.Logf = log.Printf
-	bound, err := srv.ListenAndServe(ctx, *addr)
+	bound, err := testtarget.ListenAndServe(ctx, *addr, testtarget.Handler(testtarget.DefaultConfig(), log.Printf))
 	if err != nil {
 		log.Fatal(err)
 	}
-	fmt.Printf("rteval-testtarget listening on ws://%s/\n", bound)
+	fmt.Printf("rteval-testtarget listening: ws://%s/ (reference protocol), ws://%s/live (GPT-Live imitation)\n", bound, bound)
 	fmt.Println("override behaviour per connection with query params, e.g. ?stop_latency=500ms")
 	<-ctx.Done()
 }

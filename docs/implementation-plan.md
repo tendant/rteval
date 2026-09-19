@@ -35,9 +35,29 @@ Minor: WER/CER in Go; layout renamed to match repo (`rteval/`, `python/`,
 | M3 Functional runner | done | scheduler-lag samples per frame; step timeouts are FAIL, infra is ERROR |
 | M4 Oracles + metrics | done | `latency`, `no_error`, `event_exists`, `count`, `event_order` |
 | M5 CLI + goldens + CI | done | `run`, `replay`, `targets`; L1 runs hermetically in `go test ./scenarios/` |
-| M6 Second adapter | pending | needs the target decision below |
+| M6 Second adapter | done | OpenAI GPT-Live (`adapter/openailive`) + a protocol-faithful mock at `/live`; verified against the mock, not yet against the real endpoint |
 
-V0 acceptance (§44) items 1–12 hold against the mock; item 13 is M6.
+V0 acceptance (§44) items 1–13 hold against the mocks.
+
+### M6 findings (OpenAI GPT-Live, 2026-09)
+
+GPT-Live is full duplex and exposes no VAD, response-lifecycle, cancel, or
+audio-done events over its primary WebSocket. That turned out to be the
+best possible test of the design:
+
+- Barge-in latency is measured entirely from runner-owned events
+  (`user.audio.started` → `agent.audio.stopped`); the adapter records only
+  `asr.partial` from transcript deltas and a `usage_audio_seconds` sample.
+- Added capabilities `observe.vad` and `observe.response`. Goldens were
+  split into portable scenarios (client-side observations only) and
+  `barge-in-lifecycle` (requires observe.*, SKIPs on GPT-Live).
+- Added an energy-gated output VAD to the observer
+  (`output_vad_threshold`) for targets that stream silence continuously.
+- `text.input` is not declared: the primary WebSocket has no text-turn
+  event (`session.instructions.append` steers the model; it is not user
+  input).
+- Open item: run `--target openai-live` with a real key and tune the
+  `basic-conversation` latency budget (1.5 s) to observed values.
 
 ## V0 milestones
 
@@ -128,11 +148,12 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 
 ### M6 — Second adapter
 
-- One real target (internal realtime service or an external provider —
-  decision pending) under `adapter/<name>/`.
+- OpenAI GPT-Live under `adapter/openailive/` (wire types in `wire/`), plus
+  `testtarget.LiveServer` imitating the protocol on the shared engine.
 - Same golden scenarios, zero scenario edits; credentials from env only.
-- **Done:** `rteval run scenarios/golden/barge-in-basic.yaml --target <real>`
-  produces PASS/FAIL and a comparable `metrics.json`.
+- **Done:** `rteval run scenarios/golden --target mock-live` PASSes the
+  portable goldens and SKIPs the lifecycle one; the same adapter targets
+  `wss://api.openai.com/v1/live/sessions` with `OPENAI_API_KEY`.
 
 ## Beyond V0
 

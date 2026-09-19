@@ -21,9 +21,12 @@ make build            # bin/rteval, bin/rteval-testtarget
 make mock             # in one terminal: the in-repo mock live agent on :9000
 
 bin/rteval targets
-bin/rteval run scenarios/golden --target mock
+bin/rteval run scenarios/golden --target mock              # reference protocol
+bin/rteval run scenarios/golden --target mock-live         # GPT-Live-shaped protocol; lifecycle scenario SKIPs
 bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-slow-stop   # exit 1: FAIL
 bin/rteval replay runs/<id>                                                    # offline re-evaluation
+
+OPENAI_API_KEY=... bin/rteval run scenarios/golden --target openai-live       # the real service
 ```
 
 Every run writes `runs/<id>/` with `run.json`, `timeline.jsonl`,
@@ -58,12 +61,24 @@ to parse. Targets that lack a required capability yield SKIP, not FAIL.
 |---|---|
 | `core/` | canonical model: capability, scenario, stream, session, timeline, oracle, result, target. Imports nothing below this line (enforced by `core/deps_test.go`). |
 | `transport/` | WebSocket (HTTP later). Moves typed frames; no semantics. |
-| `adapter/` | one package per target protocol; `canonical` speaks the reference protocol. |
-| `testtarget/` | mock live agent: VAD, paced response, cancel-on-speech, fault knobs via query params. |
+| `adapter/` | one package per target protocol: `canonical` (reference protocol) and `openai-live` (OpenAI GPT-Live WebSocket). |
+| `testtarget/` | mock live agent: one behaviour engine (VAD, paced response, cancel-on-speech, fault knobs via query params) behind two wire protocols, `/` and `/live`. |
 | `runner/functional/` | executes steps, records client-observed events, writes artifacts. |
 | `evaluator/` | Go oracles: `latency`, `no_error`, `event_exists`, `count`, `event_order`. |
 | `artifact/`, `media/` | run directories; PCM/WAV helpers (ffmpeg for anything heavier). |
 | `scenarios/golden/` | L1 suite, run hermetically by `go test ./scenarios/`. |
+
+## Adapters
+
+| Adapter | Protocol | Capabilities it lacks, and why |
+|---|---|---|
+| `canonical` | in-repo reference: JSON control + binary PCM, full lifecycle events | `agent.tools` (V4) |
+| `openai-live` | OpenAI GPT-Live: all JSON, base64 PCM, transcript deltas, **no** VAD / response / cancel / audio-done events | `text.input`, `observe.vad`, `observe.response` — the protocol has no such events. Scenarios that need them SKIP. |
+
+For a full-duplex target that streams silence between responses, set
+`output_vad_threshold` in the target config (or `--output-vad`) so
+`agent.audio.started/stopped` are derived from energy rather than frame
+presence.
 
 ## Testing
 
