@@ -61,16 +61,3 @@ func cmdVersion(_ context.Context, _ []string) int {
 	fmt.Println("rteval", version)
 	return result.ExitOK
 }
-
-func notImplemented(name string) func(context.Context, []string) int {
-	return func(_ context.Context, _ []string) int {
-		fmt.Fprintf(os.Stderr, "rteval %s: not implemented yet\n", name)
-		return result.ExitUsage
-	}
-}
-
-var (
-	cmdRun     = notImplemented("run")
-	cmdReplay  = notImplemented("replay")
-	cmdTargets = notImplemented("targets")
-)

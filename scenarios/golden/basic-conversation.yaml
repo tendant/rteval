@@ -1,0 +1,41 @@
+# One turn: the user speaks, the agent answers promptly and completes.
+version: v1
+name: basic-conversation
+tags: [agent, streaming]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+
+steps:
+  - send_audio:
+      file: ../../fixtures/utterance-1s.wav
+      realtime: true
+
+  - wait_for:
+      event: agent.audio.started
+      timeout: 3s
+
+  - wait_for:
+      event: agent.response.completed
+      timeout: 10s
+
+oracles:
+  # End-of-turn latency: target-reported EOT to first agent audio observed
+  # on the client.
+  - latency:
+      from: vad.eot
+      to: agent.audio.started
+      lt: 800ms
+      metric: eot_latency_ms
+
+  - event_order:
+      events: [user.audio.started, vad.speech.started, vad.eot, agent.audio.started, agent.audio.stopped]
+
+  - count:
+      event: agent.response.cancelled
+      eq: 0
+
+  - no_error

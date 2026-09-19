@@ -105,6 +105,13 @@ func (s *session) run(ctx context.Context) {
 	defer s.conn.Close()
 	defer s.teardown()
 
+	if s.cfg.ErrorAfter > 0 {
+		time.AfterFunc(s.cfg.ErrorAfter, func() {
+			s.sendError(ctx, "injected", "error_after elapsed", true)
+			cancel()
+		})
+	}
+
 	for {
 		f, err := s.conn.Receive(ctx)
 		if err != nil {
@@ -147,10 +154,6 @@ func (s *session) handleMessage(ctx context.Context, m wire.Message) (done bool)
 		s.event(ctx, "asr.final", map[string]any{"text": m.Text})
 		s.onEOT(ctx)
 	case wire.InputCommit:
-		if s.cfg.ErrorOnCommit {
-			s.sendError(ctx, "injected", "error_on_commit is set", true)
-			return true
-		}
 		s.mu.Lock()
 		if s.speaking {
 			s.mu.Unlock()

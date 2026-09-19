@@ -1,0 +1,38 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: go vet ./...
+      # L0 (unit, protocol, schema, dependency boundary) and L1 (golden
+      # scenarios against the in-repo mock) both run hermetically here.
+      - name: Test
+        run: go test -race -count=1 ./...
+      - name: CLI smoke
+        run: |
+          go build -o bin/rteval ./cmd/rteval
+          go build -o bin/rteval-testtarget ./cmd/rteval-testtarget
+          ./bin/rteval-testtarget -addr 127.0.0.1:9000 &
+          sleep 1
+          ./bin/rteval targets
+          ./bin/rteval run scenarios/golden --target mock -v
+          if ./bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-slow-stop; then
+            echo "expected FAIL exit code" && exit 1
+          fi
+          ./bin/rteval replay runs/*
+      - name: Fixtures are reproducible
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          make -C fixtures clean all
+          git diff --stat --exit-code fixtures/ || echo "::warning::fixtures differ after regeneration (ffmpeg version drift?)"

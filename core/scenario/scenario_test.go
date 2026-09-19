@@ -1,6 +1,7 @@
 package scenario
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -71,6 +72,32 @@ func TestParseBargeIn(t *testing.T) {
 	}
 	if err := s.Oracles[1].Decode(&p); err != nil {
 		t.Errorf("decode of bare oracle should be a no-op: %v", err)
+	}
+}
+
+func TestOracleDecodeAfterJSONRoundTrip(t *testing.T) {
+	s, err := Parse([]byte(bargeIn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(s)
+	var back Scenario
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	var p struct {
+		From       string   `yaml:"from"`
+		Lt         Duration `yaml:"lt"`
+		Occurrence string   `yaml:"occurrence"`
+	}
+	if err := back.Oracles[0].Decode(&p); err != nil {
+		t.Fatal(err)
+	}
+	if p.From != "user.audio.started" || p.Lt.D() != 300*time.Millisecond || p.Occurrence != "latest" {
+		t.Errorf("%+v", p)
+	}
+	if back.Steps[2].Sleep.D() != 500*time.Millisecond {
+		t.Errorf("duration json round trip: %v", back.Steps[2].Sleep)
 	}
 }
 

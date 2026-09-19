@@ -122,12 +122,21 @@ func (o *Oracle) UnmarshalYAML(n *yaml.Node) error {
 	return fmt.Errorf("line %d: oracle %q parameters must be a mapping", n.Line, kind)
 }
 
-// Decode unmarshals the oracle's parameters into v.
+// Decode unmarshals the oracle's parameters into v. It works both for a
+// freshly parsed scenario and for one reloaded from run.json (replay),
+// where only Params survives.
 func (o *Oracle) Decode(v any) error {
-	if o.node == nil {
+	if o.node != nil {
+		return o.node.Decode(v)
+	}
+	if o.Params == nil {
 		return nil
 	}
-	return o.node.Decode(v)
+	b, err := yaml.Marshal(o.Params)
+	if err != nil {
+		return err
+	}
+	return yaml.Unmarshal(b, v)
 }
 
 func singleKey(n *yaml.Node) (string, *yaml.Node, error) {

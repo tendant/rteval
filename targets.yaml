@@ -1,0 +1,15 @@
+# Targets are independent of scenarios (design §9). Credentials and
+# endpoints come from the environment; nothing here is vendor behaviour.
+targets:
+
+  # In-repo mock live agent: `go run ./cmd/rteval-testtarget`
+  mock:
+    adapter: canonical
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}
+
+  # Same server, tuned to interrupt slowly. Expected to FAIL barge-in-basic.
+  mock-slow-stop:
+    adapter: canonical
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}?stop_latency=500ms

@@ -13,7 +13,7 @@ targets:
       model: ${MODEL}
   local:
     adapter: canonical
-    endpoint: ws://localhost:9000
+    endpoint: ${UNSET_VAR:-ws://localhost:9000}/?x=${MODEL:-fallback}
 `)
 	env := map[string]string{"STAGING_ENDPOINT": "wss://x.example", "MODEL": "m1"}
 	f, err := Parse(doc, func(k string) (string, bool) { v, ok := env[k]; return v, ok })
@@ -26,6 +26,9 @@ targets:
 	}
 	if s.Name != "staging" || s.Endpoint != "wss://x.example" || s.Config["model"] != "m1" {
 		t.Errorf("%+v", s)
+	}
+	if l, _ := f.Get("local"); l.Endpoint != "ws://localhost:9000/?x=m1" {
+		t.Errorf("default expansion: %q", l.Endpoint)
 	}
 	if got := f.Names(); len(got) != 2 || got[0] != "local" {
 		t.Errorf("names %v", got)

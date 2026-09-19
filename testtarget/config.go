@@ -26,9 +26,10 @@ type Config struct {
 	FrameInterval time.Duration
 	// ToneHz is the frequency of the synthesised agent audio.
 	ToneHz float64
-	// ErrorOnCommit, if set, makes the mock respond to input.commit with a
-	// fatal error. Used to exercise the no_error oracle.
-	ErrorOnCommit bool
+	// ErrorAfter, if non-zero, makes the mock send a fatal error and close
+	// the session that long after it starts. Exercises the no_error oracle
+	// and fatal-error handling in the runner.
+	ErrorAfter time.Duration
 }
 
 // DefaultConfig is a well-behaved live agent.
@@ -46,7 +47,7 @@ func DefaultConfig() Config {
 
 // FromQuery overrides fields from URL query parameters. Keys are the
 // snake_case field names: vad_threshold, vad_silence, response_delay,
-// response_duration, stop_latency, frame_interval, tone_hz, error_on_commit.
+// response_duration, stop_latency, frame_interval, tone_hz, error_after.
 func (c Config) FromQuery(q url.Values) (Config, error) {
 	dur := func(key string, dst *time.Duration) error {
 		if v := q.Get(key); v != "" {
@@ -64,6 +65,7 @@ func (c Config) FromQuery(q url.Values) (Config, error) {
 		"response_duration": &c.ResponseDuration,
 		"stop_latency":      &c.StopLatency,
 		"frame_interval":    &c.FrameInterval,
+		"error_after":       &c.ErrorAfter,
 	} {
 		if err := dur(key, dst); err != nil {
 			return c, err
@@ -78,9 +80,6 @@ func (c Config) FromQuery(q url.Values) (Config, error) {
 		if _, err := fmt.Sscanf(v, "%g", &c.ToneHz); err != nil {
 			return c, fmt.Errorf("tone_hz: %w", err)
 		}
-	}
-	if v := q.Get("error_on_commit"); v != "" {
-		c.ErrorOnCommit = v == "1" || v == "true"
 	}
 	return c, nil
 }

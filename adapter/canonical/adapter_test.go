@@ -159,7 +159,7 @@ func TestBargeIn(t *testing.T) {
 
 func TestTextInputAndInjectedError(t *testing.T) {
 	cfg := fastConfig()
-	cfg.ErrorOnCommit = true
+	cfg.ErrorAfter = 400 * time.Millisecond
 	url := startMock(t, cfg)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -190,10 +190,7 @@ func TestTextInputAndInjectedError(t *testing.T) {
 	waitEvent(t, rec, 0, timeline.ASRFinal, time.Second)
 	waitEvent(t, rec, 0, timeline.AgentResponseStarted, time.Second)
 
-	if err := sess.Send(ctx, &stream.Control{Op: stream.ControlCommit}); err != nil {
-		t.Fatal(err)
-	}
-	errRec := waitEvent(t, rec, 0, timeline.Error, time.Second)
+	errRec := waitEvent(t, rec, 0, timeline.Error, 2*time.Second)
 	if errRec.Attributes["code"] != "injected" {
 		t.Errorf("error attrs %v", errRec.Attributes)
 	}

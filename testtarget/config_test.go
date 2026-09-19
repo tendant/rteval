@@ -7,12 +7,12 @@ import (
 )
 
 func TestFromQuery(t *testing.T) {
-	q, _ := url.ParseQuery("stop_latency=500ms&vad_threshold=0.1&error_on_commit=true&tone_hz=440")
+	q, _ := url.ParseQuery("stop_latency=500ms&vad_threshold=0.1&error_after=2s&tone_hz=440")
 	c, err := DefaultConfig().FromQuery(q)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.StopLatency != 500*time.Millisecond || c.VADThreshold != 0.1 || !c.ErrorOnCommit || c.ToneHz != 440 {
+	if c.StopLatency != 500*time.Millisecond || c.VADThreshold != 0.1 || c.ErrorAfter != 2*time.Second || c.ToneHz != 440 {
 		t.Errorf("%+v", c)
 	}
 	if c.ResponseDelay != DefaultConfig().ResponseDelay {

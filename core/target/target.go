@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -24,8 +25,9 @@ type File struct {
 	Targets map[string]Config `yaml:"targets"`
 }
 
-// Load parses a targets file and expands ${VAR} references from the
-// environment in endpoint and config values. Unset variables expand to "".
+// Load parses a targets file and expands ${VAR} and ${VAR:-default}
+// references from the environment in endpoint and config values. Unset
+// variables without a default expand to "".
 func Load(path string) (*File, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -44,7 +46,14 @@ func Parse(b []byte, lookup func(string) (string, bool)) (*File, error) {
 		return nil, fmt.Errorf("targets: no targets defined")
 	}
 	expand := func(s string) string {
-		return os.Expand(s, func(k string) string { v, _ := lookup(k); return v })
+		return os.Expand(s, func(k string) string {
+			name, def, hasDef := strings.Cut(k, ":-")
+			v, ok := lookup(name)
+			if (!ok || v == "") && hasDef {
+				return def
+			}
+			return v
+		})
 	}
 	for name, c := range f.Targets {
 		if c.Adapter == "" {

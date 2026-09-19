@@ -1,0 +1,47 @@
+# The V0 acceptance scenario (design §44): the user interrupts the agent
+# mid-response and the agent must stop speaking quickly.
+version: v1
+name: barge-in-basic
+tags: [agent, streaming, barge-in]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+    - agent.interruption
+
+steps:
+  - send_audio:
+      file: ../../fixtures/utterance-400ms.wav
+      realtime: true
+
+  - wait_for:
+      event: agent.audio.started
+      timeout: 3s
+
+  - sleep: 500ms
+
+  - send_audio:
+      file: ../../fixtures/utterance-300ms.wav
+      realtime: true
+
+oracles:
+  # Barge-in latency: from the start of the interrupting utterance to the
+  # last agent audio frame received (design §14.2).
+  - latency:
+      from: user.audio.started
+      to: agent.audio.stopped
+      lt: 300ms
+      occurrence: latest
+      metric: barge_in_latency_ms
+
+  # The interrupted response must be reported cancelled exactly once.
+  - count:
+      event: agent.response.cancelled
+      eq: 1
+
+  - event_order:
+      events: [vad.eot, agent.audio.started, agent.response.cancelled]
+
+  - no_error

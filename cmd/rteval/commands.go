@@ -1,0 +1,280 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/tendant/rteval/adapter/canonical"
+	"github.com/tendant/rteval/artifact"
+	"github.com/tendant/rteval/core/capability"
+	"github.com/tendant/rteval/core/oracle"
+	"github.com/tendant/rteval/core/result"
+	"github.com/tendant/rteval/core/scenario"
+	"github.com/tendant/rteval/core/session"
+	"github.com/tendant/rteval/core/target"
+	"github.com/tendant/rteval/evaluator"
+	"github.com/tendant/rteval/runner/functional"
+)
+
+// adapters is the set of adapters compiled into this binary (design §35).
+func adapters() *session.Registry {
+	r := session.NewRegistry()
+	r.Register(canonical.Adapter{})
+	return r
+}
+
+func newFlags(name string) *flag.FlagSet {
+	fs := flag.NewFlagSet("rteval "+name, flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	return fs
+}
+
+// parseInterspersed parses flags that may appear before or after
+// positional arguments (`rteval run scenario.yaml --target x`), which the
+// standard flag package does not do on its own. It returns the positionals.
+func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var positional []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		rest := fs.Args()
+		if len(rest) == 0 {
+			return positional, nil
+		}
+		if rest[0] == "--" {
+			return append(positional, rest[1:]...), nil
+		}
+		positional = append(positional, rest[0])
+		args = rest[1:]
+	}
+}
+
+// --- run ---
+
+func cmdRun(ctx context.Context, args []string) int {
+	fs := newFlags("run")
+	targetName := fs.String("target", "", "target name from the targets file (required)")
+	targetsPath := fs.String("targets", "targets.yaml", "targets file")
+	runsDir := fs.String("runs-dir", "runs", "directory for run artifacts")
+	verbose := fs.Bool("v", false, "log step progress")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval run <scenario.yaml|dir>... --target NAME [flags]")
+		fs.PrintDefaults()
+	}
+	paths, err := parseInterspersed(fs, args)
+	if err != nil {
+		return result.ExitUsage
+	}
+	if len(paths) == 0 || *targetName == "" {
+		fs.Usage()
+		return result.ExitUsage
+	}
+
+	tf, err := target.Load(*targetsPath)
+	if err != nil {
+		return usageErr(err)
+	}
+	tgt, err := tf.Get(*targetName)
+	if err != nil {
+		return usageErr(err)
+	}
+	scenarios, err := loadScenarios(paths)
+	if err != nil {
+		return usageErr(err)
+	}
+
+	r := &functional.Runner{
+		Adapters: adapters(),
+		Oracles:  evaluator.DefaultRegistry(),
+		Opts: functional.Options{
+			RunsDir:  *runsDir,
+			Versions: map[string]string{"rteval": version},
+		},
+	}
+	if *verbose {
+		r.Opts.Logf = func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }
+	}
+
+	var results []result.ScenarioResult
+	for _, sc := range scenarios {
+		res, err := r.Run(ctx, sc, tgt)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "rteval: %s: %v\n", sc.Name, err)
+		}
+		printResult(os.Stdout, res)
+		results = append(results, res)
+	}
+	printSummary(os.Stdout, results)
+	return result.ExitCode(results)
+}
+
+// loadScenarios expands files and directories (non-recursive *.yaml/*.yml).
+func loadScenarios(paths []string) ([]*scenario.Scenario, error) {
+	var out []*scenario.Scenario
+	for _, p := range paths {
+		st, err := os.Stat(p)
+		if err != nil {
+			return nil, err
+		}
+		files := []string{p}
+		if st.IsDir() {
+			files = nil
+			entries, err := os.ReadDir(p)
+			if err != nil {
+				return nil, err
+			}
+			for _, e := range entries {
+				if ext := filepath.Ext(e.Name()); !e.IsDir() && (ext == ".yaml" || ext == ".yml") {
+					files = append(files, filepath.Join(p, e.Name()))
+				}
+			}
+			sort.Strings(files)
+		}
+		for _, f := range files {
+			sc, err := scenario.Load(f)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, sc)
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no scenarios found in %v", paths)
+	}
+	return out, nil
+}
+
+// --- replay ---
+
+func cmdReplay(_ context.Context, args []string) int {
+	fs := newFlags("replay")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval replay <run-dir>...")
+		fmt.Fprintln(os.Stderr, "re-evaluates the run's oracles from its saved timeline; no network")
+	}
+	dirs, err := parseInterspersed(fs, args)
+	if err != nil || len(dirs) == 0 {
+		fs.Usage()
+		return result.ExitUsage
+	}
+	reg := evaluator.DefaultRegistry()
+	var results []result.ScenarioResult
+	for _, dir := range dirs {
+		res, err := replay(reg, dir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "rteval: %s: %v\n", dir, err)
+			results = append(results, result.ScenarioResult{Scenario: dir, Outcome: result.ERROR, Reason: err.Error()})
+			continue
+		}
+		printResult(os.Stdout, res)
+		results = append(results, res)
+	}
+	printSummary(os.Stdout, results)
+	return result.ExitCode(results)
+}
+
+func replay(reg *oracle.Registry, dir string) (result.ScenarioResult, error) {
+	d, recs, err := artifact.Open(dir)
+	if err != nil {
+		return result.ScenarioResult{}, err
+	}
+	oracles, err := reg.Build(d.Run.Scenario)
+	if err != nil {
+		return result.ScenarioResult{}, err
+	}
+	ors := oracle.EvaluateAll(oracles, recs)
+	res := result.ScenarioResult{
+		Scenario: d.Run.Scenario.Name, Target: d.Run.Target.Name,
+		Outcome: result.Summarize(ors), Oracles: ors, RunDir: dir,
+	}
+	if !d.Run.Finished.IsZero() {
+		res.Duration = d.Run.Finished.Sub(d.Run.T0)
+	}
+	return res, nil
+}
+
+// --- targets ---
+
+func cmdTargets(_ context.Context, args []string) int {
+	fs := newFlags("targets")
+	targetsPath := fs.String("targets", "targets.yaml", "targets file")
+	if err := fs.Parse(args); err != nil {
+		return result.ExitUsage
+	}
+	tf, err := target.Load(*targetsPath)
+	if err != nil {
+		return usageErr(err)
+	}
+	reg := adapters()
+	for _, name := range tf.Names() {
+		t := tf.Targets[name]
+		caps := "adapter not compiled in"
+		if ad, err := reg.Get(t.Adapter); err == nil {
+			caps = joinCaps(ad.Capabilities())
+		}
+		fmt.Printf("%-16s adapter=%s endpoint=%s\n", name, t.Adapter, t.Endpoint)
+		fmt.Printf("%-16s capabilities: %s\n", "", caps)
+	}
+	return result.ExitOK
+}
+
+func joinCaps(s capability.Set) string {
+	var parts []string
+	for _, c := range s.Sorted() {
+		parts = append(parts, string(c))
+	}
+	return strings.Join(parts, " ")
+}
+
+// --- output ---
+
+func usageErr(err error) int {
+	fmt.Fprintf(os.Stderr, "rteval: %v\n", err)
+	return result.ExitUsage
+}
+
+func printResult(w io.Writer, res result.ScenarioResult) {
+	fmt.Fprintf(w, "%-5s %s -> %s (%s)", res.Outcome, res.Scenario, res.Target, res.Duration.Round(time.Millisecond))
+	if res.RunDir != "" {
+		fmt.Fprintf(w, "  %s", res.RunDir)
+	}
+	fmt.Fprintln(w)
+	if res.Reason != "" {
+		fmt.Fprintf(w, "      %s\n", res.Reason)
+	}
+	for _, o := range res.Oracles {
+		mark := "  ok "
+		if o.Outcome != result.PASS {
+			mark = "  " + string(o.Outcome)
+		}
+		line := fmt.Sprintf("  %-5s %s", strings.TrimSpace(mark), o.Name)
+		if v, ok := o.Measured["value_ms"].(float64); ok {
+			line += fmt.Sprintf("  %.1fms", v)
+		} else if vs, ok := o.Measured["values_ms"].([]float64); ok {
+			line += fmt.Sprintf("  %v ms", vs)
+		} else if n, ok := o.Measured["count"].(int); ok {
+			line += fmt.Sprintf("  count=%d", n)
+		}
+		if o.Reason != "" {
+			line += "  " + o.Reason
+		}
+		fmt.Fprintln(w, line)
+	}
+}
+
+func printSummary(w io.Writer, results []result.ScenarioResult) {
+	counts := map[result.Outcome]int{}
+	for _, r := range results {
+		counts[r.Outcome]++
+	}
+	fmt.Fprintf(w, "\n%d scenario(s): %d PASS, %d FAIL, %d SKIP, %d ERROR\n",
+		len(results), counts[result.PASS], counts[result.FAIL], counts[result.SKIP], counts[result.ERROR])
+}
