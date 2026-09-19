@@ -52,21 +52,13 @@ func mockBase(t *testing.T) string {
 func targets(base string) map[string]target.Config {
 	httpBase := "http" + strings.TrimPrefix(base, "ws")
 	return map[string]target.Config{
-		"mock":             {Name: "mock", Adapter: canonical.Name, Endpoint: base + "/"},
-		"mock-tools":       {Name: "mock-tools", Adapter: canonical.Name, Endpoint: base + "/?tool_mode=call", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
+		"mock":             {Name: "mock", Adapter: canonical.Name, Endpoint: base + "/", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
 		"mock-live":        {Name: "mock-live", Adapter: openailive.Name, Endpoint: base + "/live?require_auth=true", Config: map[string]string{"api_key": "mock", "audio_rate": "16000"}},
 		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
 		"mock-asr":         {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
 		"mock-tts":         {Name: "mock-tts", Adapter: ttshttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/tts"},
 		"mock-translate":   {Name: "mock-translate", Adapter: texthttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/translate", Config: map[string]string{"response_path": "translation"}},
 	}
-}
-
-func merge(a, b map[string]result.Outcome) map[string]result.Outcome {
-	for k, v := range b {
-		a[k] = v
-	}
-	return a
 }
 
 func loadGoldens(t *testing.T) []*scenario.Scenario {
@@ -101,11 +93,10 @@ func TestGolden(t *testing.T) {
 		}
 		return m
 	}
-	// The plain mock offers tools but never calls them (tool-* FAIL there);
-	// mock-tools calls them; the batch mocks skip everything else.
+	// The mock is an action agent when offered tools; GPT-Live's delegation
+	// carries no tool name, so tool scenarios skip there.
 	expect := map[string]map[string]result.Outcome{
-		"mock":             merge(skip(append(asr, "basic-translation")...), map[string]result.Outcome{"tool-success": result.FAIL, "tool-timeout": result.FAIL}),
-		"mock-tools":       skip(append(asr, "basic-translation")...),
+		"mock":             skip(append(asr, "basic-translation")...),
 		"mock-live":        skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
 		"mock-live-duplex": skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
 		"mock-asr":         skip(append(append(agent, tools...), "basic-tts", "basic-translation")...),

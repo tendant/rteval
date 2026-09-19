@@ -34,11 +34,11 @@ type Config struct {
 
 	// ToolMode decides what the agent does with the tools the client
 	// offers at each end of turn (design §19, §40):
-	//   ""        never call a tool
 	//   "call"    call the first offered tool once, wait for the result,
-	//             then respond
+	//             then respond (default; a no-op when no tools are offered)
 	//   "retry"   like call, but re-issue the call if no result arrives
 	//             within ToolTimeout (the duplicate-action bug)
+	//   ""        never call a tool ("none" in query parameters)
 	ToolMode string
 	// ToolTimeout is how long the agent waits for a tool result before
 	// giving up (or retrying in "retry" mode).
@@ -55,6 +55,7 @@ func DefaultConfig() Config {
 		StopLatency:      80 * time.Millisecond,
 		FrameInterval:    20 * time.Millisecond,
 		ToneHz:           660,
+		ToolMode:         "call",
 		ToolTimeout:      2 * time.Second,
 	}
 }

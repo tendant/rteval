@@ -12,14 +12,9 @@ targets:
     adapter: canonical
     transport: websocket
     endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}
-
-  # Same server as an action agent: calls the first offered tool at each
-  # end of turn and exposes its world state for the state oracle.
-  mock-tools:
-    adapter: canonical
-    transport: websocket
-    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}?tool_mode=call
     config:
+      # The mock is also an action agent: it calls the first tool a
+      # scenario offers and exposes its world state for the state oracle.
       state_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}state?session={session}
 
   # The duplicate-action bug: re-issues a tool call when the result is slow.
