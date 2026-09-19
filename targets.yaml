@@ -1,6 +1,9 @@
 # Targets are independent of scenarios (design §9). Credentials and
 # endpoints come from the environment; nothing here is vendor behaviour.
 #
+# Runs are free by default: targets marked `paid: true` bill per use and
+# are refused unless `rteval run --paid` is given.
+#
 # Start the in-repo mock with `make mock`. It serves the reference protocol
 # at / and an imitation of OpenAI's GPT-Live protocol at /live.
 targets:
@@ -42,19 +45,21 @@ targets:
     transport: http
     endpoint: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}asr
 
-  # Real recognisers. Need keys; not exercised by CI.
+  # Real recognisers. Need keys and --paid; never run by CI.
   openai-transcribe:
     adapter: generic-asr-http
     transport: http
+    paid: true
     endpoint: https://api.openai.com/v1/audio/transcriptions
     config:
       api_key: ${OPENAI_API_KEY}
       model: ${OPENAI_TRANSCRIBE_MODEL:-gpt-4o-transcribe}
 
-  # The real thing. Needs OPENAI_API_KEY; not exercised by CI.
+  # The real thing. Needs OPENAI_API_KEY and --paid; never run by CI.
   openai-live:
     adapter: openai-live
     transport: websocket
+    paid: true
     endpoint: wss://api.openai.com/v1/live/sessions
     config:
       api_key: ${OPENAI_API_KEY}

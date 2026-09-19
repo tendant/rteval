@@ -6,7 +6,7 @@ results/<date>/<target>/<id>`): `run.json`, `timeline.jsonl`, `result.json`,
 `metrics.json`, `media/` (input fixtures and captured agent audio).
 
 Append new runs with `scripts/save-results.sh` after
-`bin/rteval run ... --target <real target>`.
+`bin/rteval run ... --target <real target> --paid`.
 
 ## Findings log
 

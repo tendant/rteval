@@ -26,8 +26,12 @@ bin/rteval run scenarios/golden --target mock-live         # GPT-Live-shaped pro
 bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-slow-stop   # exit 1: FAIL
 bin/rteval replay runs/<id>                                                    # offline re-evaluation
 
-OPENAI_API_KEY=... bin/rteval run scenarios/golden --target openai-live       # the real service
+OPENAI_API_KEY=... bin/rteval run scenarios/golden --target openai-live --paid   # the real service
 ```
+
+Runs are free by default: targets marked `paid: true` in `targets.yaml`
+bill per use and are refused without `--paid`. CI only ever touches the
+mocks.
 
 Every run writes `runs/<id>/` with `run.json`, `timeline.jsonl`,
 `result.json`, `metrics.json`, and `media/`.

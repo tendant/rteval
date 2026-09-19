@@ -69,6 +69,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	targetsPath := fs.String("targets", "targets.yaml", "targets file")
 	runsDir := fs.String("runs-dir", "runs", "directory for run artifacts")
 	outputVAD := fs.Float64("output-vad", 0, "RMS threshold below which received agent audio counts as silence (0 = any frame is audio)")
+	paid := fs.Bool("paid", false, "allow targets marked paid: true in the targets file (they bill per run)")
 	verbose := fs.Bool("v", false, "log step progress")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval run <scenario.yaml|dir>... --target NAME [flags]")
@@ -90,6 +91,9 @@ func cmdRun(ctx context.Context, args []string) int {
 	tgt, err := tf.Get(*targetName)
 	if err != nil {
 		return usageErr(err)
+	}
+	if tgt.Paid && !*paid {
+		return usageErr(fmt.Errorf("target %q is marked paid; runs are free by default, pass --paid to bill this run", tgt.Name))
 	}
 	scenarios, err := loadScenarios(paths)
 	if err != nil {
@@ -226,7 +230,11 @@ func cmdTargets(_ context.Context, args []string) int {
 		if ad, err := reg.Get(t.Adapter); err == nil {
 			caps = joinCaps(ad.Capabilities())
 		}
-		fmt.Printf("%-16s adapter=%s endpoint=%s\n", name, t.Adapter, t.Endpoint)
+		billing := "free"
+		if t.Paid {
+			billing = "PAID (needs --paid)"
+		}
+		fmt.Printf("%-16s adapter=%s endpoint=%s  %s\n", name, t.Adapter, t.Endpoint, billing)
 		fmt.Printf("%-16s capabilities: %s\n", "", caps)
 	}
 	return result.ExitOK

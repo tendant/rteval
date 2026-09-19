@@ -18,6 +18,9 @@ type Config struct {
 	Transport string            `yaml:"transport,omitempty" json:"transport,omitempty"`
 	Endpoint  string            `yaml:"endpoint,omitempty" json:"endpoint,omitempty"`
 	Config    map[string]string `yaml:"config,omitempty" json:"config,omitempty"`
+	// Paid marks a target that bills per use. Runs are free by default:
+	// the CLI refuses paid targets unless explicitly allowed.
+	Paid bool `yaml:"paid,omitempty" json:"paid,omitempty"`
 }
 
 // File is the on-disk targets document.

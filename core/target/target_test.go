@@ -13,6 +13,7 @@ targets:
       model: ${MODEL}
   local:
     adapter: canonical
+    paid: true
     endpoint: ${UNSET_VAR:-ws://localhost:9000}/?x=${MODEL:-fallback}
 `)
 	env := map[string]string{"STAGING_ENDPOINT": "wss://x.example", "MODEL": "m1"}
@@ -27,8 +28,11 @@ targets:
 	if s.Name != "staging" || s.Endpoint != "wss://x.example" || s.Config["model"] != "m1" {
 		t.Errorf("%+v", s)
 	}
-	if l, _ := f.Get("local"); l.Endpoint != "ws://localhost:9000/?x=m1" {
-		t.Errorf("default expansion: %q", l.Endpoint)
+	if l, _ := f.Get("local"); l.Endpoint != "ws://localhost:9000/?x=m1" || !l.Paid {
+		t.Errorf("default expansion / paid: %+v", l)
+	}
+	if s.Paid {
+		t.Error("paid should default to false")
 	}
 	if got := f.Names(); len(got) != 2 || got[0] != "local" {
 		t.Errorf("names %v", got)
