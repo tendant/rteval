@@ -92,6 +92,23 @@ think_time: 100ms
 	if sum.Generator.PeakActive < 3 || sum.Generator.PeakActive > 5 {
 		t.Errorf("peak active %d", sum.Generator.PeakActive)
 	}
+	// The state model saw speech on both sides at some point.
+	f, _ := os.ReadFile(filepath.Join(sum.RunDir, "timeseries.jsonl"))
+	if !strings.Contains(string(f), `"user_speaking":`) || !strings.Contains(string(f), `"agent_speaking":`) {
+		t.Error("time series lacks the state model")
+	}
+	sawUser, sawAgent := false, false
+	for _, line := range strings.Split(string(f), "\n") {
+		if strings.Contains(line, `"user_speaking":0`) == false && strings.Contains(line, `"user_speaking":`) {
+			sawUser = true
+		}
+		if strings.Contains(line, `"agent_speaking":0`) == false && strings.Contains(line, `"agent_speaking":`) {
+			sawAgent = true
+		}
+	}
+	if !sawUser || !sawAgent {
+		t.Errorf("state model never saw speech: user=%v agent=%v", sawUser, sawAgent)
+	}
 	names := map[string]bool{}
 	for _, a := range sum.Aggregates {
 		names[a.Scenario] = true

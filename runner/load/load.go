@@ -23,6 +23,7 @@ import (
 	"github.com/tendant/rteval/core/loadprofile"
 	"github.com/tendant/rteval/core/result"
 	"github.com/tendant/rteval/core/target"
+	"github.com/tendant/rteval/core/timeline"
 	"github.com/tendant/rteval/report"
 	"github.com/tendant/rteval/runner/functional"
 )
@@ -47,13 +48,70 @@ type Options struct {
 	Grace time.Duration
 }
 
-// Point is one row of the run's time series.
+// Point is one row of the run's time series: connected sessions and the
+// simultaneous-state model of design §24, derived from each session's
+// client-observed events.
 type Point struct {
-	T         float64 `json:"t_s"`
-	Active    int     `json:"active_sessions"`
-	Started   int     `json:"started"`
-	Completed int     `json:"completed"`
-	Failed    int     `json:"failed"`
+	T             float64 `json:"t_s"`
+	Active        int     `json:"active_sessions"`
+	UserSpeaking  int     `json:"user_speaking"`
+	AgentSpeaking int     `json:"agent_speaking"`
+	Overlap       int     `json:"overlap"` // both speaking: barge-in in progress
+	Idle          int     `json:"idle"`    // connected, nobody speaking
+	Started       int     `json:"started"`
+	Completed     int     `json:"completed"`
+	Failed        int     `json:"failed"`
+}
+
+// states tracks per-session speaking state from timeline events.
+type states struct {
+	mu   sync.Mutex
+	user map[string]bool
+	agnt map[string]bool
+}
+
+func newStates() *states { return &states{user: map[string]bool{}, agnt: map[string]bool{}} }
+
+func (s *states) observe(runID string, r timeline.Record) {
+	if r.Kind != timeline.KindEvent {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch r.Name {
+	case timeline.UserAudioStarted:
+		s.user[runID] = true
+	case timeline.UserAudioEnded:
+		s.user[runID] = false
+	case timeline.AgentAudioStarted:
+		s.agnt[runID] = true
+	case timeline.AgentAudioStopped:
+		s.agnt[runID] = false
+	case timeline.SessionClosed:
+		delete(s.user, runID)
+		delete(s.agnt, runID)
+	}
+}
+
+// counts returns (user speaking, agent speaking, both).
+func (s *states) counts() (user, agent, both int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, u := range s.user {
+		a := s.agnt[id]
+		if u {
+			user++
+		}
+		if u && a {
+			both++
+		}
+	}
+	for _, a := range s.agnt {
+		if a {
+			agent++
+		}
+	}
+	return
 }
 
 // Summary is the machine-readable outcome, written as load.json.
@@ -79,6 +137,9 @@ type Generator struct {
 	SchedulerLagMaxMs float64 `json:"scheduler_lag_max_ms"`
 	ThresholdMs       float64 `json:"threshold_ms"`
 	PeakActive        int     `json:"peak_active_sessions"`
+	// PeakOverlap is the most sessions in which user and agent spoke at
+	// once (design §24): simultaneous barge-ins are the hard case.
+	PeakOverlap int `json:"peak_overlap_sessions"`
 }
 
 // Runner executes load profiles.
@@ -110,10 +171,12 @@ func (r *Runner) Run(ctx context.Context, p *loadprofile.Profile, tgt target.Con
 	if err := os.MkdirAll(filepath.Join(dir, "sessions"), 0o755); err != nil {
 		return nil, err
 	}
+	st := newStates()
 	sessionRunner := *r.Functional
 	sessionRunner.Opts = opts.Session
 	sessionRunner.Opts.RunsDir = filepath.Join(dir, "sessions")
 	sessionRunner.Opts.Logf = nil
+	sessionRunner.Opts.Sink = st.observe
 
 	var (
 		mu        sync.Mutex
@@ -133,9 +196,19 @@ func (r *Runner) Run(ctx context.Context, p *loadprofile.Profile, tgt target.Con
 
 	tsFile, _ := os.Create(filepath.Join(dir, "timeseries.jsonl"))
 	defer tsFile.Close()
+	var peakOverlap int
 	sample := func() Point {
-		pt := Point{T: time.Since(start).Seconds(), Active: int(active.Load()), Started: int(started.Load()),
-			Completed: int(completed.Load()), Failed: int(failed.Load())}
+		u, a, both := st.counts()
+		act := int(active.Load())
+		idle := act - u - a + both
+		if idle < 0 {
+			idle = 0
+		}
+		pt := Point{T: time.Since(start).Seconds(), Active: act, UserSpeaking: u, AgentSpeaking: a, Overlap: both, Idle: idle,
+			Started: int(started.Load()), Completed: int(completed.Load()), Failed: int(failed.Load())}
+		if both > peakOverlap {
+			peakOverlap = both
+		}
 		mu.Lock()
 		series = append(series, pt)
 		if tsFile != nil {
@@ -160,7 +233,8 @@ func (r *Runner) Run(ctx context.Context, p *loadprofile.Profile, tgt target.Con
 				pt := sample()
 				if opts.Progress != nil && time.Since(last) >= opts.ProgressEvery {
 					last = time.Now()
-					opts.Progress(fmt.Sprintf("t=%3.0fs active=%-3d started=%-4d done=%-4d failed=%d", pt.T, pt.Active, pt.Started, pt.Completed, pt.Failed))
+					opts.Progress(fmt.Sprintf("t=%3.0fs active=%-3d user=%-3d agent=%-3d overlap=%-3d idle=%-3d done=%-4d failed=%d",
+						pt.T, pt.Active, pt.UserSpeaking, pt.AgentSpeaking, pt.Overlap, pt.Idle, pt.Completed, pt.Failed))
 				}
 			}
 		}
@@ -242,7 +316,7 @@ func (r *Runner) Run(ctx context.Context, p *loadprofile.Profile, tgt target.Con
 
 	sum := &Summary{Profile: p, Target: tgt, Started: start, Finished: time.Now(), Sessions: len(rs),
 		Outcomes: map[result.Outcome]int{}, Aggregates: report.Build(rs), RunDir: dir,
-		Generator: Generator{ThresholdMs: p.MaxSchedulerLagMs, PeakActive: int(atomic.LoadInt32(&peak))}}
+		Generator: Generator{ThresholdMs: p.MaxSchedulerLagMs, PeakActive: int(atomic.LoadInt32(&peak)), PeakOverlap: peakOverlap}}
 	for _, res := range rs {
 		sum.Outcomes[res.Outcome]++
 		if lag, ok := res.Metrics["scheduler_lag_ms"]; ok && lag.Count > 0 {

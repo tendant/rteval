@@ -242,8 +242,8 @@ func cmdLoad(ctx context.Context, args []string) int {
 }
 
 func printLoad(w io.Writer, s *load.Summary) {
-	fmt.Fprintf(w, "%s %s -> %s: %d sessions in %s (peak %d active)\n", s.Outcome, s.Profile.Name, s.Target.Name,
-		s.Sessions, s.Finished.Sub(s.Started).Round(time.Second), s.Generator.PeakActive)
+	fmt.Fprintf(w, "%s %s -> %s: %d sessions in %s (peak %d active, %d with both sides speaking)\n", s.Outcome, s.Profile.Name, s.Target.Name,
+		s.Sessions, s.Finished.Sub(s.Started).Round(time.Second), s.Generator.PeakActive, s.Generator.PeakOverlap)
 	if s.Reason != "" {
 		fmt.Fprintf(w, "      %s\n", s.Reason)
 	}

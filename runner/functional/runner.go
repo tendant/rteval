@@ -45,6 +45,10 @@ type Options struct {
 	Settle time.Duration
 	// Versions is recorded in run.json (e.g. rteval version).
 	Versions map[string]string
+	// Sink, when set, receives every timeline record of every run as it is
+	// appended, tagged with the run id. The load runner uses it to keep the
+	// simultaneous-state model (design §24).
+	Sink func(runID string, rec timeline.Record)
 	// Logf receives progress output; nil discards.
 	Logf func(format string, args ...any)
 }
@@ -124,6 +128,10 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 
 	rec := timeline.NewRecorder(t0)
 	rec.AddSink(dir.TimelineSink())
+	if opts.Sink != nil {
+		id := dir.Run.ID
+		rec.AddSink(func(r timeline.Record) { opts.Sink(id, r) })
+	}
 
 	rec.Event(timeline.SessionCreated)
 	sess, err := ad.Open(ctx, tgt, rec)
