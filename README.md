@@ -63,6 +63,17 @@ oracles:
 A scenario that names an endpoint, model, credential, or vendor event fails
 to parse. Targets that lack a required capability yield SKIP, not FAIL.
 
+Conditions are declared on the input, not baked into fixtures:
+
+```yaml
+  - send_audio:
+      file: ../../fixtures/transfer-request.wav
+      transform: {sample_rate: 8000, codec: g711u, snr_db: 10, seed: 1}
+```
+
+Resampling uses ffmpeg; G.711 μ-law and seeded white noise are built in.
+The artifact keeps the audio as transmitted.
+
 ## Layout
 
 | Path | Role |

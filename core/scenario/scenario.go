@@ -65,6 +65,41 @@ type SendAudio struct {
 	Realtime bool `yaml:"realtime" json:"realtime"`
 	// Frame is the pacing frame size (default 20ms).
 	Frame Duration `yaml:"frame,omitempty" json:"frame,omitempty"`
+	// Transform degrades the fixture before sending so results can be
+	// sliced by condition (design §17, §27).
+	Transform *Transform `yaml:"transform,omitempty" json:"transform,omitempty"`
+}
+
+// Transform is a degradation applied to a fixture, in order: resample,
+// codec round trip, noise.
+type Transform struct {
+	// SampleRate resamples to this rate in Hz (>= 8000).
+	SampleRate int `yaml:"sample_rate,omitempty" json:"sample_rate,omitempty"`
+	// Codec round-trips through a lossy codec: g711u.
+	Codec string `yaml:"codec,omitempty" json:"codec,omitempty"`
+	// SNRDB mixes white noise at this signal-to-noise ratio in dB.
+	SNRDB *float64 `yaml:"snr_db,omitempty" json:"snr_db,omitempty"`
+	// Seed makes the noise deterministic (default 1).
+	Seed int64 `yaml:"seed,omitempty" json:"seed,omitempty"`
+}
+
+// KnownCodecs lists the codec round trips the runner can perform.
+var KnownCodecs = map[string]bool{"g711u": true}
+
+func (t *Transform) validate() error {
+	if t.SampleRate < 0 || (t.SampleRate > 0 && t.SampleRate < 8000) {
+		return fmt.Errorf("transform.sample_rate must be >= 8000")
+	}
+	if t.Codec != "" && !KnownCodecs[t.Codec] {
+		return fmt.Errorf("transform.codec %q is not supported", t.Codec)
+	}
+	if t.SNRDB != nil && (*t.SNRDB < -20 || *t.SNRDB > 60) {
+		return fmt.Errorf("transform.snr_db must be within [-20, 60]")
+	}
+	if t.SampleRate == 0 && t.Codec == "" && t.SNRDB == nil {
+		return fmt.Errorf("transform has no effect")
+	}
+	return nil
 }
 
 // SendText sends a text item.
@@ -268,6 +303,11 @@ func (st Step) validate() error {
 		}
 		if st.SendAudio.Frame < 0 {
 			return fmt.Errorf("frame must be positive")
+		}
+		if st.SendAudio.Transform != nil {
+			if err := st.SendAudio.Transform.validate(); err != nil {
+				return err
+			}
 		}
 	case StepSendText:
 		if st.SendText.Text == "" {

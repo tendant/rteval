@@ -1,0 +1,57 @@
+{
+  "scenario": "asr-snr0",
+  "target": "openai-transcribe",
+  "outcome": "FAIL",
+  "oracles": [
+    {
+      "name": "wer(\u003c 0.300)",
+      "outcome": "PASS",
+      "measured": {
+        "deletions": 0,
+        "hypothesis": "Transfer $1,530.35 to account 493817.",
+        "insertions": 0,
+        "metric": "wer",
+        "reference_len": 7,
+        "substitutions": 1,
+        "value": 0.14285714285714285
+      }
+    },
+    {
+      "name": "entities(2 expected)",
+      "outcome": "FAIL",
+      "measured": {
+        "hypothesis": "Transfer $1,530.35 to account 493817.",
+        "metric": "entity_error_rate",
+        "missing": [
+          "$1,520.35"
+        ],
+        "value": 0.5
+      },
+      "reason": "1 of 2 entities missing: [$1,520.35]; hypothesis: \"Transfer $1,530.35 to account 493817.\""
+    }
+  ],
+  "run_dir": "runs/20260919T203342.503Z-70450b",
+  "duration_ns": 1213267875,
+  "metrics": {
+    "entity_error_rate": {
+      "count": 1,
+      "min": 0.5,
+      "p50": 0.5,
+      "p95": 0.5,
+      "p99": 0.5,
+      "max": 0.5,
+      "mean": 0.5,
+      "sum": 0.5
+    },
+    "wer": {
+      "count": 1,
+      "min": 0.14285714285714285,
+      "p50": 0.14285714285714285,
+      "p95": 0.14285714285714285,
+      "p99": 0.14285714285714285,
+      "max": 0.14285714285714285,
+      "mean": 0.14285714285714285,
+      "sum": 0.14285714285714285
+    }
+  }
+}

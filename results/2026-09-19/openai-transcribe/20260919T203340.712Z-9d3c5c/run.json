@@ -1,0 +1,72 @@
+{
+  "id": "20260919T203340.712Z-9d3c5c",
+  "scenario": {
+    "version": "v1",
+    "name": "asr-snr-10",
+    "requires": {
+      "all": [
+        "audio.input",
+        "asr.batch"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "send_audio",
+        "send_audio": {
+          "file": "/Users/lei/workspace/speech/rteval/fixtures/transfer-request.wav",
+          "realtime": false,
+          "transform": {
+            "snr_db": -10
+          }
+        }
+      },
+      {
+        "kind": "commit"
+      },
+      {
+        "kind": "wait_for",
+        "wait_for": {
+          "event": "asr.final",
+          "timeout": "30s"
+        }
+      }
+    ],
+    "oracles": [
+      {
+        "kind": "wer",
+        "params": {
+          "lt": 0.3,
+          "reference": "Transfer $1,520.35 to account 493817."
+        }
+      },
+      {
+        "kind": "entities",
+        "params": {
+          "expect": [
+            "$1,520.35",
+            "493817"
+          ]
+        }
+      }
+    ],
+    "path": "/private/tmp/claude-501/-Users-lei-workspace-speech/04eda87e-13e9-49c4-bcc4-4b6e9f128a94/scratchpad/snr/asr-snr-10.yaml"
+  },
+  "target": {
+    "name": "openai-transcribe",
+    "adapter": "generic-asr-http",
+    "transport": "http",
+    "endpoint": "https://api.openai.com/v1/audio/transcriptions",
+    "config": {
+      "api_key": "\u003credacted\u003e",
+      "model": "gpt-4o-transcribe"
+    },
+    "paid": true
+  },
+  "t0": "2026-09-19T13:33:40.712052-07:00",
+  "finished": "2026-09-19T13:33:41.967853-07:00",
+  "versions": {
+    "rteval": "dev"
+  },
+  "outcome": "FAIL",
+  "session_id": "asr-1789850020712448000"
+}

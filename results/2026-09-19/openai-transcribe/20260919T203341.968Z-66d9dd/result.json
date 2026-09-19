@@ -1,0 +1,54 @@
+{
+  "scenario": "asr-snr-5",
+  "target": "openai-transcribe",
+  "outcome": "PASS",
+  "oracles": [
+    {
+      "name": "wer(\u003c 0.300)",
+      "outcome": "PASS",
+      "measured": {
+        "deletions": 0,
+        "hypothesis": "Transfer $1,520.35 to account 493817.",
+        "insertions": 0,
+        "metric": "wer",
+        "reference_len": 7,
+        "substitutions": 0,
+        "value": 0
+      }
+    },
+    {
+      "name": "entities(2 expected)",
+      "outcome": "PASS",
+      "measured": {
+        "hypothesis": "Transfer $1,520.35 to account 493817.",
+        "metric": "entity_error_rate",
+        "missing": null,
+        "value": 0
+      }
+    }
+  ],
+  "run_dir": "runs/20260919T203341.968Z-66d9dd",
+  "duration_ns": 534766542,
+  "metrics": {
+    "entity_error_rate": {
+      "count": 1,
+      "min": 0,
+      "p50": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0,
+      "mean": 0,
+      "sum": 0
+    },
+    "wer": {
+      "count": 1,
+      "min": 0,
+      "p50": 0,
+      "p95": 0,
+      "p99": 0,
+      "max": 0,
+      "mean": 0,
+      "sum": 0
+    }
+  }
+}

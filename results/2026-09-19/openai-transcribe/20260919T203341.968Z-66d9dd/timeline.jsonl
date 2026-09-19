@@ -1,0 +1,7 @@
+{"kind":"event","name":"session.created","t_ns":568750,"wall":"2026-09-19T13:33:41.968784-07:00"}
+{"kind":"event","name":"session.connected","t_ns":606167,"wall":"2026-09-19T13:33:41.968821-07:00","session_id":"asr-1789850021968817000"}
+{"kind":"event","name":"user.audio.started","t_ns":1398625,"wall":"2026-09-19T13:33:41.969614-07:00","session_id":"asr-1789850021968817000","attributes":{"duration_ms":5956,"file":"/Users/lei/workspace/speech/rteval/fixtures/transfer-request.wav","frames":298,"sample_rate":16000,"transform":"snr_db=-5"}}
+{"kind":"event","name":"user.audio.ended","t_ns":1442959,"wall":"2026-09-19T13:33:41.969658-07:00","session_id":"asr-1789850021968817000"}
+{"kind":"span","name":"asr","t_ns":1507209,"end_t_ns":533952042,"wall":"2026-09-19T13:33:41.969722-07:00","session_id":"asr-1789850021968817000","span_id":"asr-1","attributes":{"request_bytes":191014,"status":200}}
+{"kind":"event","name":"asr.final","t_ns":533952042,"wall":"2026-09-19T13:33:42.502171-07:00","session_id":"asr-1789850021968817000","attributes":{"text":"Transfer $1,520.35 to account 493817."},"adapter":{"status":200}}
+{"kind":"event","name":"session.closed","t_ns":534410959,"wall":"2026-09-19T13:33:42.50263-07:00","session_id":"asr-1789850021968817000"}

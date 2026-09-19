@@ -83,6 +83,7 @@ func TestGolden(t *testing.T) {
 	// too; GPT-Live has no text input; the batch mocks skip everything but
 	// their own scenario.
 	agent := []string{"barge-in-basic", "barge-in-lifecycle", "basic-conversation"}
+	asr := []string{"basic-asr", "asr-telephony", "asr-noisy"}
 	skip := func(names ...string) map[string]result.Outcome {
 		m := map[string]result.Outcome{}
 		for _, n := range names {
@@ -91,12 +92,12 @@ func TestGolden(t *testing.T) {
 		return m
 	}
 	expect := map[string]map[string]result.Outcome{
-		"mock":             skip("basic-asr", "basic-translation"),
-		"mock-live":        skip("barge-in-lifecycle", "basic-asr", "basic-tts", "basic-translation"),
-		"mock-live-duplex": skip("barge-in-lifecycle", "basic-asr", "basic-tts", "basic-translation"),
+		"mock":             skip(append(asr, "basic-translation")...),
+		"mock-live":        skip(append(asr, "barge-in-lifecycle", "basic-tts", "basic-translation")...),
+		"mock-live-duplex": skip(append(asr, "barge-in-lifecycle", "basic-tts", "basic-translation")...),
 		"mock-asr":         skip(append(agent, "basic-tts", "basic-translation")...),
-		"mock-tts":         skip(append(agent, "basic-asr", "basic-translation")...),
-		"mock-translate":   skip(append(agent, "basic-asr", "basic-tts")...),
+		"mock-tts":         skip(append(append(agent, asr...), "basic-translation")...),
+		"mock-translate":   skip(append(append(agent, asr...), "basic-tts")...),
 	}
 	base := mockBase(t)
 	r := newRunner(t)

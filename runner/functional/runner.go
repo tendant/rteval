@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -290,9 +289,17 @@ func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error 
 	if err != nil {
 		return fmt.Errorf("fixture %s: %w", sa.File, err)
 	}
+	var transform media.Transform
+	if sa.Transform != nil {
+		transform = media.Transform{SampleRate: sa.Transform.SampleRate, Codec: sa.Transform.Codec, SNRDB: sa.Transform.SNRDB, Seed: sa.Transform.Seed}
+		if format, pcm, err = transform.Apply(ctx, format, pcm); err != nil {
+			return fmt.Errorf("transform %s: %w", transform, err) // infrastructure (e.g. no ffmpeg): ERROR
+		}
+	}
 	e.nAud++
-	if err := copyFile(path, e.dir.MediaPath(fmt.Sprintf("input-%d.wav", e.nAud))); err != nil {
-		return fmt.Errorf("copy fixture: %w", err)
+	// Keep the audio as transmitted, degradations included (design §14.4).
+	if err := media.WriteWAVFile(e.dir.MediaPath(fmt.Sprintf("input-%d.wav", e.nAud)), format, pcm); err != nil {
+		return fmt.Errorf("save input audio: %w", err)
 	}
 
 	frameDur := e.opts.Frame
@@ -301,9 +308,14 @@ func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error 
 	}
 	frames := media.Frames(format, pcm, frameDur)
 	start := time.Now()
-	e.rec.EventAt(start, timeline.UserAudioStarted, timeline.WithSession(e.sid),
+	opts := []timeline.Option{timeline.WithSession(e.sid),
 		timeline.WithAttr("file", sa.File), timeline.WithAttr("frames", len(frames)),
-		timeline.WithAttr("duration_ms", format.Duration(len(pcm)).Milliseconds()))
+		timeline.WithAttr("duration_ms", format.Duration(len(pcm)).Milliseconds()),
+		timeline.WithAttr("sample_rate", format.SampleRate)}
+	if !transform.IsZero() {
+		opts = append(opts, timeline.WithAttr("transform", transform.String()))
+	}
+	e.rec.EventAt(start, timeline.UserAudioStarted, opts...)
 
 	for i, fr := range frames {
 		if sa.Realtime {
@@ -406,12 +418,4 @@ func (e *executor) settle(ctx context.Context) {
 			return
 		}
 	}
-}
-
-func copyFile(src, dst string) error {
-	b, err := os.ReadFile(src)
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(dst, b, 0o644)
 }

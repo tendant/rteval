@@ -79,6 +79,17 @@ func TestParseBargeIn(t *testing.T) {
 	}
 }
 
+func TestTransformParses(t *testing.T) {
+	s, err := Parse([]byte("version: v1\nname: x\nsteps:\n  - send_audio: {file: a.wav, transform: {sample_rate: 8000, codec: g711u, snr_db: 10}}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tr := s.Steps[0].SendAudio.Transform
+	if tr == nil || tr.SampleRate != 8000 || tr.Codec != "g711u" || tr.SNRDB == nil || *tr.SNRDB != 10 {
+		t.Errorf("%+v", tr)
+	}
+}
+
 func TestOracleDecodeAfterJSONRoundTrip(t *testing.T) {
 	s, err := Parse([]byte(bargeIn))
 	if err != nil {
@@ -119,6 +130,9 @@ func TestRejects(t *testing.T) {
 		{"no steps", "version: v1\nname: x\n", "at least one step"},
 		{"no timeout", "version: v1\nname: x\nsteps:\n  - wait_for: {event: asr.final}\n", "timeout is required"},
 		{"quiet no duration", "version: v1\nname: x\nsteps:\n  - wait_quiet: {timeout: 1s}\n", "duration is required"},
+		{"bad codec", "version: v1\nname: x\nsteps:\n  - send_audio: {file: a.wav, transform: {codec: opus}}\n", "not supported"},
+		{"empty transform", "version: v1\nname: x\nsteps:\n  - send_audio: {file: a.wav, transform: {}}\n", "no effect"},
+		{"low rate", "version: v1\nname: x\nsteps:\n  - send_audio: {file: a.wav, transform: {sample_rate: 4000}}\n", ">= 8000"},
 		{"bad duration", "version: v1\nname: x\nsteps:\n  - sleep: soon\n", "invalid duration"},
 		{"multi-key step", "version: v1\nname: x\nsteps:\n  - sleep: 1s\n    send_text: {text: a}\n", "single-key"},
 	}

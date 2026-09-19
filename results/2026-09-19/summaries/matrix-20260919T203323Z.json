@@ -1,0 +1,108 @@
+{
+  "generated": "2026-09-19T13:33:23.952016-07:00",
+  "aggregates": [
+    {
+      "scenario": "basic-asr",
+      "target": "openai-transcribe",
+      "runs": 1,
+      "outcomes": {
+        "PASS": 1
+      },
+      "outcome": "PASS",
+      "metrics": {
+        "entity_error_rate": {
+          "count": 1,
+          "min": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0,
+          "sum": 0
+        },
+        "wer": {
+          "count": 1,
+          "min": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0,
+          "sum": 0
+        }
+      },
+      "run_dirs": [
+        "runs/20260919T203320.005Z-8f6c55"
+      ]
+    },
+    {
+      "scenario": "asr-telephony",
+      "target": "openai-transcribe",
+      "runs": 1,
+      "outcomes": {
+        "PASS": 1
+      },
+      "outcome": "PASS",
+      "metrics": {
+        "entity_error_rate": {
+          "count": 1,
+          "min": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0,
+          "sum": 0
+        },
+        "wer": {
+          "count": 1,
+          "min": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0,
+          "sum": 0
+        }
+      },
+      "run_dirs": [
+        "runs/20260919T203321.768Z-87df9f"
+      ]
+    },
+    {
+      "scenario": "asr-noisy",
+      "target": "openai-transcribe",
+      "runs": 1,
+      "outcomes": {
+        "PASS": 1
+      },
+      "outcome": "PASS",
+      "metrics": {
+        "entity_error_rate": {
+          "count": 1,
+          "min": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0,
+          "sum": 0
+        },
+        "wer": {
+          "count": 1,
+          "min": 0,
+          "p50": 0,
+          "p95": 0,
+          "p99": 0,
+          "max": 0,
+          "mean": 0,
+          "sum": 0
+        }
+      },
+      "run_dirs": [
+        "runs/20260919T203323.343Z-c49472"
+      ]
+    }
+  ],
+  "exit_code": 0
+}

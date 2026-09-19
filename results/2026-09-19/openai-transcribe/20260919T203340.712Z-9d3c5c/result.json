@@ -1,0 +1,59 @@
+{
+  "scenario": "asr-snr-10",
+  "target": "openai-transcribe",
+  "outcome": "FAIL",
+  "oracles": [
+    {
+      "name": "wer(\u003c 0.300)",
+      "outcome": "FAIL",
+      "measured": {
+        "deletions": 6,
+        "hypothesis": "Nečakaj!",
+        "insertions": 0,
+        "metric": "wer",
+        "reference_len": 7,
+        "substitutions": 1,
+        "value": 1
+      },
+      "reason": "wer 1.000 is not \u003c 0.300 (S=1 D=6 I=0 over 7); hypothesis: \"Nečakaj!\""
+    },
+    {
+      "name": "entities(2 expected)",
+      "outcome": "FAIL",
+      "measured": {
+        "hypothesis": "Nečakaj!",
+        "metric": "entity_error_rate",
+        "missing": [
+          "$1,520.35",
+          "493817"
+        ],
+        "value": 1
+      },
+      "reason": "2 of 2 entities missing: [$1,520.35 493817]; hypothesis: \"Nečakaj!\""
+    }
+  ],
+  "run_dir": "runs/20260919T203340.712Z-9d3c5c",
+  "duration_ns": 1255226834,
+  "metrics": {
+    "entity_error_rate": {
+      "count": 1,
+      "min": 1,
+      "p50": 1,
+      "p95": 1,
+      "p99": 1,
+      "max": 1,
+      "mean": 1,
+      "sum": 1
+    },
+    "wer": {
+      "count": 1,
+      "min": 1,
+      "p50": 1,
+      "p95": 1,
+      "p99": 1,
+      "max": 1,
+      "mean": 1,
+      "sum": 1
+    }
+  }
+}

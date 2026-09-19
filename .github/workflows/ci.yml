@@ -13,6 +13,10 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # ffmpeg is a runtime dependency for transforms (resample, G.711)
+      # and for regenerating fixtures.
+      - name: Install ffmpeg
+        run: sudo apt-get install -y -qq ffmpeg > /dev/null
       - name: Vet
         run: go vet ./...
       # L0 (unit, protocol, schema, dependency boundary) and L1 (golden
@@ -29,7 +33,7 @@ jobs:
           ./bin/rteval run scenarios/golden --target mock -v
           ./bin/rteval run scenarios/golden --target mock-live
           ./bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-live-duplex
-          ./bin/rteval run scenarios/golden/basic-asr.yaml --target mock-asr
+          ./bin/rteval run scenarios/golden/basic-asr.yaml scenarios/golden/asr-telephony.yaml scenarios/golden/asr-noisy.yaml --target mock-asr
           ./bin/rteval run scenarios/golden/basic-tts.yaml --target mock-tts
           ./bin/rteval run scenarios/golden/basic-translation.yaml --target mock-translate
           ./bin/rteval run scenarios/golden/basic-asr.yaml --target mock-asr --repeat 3
@@ -48,6 +52,5 @@ jobs:
           [ "$rc" -eq 1 ] || { echo "replay exit $rc, expected 1"; exit 1; }
       - name: Fixtures are reproducible
         run: |
-          sudo apt-get install -y -qq ffmpeg > /dev/null
           make -C fixtures clean all
           git diff --stat --exit-code fixtures/ || echo "::warning::fixtures differ after regeneration (ffmpeg version drift?)"

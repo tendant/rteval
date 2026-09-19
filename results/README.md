@@ -86,6 +86,26 @@ $1.520,35 auf Konto 493817 bis Freitag." in 1.48 s. The entity oracle
 accepts the German number formatting ("1.520,35") because it compares
 alphanumerically; a locale-aware check would be a future refinement.
 
+### 2026-09-19 — ASR under degraded conditions (`gpt-4o-transcribe`)
+
+Same fixture and reference, transformed at send time (`send_audio.transform`;
+the transmitted audio is what the artifact stores):
+
+| condition | WER | entities | hypothesis |
+|---|---|---|---|
+| clean 16 kHz | 0.000 | ok | exact |
+| 8 kHz G.711 μ-law (`asr-telephony`) | 0.000 | ok | exact |
+| white noise 10 dB SNR (`asr-noisy`) | 0.000 | ok | exact |
+| white noise −5 dB SNR | 0.000 | ok | exact |
+| white noise 0 dB SNR | 0.143 | **1 of 2 missing** | "Transfer $1,**530**.35 to account 493817." |
+| white noise −10 dB SNR | 1.000 | 2 of 2 missing | "Nečakaj!" |
+
+The recogniser is robust to narrowband telephony and moderate noise on
+clean synthetic speech; near 0 dB it starts substituting digits — an
+amount off by ten dollars that WER (0.143 < 0.2) would have passed — and
+below that it hallucinates in another language. The −5/0 dB inversion
+shows single runs are noisy at the cliff; use `--repeat` there.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
@@ -101,3 +121,9 @@ alphanumerically; a locale-aware check would be a future refinement.
 | 2026-09-19 | openai-live | basic-conversation | PASS | response_latency_ms=1217ms | [20260919T175206.848Z-8667d3](2026-09-19/openai-live/20260919T175206.848Z-8667d3/) |
 | 2026-09-19 | openai-tts | basic-tts | PASS | tts_ttfa_ms=2532ms | [20260919T194146.300Z-44a690](2026-09-19/openai-tts/20260919T194146.300Z-44a690/) |
 | 2026-09-19 | openai-translate | basic-translation | PASS | translation_latency_ms=1477ms | [20260919T195822.486Z-62bdda](2026-09-19/openai-translate/20260919T195822.486Z-62bdda/) |
+| 2026-09-19 | openai-transcribe | basic-asr | PASS | wer=0.000 | [20260919T203320.005Z-8f6c55](2026-09-19/openai-transcribe/20260919T203320.005Z-8f6c55/) |
+| 2026-09-19 | openai-transcribe | asr-telephony | PASS | wer=0.000 | [20260919T203321.768Z-87df9f](2026-09-19/openai-transcribe/20260919T203321.768Z-87df9f/) |
+| 2026-09-19 | openai-transcribe | asr-noisy | PASS | wer=0.000 | [20260919T203323.343Z-c49472](2026-09-19/openai-transcribe/20260919T203323.343Z-c49472/) |
+| 2026-09-19 | openai-transcribe | asr-snr-10 | FAIL | wer=1.000 | [20260919T203340.712Z-9d3c5c](2026-09-19/openai-transcribe/20260919T203340.712Z-9d3c5c/) |
+| 2026-09-19 | openai-transcribe | asr-snr-5 | PASS | wer=0.000 | [20260919T203341.968Z-66d9dd](2026-09-19/openai-transcribe/20260919T203341.968Z-66d9dd/) |
+| 2026-09-19 | openai-transcribe | asr-snr0 | FAIL | wer=0.143 | [20260919T203342.503Z-70450b](2026-09-19/openai-transcribe/20260919T203342.503Z-70450b/) |

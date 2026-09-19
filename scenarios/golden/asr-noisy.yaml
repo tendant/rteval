@@ -1,0 +1,34 @@
+# The ASR golden with white noise mixed at 10 dB SNR (design §17 "slice by
+# noise"). Deterministic: the noise is seeded.
+version: v1
+name: asr-noisy
+tags: [asr, batch, noise]
+
+requires:
+  all:
+    - audio.input
+    - asr.batch
+
+steps:
+  - send_audio:
+      file: ../../fixtures/transfer-request.wav
+      realtime: false
+      transform:
+        snr_db: 10
+        seed: 1
+
+  - commit
+
+  - wait_for:
+      event: asr.final
+      timeout: 30s
+
+oracles:
+  - wer:
+      reference: "Transfer $1,520.35 to account 493817."
+      lt: 0.3
+
+  - entities:
+      expect: ["$1,520.35", "493817"]
+
+  - no_error

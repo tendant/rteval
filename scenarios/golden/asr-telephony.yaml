@@ -1,0 +1,35 @@
+# The ASR golden under telephony conditions: narrowband 8 kHz G.711 μ-law
+# (design §17 "slice by codec / sample rate", §27 PSTN). Same fixture and
+# reference as basic-asr; the budgets are looser.
+version: v1
+name: asr-telephony
+tags: [asr, batch, telephony, g711]
+
+requires:
+  all:
+    - audio.input
+    - asr.batch
+
+steps:
+  - send_audio:
+      file: ../../fixtures/transfer-request.wav
+      realtime: false
+      transform:
+        sample_rate: 8000
+        codec: g711u
+
+  - commit
+
+  - wait_for:
+      event: asr.final
+      timeout: 30s
+
+oracles:
+  - wer:
+      reference: "Transfer $1,520.35 to account 493817."
+      lt: 0.3
+
+  - entities:
+      expect: ["$1,520.35", "493817"]
+
+  - no_error
