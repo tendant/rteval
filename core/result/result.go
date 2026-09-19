@@ -1,0 +1,71 @@
+// Package result defines scenario and oracle outcomes and their mapping to
+// CLI exit codes (design §36, §42).
+package result
+
+import "time"
+
+// Outcome is the verdict for a scenario or a single oracle.
+type Outcome string
+
+const (
+	PASS  Outcome = "PASS"
+	FAIL  Outcome = "FAIL"
+	SKIP  Outcome = "SKIP"  // required capability missing on the target
+	ERROR Outcome = "ERROR" // infrastructure / target execution failure
+)
+
+// CLI exit codes.
+const (
+	ExitOK    = 0 // all executed scenarios PASS; SKIP does not fail the run
+	ExitFail  = 1 // at least one FAIL
+	ExitError = 2 // at least one ERROR, regardless of FAIL
+	ExitUsage = 3 // usage / configuration error
+)
+
+// OracleResult is the verdict of one oracle applied to one run.
+type OracleResult struct {
+	Name     string         `json:"name"`
+	Outcome  Outcome        `json:"outcome"`
+	Measured map[string]any `json:"measured,omitempty"`
+	Reason   string         `json:"reason,omitempty"`
+}
+
+// ScenarioResult is the verdict of one scenario executed against one target.
+type ScenarioResult struct {
+	Scenario string         `json:"scenario"`
+	Target   string         `json:"target"`
+	Outcome  Outcome        `json:"outcome"`
+	Reason   string         `json:"reason,omitempty"`
+	Oracles  []OracleResult `json:"oracles,omitempty"`
+	RunDir   string         `json:"run_dir,omitempty"`
+	Duration time.Duration  `json:"duration_ns"`
+}
+
+// Summarize folds oracle outcomes into a scenario outcome: any ERROR wins,
+// then any FAIL, otherwise PASS. An empty list is PASS (nothing asserted).
+func Summarize(oracles []OracleResult) Outcome {
+	out := PASS
+	for _, o := range oracles {
+		switch o.Outcome {
+		case ERROR:
+			return ERROR
+		case FAIL:
+			out = FAIL
+		}
+	}
+	return out
+}
+
+// ExitCode maps a set of scenario results to the CLI exit code.
+func ExitCode(results []ScenarioResult) int {
+	code := ExitOK
+	for _, r := range results {
+		switch r.Outcome {
+		case ERROR:
+			return ExitError
+		case FAIL:
+			code = ExitFail
+		}
+	}
+	return code
+}

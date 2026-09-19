@@ -1,0 +1,98 @@
+package scenario
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/tendant/rteval/core/capability"
+)
+
+const bargeIn = `
+version: v1
+name: barge-in-basic
+tags: [agent, barge-in]
+requires:
+  all: [audio.input, audio.output, agent.realtime, agent.interruption]
+steps:
+  - send_audio:
+      file: fixtures/weather-sf.wav
+      realtime: true
+  - wait_for:
+      event: agent.audio.started
+      timeout: 2s
+  - sleep: 500ms
+  - send_audio:
+      file: fixtures/actually-new-york.wav
+      realtime: true
+  - send_text:
+      text: hello
+oracles:
+  - latency:
+      from: user.audio.started
+      to: agent.audio.stopped
+      lt: 300ms
+      occurrence: latest
+  - no_error
+`
+
+func TestParseBargeIn(t *testing.T) {
+	s, err := Parse([]byte(bargeIn))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Name != "barge-in-basic" || len(s.Steps) != 5 || len(s.Oracles) != 2 {
+		t.Fatalf("%+v", s)
+	}
+	if !capability.NewSet(s.Requires.All...).Has(capability.AgentInterruption) {
+		t.Error("requires")
+	}
+	if st := s.Steps[0]; st.Kind != StepSendAudio || !st.SendAudio.Realtime || st.SendAudio.File != "fixtures/weather-sf.wav" {
+		t.Errorf("step0 %+v", st)
+	}
+	if st := s.Steps[1]; st.Kind != StepWaitFor || st.WaitFor.Timeout.D() != 2*time.Second {
+		t.Errorf("step1 %+v", st)
+	}
+	if st := s.Steps[2]; st.Kind != StepSleep || st.Sleep.D() != 500*time.Millisecond {
+		t.Errorf("step2 %+v", st)
+	}
+	if o := s.Oracles[0]; o.Kind != "latency" || o.Params["lt"] != "300ms" {
+		t.Errorf("oracle0 %+v", o)
+	}
+	var p struct {
+		From string   `yaml:"from"`
+		Lt   Duration `yaml:"lt"`
+	}
+	if err := s.Oracles[0].Decode(&p); err != nil || p.From != "user.audio.started" || p.Lt.D() != 300*time.Millisecond {
+		t.Errorf("decode %+v %v", p, err)
+	}
+	if o := s.Oracles[1]; o.Kind != "no_error" || o.Params != nil {
+		t.Errorf("oracle1 %+v", o)
+	}
+	if err := s.Oracles[1].Decode(&p); err != nil {
+		t.Errorf("decode of bare oracle should be a no-op: %v", err)
+	}
+}
+
+func TestRejects(t *testing.T) {
+	cases := []struct {
+		name, doc, want string
+	}{
+		{"vendor endpoint", "version: v1\nname: x\nendpoint: wss://a\nsteps:\n  - sleep: 1s\n", "target configuration"},
+		{"nested model", "version: v1\nname: x\nsteps:\n  - send_text: {text: hi, model: gpt}\n", "target configuration"},
+		{"vendor event", "version: v1\nname: x\nsteps:\n  - wait_for: {event: response.audio.delta, timeout: 1s}\n", "not a canonical event"},
+		{"unknown step", "version: v1\nname: x\nsteps:\n  - fly: {}\n", "unknown step"},
+		{"unknown capability", "version: v1\nname: x\nrequires: {all: [magic]}\nsteps:\n  - sleep: 1s\n", "unknown capability"},
+		{"bad version", "version: v2\nname: x\nsteps:\n  - sleep: 1s\n", "unsupported scenario version"},
+		{"no steps", "version: v1\nname: x\n", "at least one step"},
+		{"no timeout", "version: v1\nname: x\nsteps:\n  - wait_for: {event: asr.final}\n", "timeout is required"},
+		{"bad duration", "version: v1\nname: x\nsteps:\n  - sleep: soon\n", "invalid duration"},
+		{"multi-key step", "version: v1\nname: x\nsteps:\n  - sleep: 1s\n    send_text: {text: a}\n", "single-key"},
+	}
+	for _, c := range cases {
+		_, err := Parse([]byte(c.doc))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want error containing %q", c.name, err, c.want)
+		}
+	}
+}

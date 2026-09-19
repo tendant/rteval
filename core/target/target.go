@@ -1,0 +1,80 @@
+// Package target loads target configuration (design §9). Targets are
+// independent of scenarios; credentials come from the environment.
+package target
+
+import (
+	"fmt"
+	"os"
+	"sort"
+
+	"gopkg.in/yaml.v3"
+)
+
+// Config describes one target.
+type Config struct {
+	Name      string            `yaml:"-" json:"name"`
+	Adapter   string            `yaml:"adapter" json:"adapter"`
+	Transport string            `yaml:"transport,omitempty" json:"transport,omitempty"`
+	Endpoint  string            `yaml:"endpoint,omitempty" json:"endpoint,omitempty"`
+	Config    map[string]string `yaml:"config,omitempty" json:"config,omitempty"`
+}
+
+// File is the on-disk targets document.
+type File struct {
+	Targets map[string]Config `yaml:"targets"`
+}
+
+// Load parses a targets file and expands ${VAR} references from the
+// environment in endpoint and config values. Unset variables expand to "".
+func Load(path string) (*File, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(b, os.LookupEnv)
+}
+
+// Parse parses a targets document; lookup resolves ${VAR}.
+func Parse(b []byte, lookup func(string) (string, bool)) (*File, error) {
+	var f File
+	if err := yaml.Unmarshal(b, &f); err != nil {
+		return nil, fmt.Errorf("targets: %w", err)
+	}
+	if len(f.Targets) == 0 {
+		return nil, fmt.Errorf("targets: no targets defined")
+	}
+	expand := func(s string) string {
+		return os.Expand(s, func(k string) string { v, _ := lookup(k); return v })
+	}
+	for name, c := range f.Targets {
+		if c.Adapter == "" {
+			return nil, fmt.Errorf("targets: %s: adapter is required", name)
+		}
+		c.Name = name
+		c.Endpoint = expand(c.Endpoint)
+		for k, v := range c.Config {
+			c.Config[k] = expand(v)
+		}
+		f.Targets[name] = c
+	}
+	return &f, nil
+}
+
+// Get returns a named target.
+func (f *File) Get(name string) (Config, error) {
+	c, ok := f.Targets[name]
+	if !ok {
+		return Config{}, fmt.Errorf("targets: unknown target %q (have %v)", name, f.Names())
+	}
+	return c, nil
+}
+
+// Names returns target names in lexical order.
+func (f *File) Names() []string {
+	out := make([]string, 0, len(f.Targets))
+	for n := range f.Targets {
+		out = append(out, n)
+	}
+	sort.Strings(out)
+	return out
+}

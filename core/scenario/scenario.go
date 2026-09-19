@@ -1,0 +1,261 @@
+// Package scenario parses and validates the declarative scenario DSL
+// (design §8). A scenario describes behaviour only: it must contain no
+// endpoints, credentials, model names, or vendor event names.
+package scenario
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/tendant/rteval/core/capability"
+	"github.com/tendant/rteval/core/timeline"
+)
+
+// Version is the only supported scenario schema version.
+const Version = "v1"
+
+// Scenario is one logical interaction and how to judge it.
+type Scenario struct {
+	Version  string                 `yaml:"version" json:"version"`
+	Name     string                 `yaml:"name" json:"name"`
+	Tags     []string               `yaml:"tags,omitempty" json:"tags,omitempty"`
+	Requires capability.Requirement `yaml:"requires" json:"requires"`
+	Steps    []Step                 `yaml:"steps" json:"steps"`
+	Oracles  []Oracle               `yaml:"oracles,omitempty" json:"oracles,omitempty"`
+
+	// Path is where the scenario was loaded from; used to resolve fixtures.
+	Path string `yaml:"-" json:"path,omitempty"`
+}
+
+// Step kinds.
+const (
+	StepSendAudio = "send_audio"
+	StepSendText  = "send_text"
+	StepWaitFor   = "wait_for"
+	StepSleep     = "sleep"
+)
+
+// Step is one scenario action. Exactly one of the pointer fields is set,
+// matching Kind.
+type Step struct {
+	Kind      string     `json:"kind"`
+	SendAudio *SendAudio `json:"send_audio,omitempty"`
+	SendText  *SendText  `json:"send_text,omitempty"`
+	WaitFor   *WaitFor   `json:"wait_for,omitempty"`
+	Sleep     *Duration  `json:"sleep,omitempty"`
+}
+
+// SendAudio streams a fixture to the target.
+type SendAudio struct {
+	// File is a path relative to the scenario file.
+	File string `yaml:"file" json:"file"`
+	// Realtime paces frames at media speed on the runner clock.
+	Realtime bool `yaml:"realtime" json:"realtime"`
+	// Frame is the pacing frame size (default 20ms).
+	Frame Duration `yaml:"frame,omitempty" json:"frame,omitempty"`
+}
+
+// SendText sends a text item.
+type SendText struct {
+	Text string `yaml:"text" json:"text"`
+}
+
+// WaitFor blocks until an event is recorded after the step began.
+type WaitFor struct {
+	Event   string   `yaml:"event" json:"event"`
+	Timeout Duration `yaml:"timeout" json:"timeout"`
+	// Count is the occurrence to wait for since the step's cursor (default 1).
+	Count int `yaml:"count,omitempty" json:"count,omitempty"`
+}
+
+// UnmarshalYAML decodes the `- kind: {...}` single-key mapping form and the
+// `- sleep: 500ms` scalar form.
+func (s *Step) UnmarshalYAML(n *yaml.Node) error {
+	kind, val, err := singleKey(n)
+	if err != nil {
+		return err
+	}
+	s.Kind = kind
+	switch kind {
+	case StepSendAudio:
+		s.SendAudio = &SendAudio{}
+		return val.Decode(s.SendAudio)
+	case StepSendText:
+		s.SendText = &SendText{}
+		return val.Decode(s.SendText)
+	case StepWaitFor:
+		s.WaitFor = &WaitFor{}
+		return val.Decode(s.WaitFor)
+	case StepSleep:
+		s.Sleep = new(Duration)
+		return val.Decode(s.Sleep)
+	}
+	return fmt.Errorf("line %d: unknown step %q", n.Line, kind)
+}
+
+// Oracle is a named check with kind-specific parameters. Core does not know
+// the parameter schema; evaluators decode it via Decode.
+type Oracle struct {
+	Kind   string         `json:"kind"`
+	Params map[string]any `json:"params,omitempty"`
+	node   *yaml.Node
+}
+
+// UnmarshalYAML decodes `- kind: {...}` and the bare `- kind` scalar form.
+func (o *Oracle) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		o.Kind = n.Value
+		return nil
+	}
+	kind, val, err := singleKey(n)
+	if err != nil {
+		return err
+	}
+	o.Kind = kind
+	o.node = val
+	if val.Kind == yaml.MappingNode {
+		return val.Decode(&o.Params)
+	}
+	return fmt.Errorf("line %d: oracle %q parameters must be a mapping", n.Line, kind)
+}
+
+// Decode unmarshals the oracle's parameters into v.
+func (o *Oracle) Decode(v any) error {
+	if o.node == nil {
+		return nil
+	}
+	return o.node.Decode(v)
+}
+
+func singleKey(n *yaml.Node) (string, *yaml.Node, error) {
+	if n.Kind != yaml.MappingNode || len(n.Content) != 2 {
+		return "", nil, fmt.Errorf("line %d: expected a single-key mapping like `- send_audio: {...}`", n.Line)
+	}
+	return n.Content[0].Value, n.Content[1], nil
+}
+
+// Load reads and validates a scenario file.
+func Load(path string) (*Scenario, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	s, err := Parse(b)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	s.Path = path
+	return s, nil
+}
+
+// Parse parses and validates a scenario document.
+func Parse(b []byte) (*Scenario, error) {
+	var root yaml.Node
+	if err := yaml.Unmarshal(b, &root); err != nil {
+		return nil, err
+	}
+	if err := rejectVendorKeys(&root); err != nil {
+		return nil, err
+	}
+	var s Scenario
+	if err := root.Decode(&s); err != nil {
+		return nil, err
+	}
+	if err := s.Validate(); err != nil {
+		return nil, err
+	}
+	return &s, nil
+}
+
+// vendorKeys are field names that indicate target configuration leaking
+// into a scenario (design §8).
+var vendorKeys = map[string]bool{
+	"endpoint": true, "url": true, "api_key": true, "apikey": true, "token": true,
+	"secret": true, "model": true, "voice": true, "provider": true, "adapter": true,
+}
+
+func rejectVendorKeys(n *yaml.Node) error {
+	switch n.Kind {
+	case yaml.DocumentNode, yaml.SequenceNode:
+		for _, c := range n.Content {
+			if err := rejectVendorKeys(c); err != nil {
+				return err
+			}
+		}
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(n.Content); i += 2 {
+			k := n.Content[i]
+			if vendorKeys[strings.ToLower(k.Value)] {
+				return fmt.Errorf("line %d: key %q is target configuration and is not allowed in a scenario", k.Line, k.Value)
+			}
+			if err := rejectVendorKeys(n.Content[i+1]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// Validate checks structural rules that do not depend on a target.
+func (s *Scenario) Validate() error {
+	if s.Version != Version {
+		return fmt.Errorf("unsupported scenario version %q (want %s)", s.Version, Version)
+	}
+	if s.Name == "" {
+		return fmt.Errorf("name is required")
+	}
+	if err := s.Requires.Validate(); err != nil {
+		return fmt.Errorf("requires: %w", err)
+	}
+	if len(s.Steps) == 0 {
+		return fmt.Errorf("at least one step is required")
+	}
+	for i, st := range s.Steps {
+		if err := st.validate(); err != nil {
+			return fmt.Errorf("steps[%d] (%s): %w", i, st.Kind, err)
+		}
+	}
+	for i, o := range s.Oracles {
+		if o.Kind == "" {
+			return fmt.Errorf("oracles[%d]: kind is required", i)
+		}
+	}
+	return nil
+}
+
+func (st Step) validate() error {
+	switch st.Kind {
+	case StepSendAudio:
+		if st.SendAudio.File == "" {
+			return fmt.Errorf("file is required")
+		}
+		if st.SendAudio.Frame < 0 {
+			return fmt.Errorf("frame must be positive")
+		}
+	case StepSendText:
+		if st.SendText.Text == "" {
+			return fmt.Errorf("text is required")
+		}
+	case StepWaitFor:
+		w := st.WaitFor
+		if !timeline.KnownEvents[w.Event] {
+			return fmt.Errorf("event %q is not a canonical event name", w.Event)
+		}
+		if w.Timeout <= 0 {
+			return fmt.Errorf("timeout is required")
+		}
+		if w.Count < 0 {
+			return fmt.Errorf("count must be positive")
+		}
+	case StepSleep:
+		if *st.Sleep <= 0 {
+			return fmt.Errorf("sleep must be positive")
+		}
+	default:
+		return fmt.Errorf("unknown step kind")
+	}
+	return nil
+}
