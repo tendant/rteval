@@ -21,8 +21,24 @@ clean:
 
 # Real speech, generated once with macOS TTS and committed (CI has no
 # `say`). Reference transcript: scenarios/golden/basic-asr.yaml.
+# Single quotes matter: "$1" would be expanded by the shell.
 speech: transfer-request.wav
 transfer-request.wav:
-	say -v Samantha -o transfer-request.aiff "Transfer $$1,520.35 to account 4 9 3 8 1 7."
-	$(FFMPEG) $(FLAGS:-f lavfi=) -i transfer-request.aiff $(FMT) $@
+	say -v Samantha -o transfer-request.aiff 'Transfer $$1,520.35 to account 4 9 3 8 1 7.'
+	$(FFMPEG) -y -loglevel error -i transfer-request.aiff $(FMT) $@
 	rm -f transfer-request.aiff
+
+# Speech utterances for the agent goldens (design §8 example).
+speech: weather-sf.wav history-sf.wav actually-new-york.wav
+history-sf.wav:
+	say -v Samantha -o history-sf.aiff 'Tell me about the history of San Francisco.'
+	$(FFMPEG) -y -loglevel error -i history-sf.aiff $(FMT) $@
+	rm -f history-sf.aiff
+weather-sf.wav:
+	say -v Samantha -o weather-sf.aiff 'What is the weather like in San Francisco today?'
+	$(FFMPEG) -y -loglevel error -i weather-sf.aiff $(FMT) $@
+	rm -f weather-sf.aiff
+actually-new-york.wav:
+	say -v Samantha -o actually-new-york.aiff 'Actually, make that New York instead.'
+	$(FFMPEG) -y -loglevel error -i actually-new-york.aiff $(FMT) $@
+	rm -f actually-new-york.aiff

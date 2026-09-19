@@ -40,6 +40,10 @@ const (
 	// targets (e.g. HTTP ASR) process on commit; realtime targets with
 	// server VAD may treat it as an early end-of-turn or ignore it.
 	StepCommit = "commit"
+	// StepWaitQuiet blocks until no agent audio has been received for a
+	// duration: the scenario-level notion of "the agent has finished its
+	// turn", distinct from agent.audio.stopped, which fires on any pause.
+	StepWaitQuiet = "wait_quiet"
 )
 
 // Step is one scenario action. Exactly one of the pointer fields is set,
@@ -49,6 +53,7 @@ type Step struct {
 	SendAudio *SendAudio `json:"send_audio,omitempty"`
 	SendText  *SendText  `json:"send_text,omitempty"`
 	WaitFor   *WaitFor   `json:"wait_for,omitempty"`
+	WaitQuiet *WaitQuiet `json:"wait_quiet,omitempty"`
 	Sleep     *Duration  `json:"sleep,omitempty"`
 }
 
@@ -73,6 +78,12 @@ type WaitFor struct {
 	Timeout Duration `yaml:"timeout" json:"timeout"`
 	// Count is the occurrence to wait for since the step's cursor (default 1).
 	Count int `yaml:"count,omitempty" json:"count,omitempty"`
+}
+
+// WaitQuiet blocks until agent audio has been absent for Duration.
+type WaitQuiet struct {
+	Duration Duration `yaml:"duration" json:"duration"`
+	Timeout  Duration `yaml:"timeout" json:"timeout"`
 }
 
 // UnmarshalYAML decodes the `- kind: {...}` single-key mapping form, the
@@ -100,6 +111,9 @@ func (s *Step) UnmarshalYAML(n *yaml.Node) error {
 	case StepWaitFor:
 		s.WaitFor = &WaitFor{}
 		return val.Decode(s.WaitFor)
+	case StepWaitQuiet:
+		s.WaitQuiet = &WaitQuiet{}
+		return val.Decode(s.WaitQuiet)
 	case StepSleep:
 		s.Sleep = new(Duration)
 		return val.Decode(s.Sleep)
@@ -269,6 +283,13 @@ func (st Step) validate() error {
 		}
 		if w.Count < 0 {
 			return fmt.Errorf("count must be positive")
+		}
+	case StepWaitQuiet:
+		if st.WaitQuiet.Duration <= 0 {
+			return fmt.Errorf("duration is required")
+		}
+		if st.WaitQuiet.Timeout <= 0 {
+			return fmt.Errorf("timeout is required")
 		}
 	case StepSleep:
 		if *st.Sleep <= 0 {

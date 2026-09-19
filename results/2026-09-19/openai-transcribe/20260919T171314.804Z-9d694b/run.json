@@ -1,0 +1,75 @@
+{
+  "id": "20260919T171314.804Z-9d694b",
+  "scenario": {
+    "version": "v1",
+    "name": "basic-asr",
+    "tags": [
+      "asr",
+      "batch"
+    ],
+    "requires": {
+      "all": [
+        "audio.input",
+        "asr.batch"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "send_audio",
+        "send_audio": {
+          "file": "../../fixtures/transfer-request.wav",
+          "realtime": false
+        }
+      },
+      {
+        "kind": "commit"
+      },
+      {
+        "kind": "wait_for",
+        "wait_for": {
+          "event": "asr.final",
+          "timeout": "30s"
+        }
+      }
+    ],
+    "oracles": [
+      {
+        "kind": "wer",
+        "params": {
+          "lt": 0.2,
+          "reference": "Transfer $1,520.35 to account 493817."
+        }
+      },
+      {
+        "kind": "entities",
+        "params": {
+          "expect": [
+            "$1,520.35",
+            "493817"
+          ]
+        }
+      },
+      {
+        "kind": "no_error"
+      }
+    ],
+    "path": "scenarios/golden/basic-asr.yaml"
+  },
+  "target": {
+    "name": "openai-transcribe",
+    "adapter": "generic-asr-http",
+    "transport": "http",
+    "endpoint": "https://api.openai.com/v1/audio/transcriptions",
+    "config": {
+      "api_key": "\u003credacted\u003e",
+      "model": "gpt-4o-transcribe"
+    }
+  },
+  "t0": "2026-09-19T10:13:14.804773-07:00",
+  "finished": "2026-09-19T10:13:15.86468-07:00",
+  "versions": {
+    "rteval": "dev"
+  },
+  "outcome": "PASS",
+  "session_id": "asr-1789837994805502000"
+}

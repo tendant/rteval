@@ -61,4 +61,8 @@ targets:
       model: ${OPENAI_LIVE_MODEL:-gpt-live-1}
       voice: ${OPENAI_LIVE_VOICE:-marin}
       audio_rate: "16000"
-      instructions: "You are a test agent. Answer every utterance with two or three short sentences."
+      # GPT-Live streams silence between replies; gate on energy.
+      output_vad_threshold: "0.01"
+      # Keep answers self-contained: in client-delegation mode a lookup
+      # question makes the model say "let me check" and stop.
+      instructions: "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something."

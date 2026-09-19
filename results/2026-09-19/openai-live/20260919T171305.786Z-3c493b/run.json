@@ -1,0 +1,94 @@
+{
+  "id": "20260919T171305.786Z-3c493b",
+  "scenario": {
+    "version": "v1",
+    "name": "basic-conversation",
+    "tags": [
+      "agent",
+      "streaming"
+    ],
+    "requires": {
+      "all": [
+        "audio.input",
+        "audio.output",
+        "agent.realtime"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "send_audio",
+        "send_audio": {
+          "file": "../../fixtures/history-sf.wav",
+          "realtime": true
+        }
+      },
+      {
+        "kind": "wait_for",
+        "wait_for": {
+          "event": "agent.audio.started",
+          "timeout": "6s"
+        }
+      },
+      {
+        "kind": "wait_quiet",
+        "wait_quiet": {
+          "duration": "1s",
+          "timeout": "30s"
+        }
+      }
+    ],
+    "oracles": [
+      {
+        "kind": "latency",
+        "params": {
+          "from": "user.audio.ended",
+          "lt": "2000ms",
+          "metric": "response_latency_ms",
+          "to": "agent.audio.started"
+        }
+      },
+      {
+        "kind": "event_order",
+        "params": {
+          "events": [
+            "user.audio.started",
+            "user.audio.ended",
+            "agent.audio.started",
+            "agent.audio.stopped"
+          ]
+        }
+      },
+      {
+        "kind": "event_exists",
+        "params": {
+          "event": "agent.audio.started"
+        }
+      },
+      {
+        "kind": "no_error"
+      }
+    ],
+    "path": "scenarios/golden/basic-conversation.yaml"
+  },
+  "target": {
+    "name": "openai-live",
+    "adapter": "openai-live",
+    "transport": "websocket",
+    "endpoint": "wss://api.openai.com/v1/live/sessions",
+    "config": {
+      "api_key": "\u003credacted\u003e",
+      "audio_rate": "16000",
+      "instructions": "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something.",
+      "model": "gpt-live-1",
+      "output_vad_threshold": "0.01",
+      "voice": "marin"
+    }
+  },
+  "t0": "2026-09-19T10:13:05.786668-07:00",
+  "finished": "2026-09-19T10:13:14.789915-07:00",
+  "versions": {
+    "rteval": "dev"
+  },
+  "outcome": "PASS",
+  "session_id": "live_u7_EPsuYp3oNKhm25I7mCLnn6yA33lPyNTU"
+}

@@ -12,16 +12,18 @@ requires:
 
 steps:
   - send_audio:
-      file: ../../fixtures/utterance-1s.wav
+      file: ../../fixtures/history-sf.wav
       realtime: true
 
   - wait_for:
       event: agent.audio.started
-      timeout: 3s
+      timeout: 6s
 
-  - wait_for:
-      event: agent.audio.stopped
-      timeout: 10s
+  # The agent's turn is over once it has been quiet for a second;
+  # agent.audio.stopped alone would fire at the first sentence pause.
+  - wait_quiet:
+      duration: 1s
+      timeout: 30s
 
 oracles:
   # Response latency as the user experiences it: end of their audio to
@@ -29,14 +31,15 @@ oracles:
   - latency:
       from: user.audio.ended
       to: agent.audio.started
-      lt: 1500ms
+      lt: 2000ms
       metric: response_latency_ms
 
   - event_order:
       events: [user.audio.started, user.audio.ended, agent.audio.started, agent.audio.stopped]
 
-  - count:
+  # Turn segmentation by silence is fuzzy for real speech, so only
+  # require that the agent answered; the mocks' L1 checks exact counts.
+  - event_exists:
       event: agent.audio.started
-      eq: 1
 
   - no_error

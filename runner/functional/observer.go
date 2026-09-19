@@ -41,7 +41,15 @@ type observer struct {
 
 func newObserver(rec *timeline.Recorder, sessionID string, silenceGap time.Duration, vadThreshold float64, capture *media.Writer) *observer {
 	return &observer{rec: rec, sessionID: sessionID, silenceGap: silenceGap, vadThreshold: vadThreshold, capture: capture,
-		fatalSeen: make(chan struct{}), done: make(chan struct{})}
+		lastAudioAt: time.Now(), fatalSeen: make(chan struct{}), done: make(chan struct{})}
+}
+
+// lastAudio returns when the last agent speech frame arrived (the
+// observer's start time if none has).
+func (o *observer) lastAudio() time.Time {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	return o.lastAudioAt
 }
 
 // run blocks until the session's channel closes or ctx is done.

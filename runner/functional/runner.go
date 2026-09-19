@@ -28,7 +28,11 @@ type Options struct {
 	// RunsDir is where artifacts are written (default "runs").
 	RunsDir string
 	// SilenceGap is the agent audio inactivity that yields agent.audio.stopped
-	// (default 200ms, design §14.2).
+	// (default 300ms, design §14.2). It is deliberately short: the event
+	// means "audio stopped flowing", which is what barge-in latency needs.
+	// Turn-level "the agent has finished" is the scenario's wait_quiet
+	// step. The event's timestamp is the last audio frame regardless of
+	// the gap. A target may override it with config key "silence_gap".
 	SilenceGap time.Duration
 	// OutputVADThreshold, when > 0, is the RMS level below which received
 	// agent audio counts as silence for agent.audio.started/stopped. Needed
@@ -51,7 +55,7 @@ func (o Options) withDefaults() Options {
 		o.RunsDir = "runs"
 	}
 	if o.SilenceGap <= 0 {
-		o.SilenceGap = 200 * time.Millisecond
+		o.SilenceGap = 300 * time.Millisecond
 	}
 	if o.Frame <= 0 {
 		o.Frame = 20 * time.Millisecond
@@ -141,8 +145,18 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 			return fail(result.ERROR, fmt.Errorf("target %s: output_vad_threshold: %w", tgt.Name, err))
 		}
 	}
+	gap := opts.SilenceGap
+	if v := tgt.Config["silence_gap"]; v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			sess.Close()
+			dir.Close(result.ERROR)
+			return fail(result.ERROR, fmt.Errorf("target %s: silence_gap: invalid duration %q", tgt.Name, v))
+		}
+		gap = d
+	}
 	capture := media.NewWriter(media.Default)
-	obs := newObserver(rec, sid, opts.SilenceGap, vad, capture)
+	obs := newObserver(rec, sid, gap, vad, capture)
 	obsCtx, obsCancel := context.WithCancel(ctx)
 	go obs.run(obsCtx, sess)
 
@@ -205,6 +219,9 @@ type executor struct {
 	obs  *observer
 	base string
 	nAud int
+	// lastInputEnd is when the most recent input step finished; wait_quiet
+	// only counts agent audio received after it.
+	lastInputEnd time.Time
 	// cursor is the timeline index from which wait_for matches events. It
 	// advances to the start of each action step (send_audio, send_text,
 	// commit) and past each event a wait_for matched, so a wait_for sees
@@ -224,8 +241,10 @@ func (e *executor) runSteps(ctx context.Context, sc *scenario.Scenario) error {
 		case scenario.StepSendAudio:
 			e.cursor = e.rec.Len()
 			err = e.sendAudio(ctx, st.SendAudio)
+			e.lastInputEnd = time.Now()
 		case scenario.StepSendText:
 			e.cursor = e.rec.Len()
+			e.lastInputEnd = time.Now()
 			e.rec.Event(timeline.UserTextSent, timeline.WithSession(e.sid), timeline.WithAttr("chars", len(st.SendText.Text)))
 			err = e.sess.Send(ctx, &stream.Text{Role: stream.RoleUser, Text: st.SendText.Text, Final: true})
 			if err != nil {
@@ -233,12 +252,15 @@ func (e *executor) runSteps(ctx context.Context, sc *scenario.Scenario) error {
 			}
 		case scenario.StepCommit:
 			e.cursor = e.rec.Len()
+			e.lastInputEnd = time.Now()
 			err = e.sess.Send(ctx, &stream.Control{Op: stream.ControlCommit})
 			if err != nil {
 				err = stepError{err}
 			}
 		case scenario.StepWaitFor:
 			err = e.waitFor(ctx, st.WaitFor)
+		case scenario.StepWaitQuiet:
+			err = e.waitQuiet(ctx, st.WaitQuiet)
 		case scenario.StepSleep:
 			select {
 			case <-time.After(st.Sleep.D()):
@@ -337,6 +359,30 @@ func (e *executor) waitFor(ctx context.Context, w *scenario.WaitFor) error {
 		case <-e.obs.fatalSeen:
 		case <-deadline:
 			return stepError{fmt.Errorf("timeout after %s waiting for %s", w.Timeout, w.Event)}
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// waitQuiet blocks until the agent has produced audio since the last
+// input step and has then been silent for w.Duration: "the agent's reply
+// is over". A target that never replies times out (FAIL).
+func (e *executor) waitQuiet(ctx context.Context, w *scenario.WaitQuiet) error {
+	deadline := time.After(w.Timeout.D())
+	for {
+		last := e.obs.lastAudio()
+		if last.After(e.lastInputEnd) {
+			if q := time.Since(last); q >= w.Duration.D() {
+				return nil
+			}
+		}
+		select {
+		case <-time.After(50 * time.Millisecond):
+		case <-e.obs.fatalSeen:
+			return stepError{fmt.Errorf("target reported fatal error while waiting for quiet: %v", e.obs.fatalError())}
+		case <-deadline:
+			return stepError{fmt.Errorf("timeout after %s waiting for the agent to reply and then be quiet for %s", w.Timeout, w.Duration)}
 		case <-ctx.Done():
 			return ctx.Err()
 		}

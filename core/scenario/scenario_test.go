@@ -118,6 +118,7 @@ func TestRejects(t *testing.T) {
 		{"bad version", "version: v2\nname: x\nsteps:\n  - sleep: 1s\n", "unsupported scenario version"},
 		{"no steps", "version: v1\nname: x\n", "at least one step"},
 		{"no timeout", "version: v1\nname: x\nsteps:\n  - wait_for: {event: asr.final}\n", "timeout is required"},
+		{"quiet no duration", "version: v1\nname: x\nsteps:\n  - wait_quiet: {timeout: 1s}\n", "duration is required"},
 		{"bad duration", "version: v1\nname: x\nsteps:\n  - sleep: soon\n", "invalid duration"},
 		{"multi-key step", "version: v1\nname: x\nsteps:\n  - sleep: 1s\n    send_text: {text: a}\n", "single-key"},
 	}

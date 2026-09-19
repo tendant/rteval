@@ -1,0 +1,7 @@
+{"kind":"event","name":"session.created","t_ns":674916,"wall":"2026-09-19T10:13:14.805448-07:00"}
+{"kind":"event","name":"session.connected","t_ns":739041,"wall":"2026-09-19T10:13:14.805512-07:00","session_id":"asr-1789837994805502000"}
+{"kind":"event","name":"user.audio.started","t_ns":1170208,"wall":"2026-09-19T10:13:14.805943-07:00","session_id":"asr-1789837994805502000","attributes":{"duration_ms":5956,"file":"../../fixtures/transfer-request.wav","frames":298}}
+{"kind":"event","name":"user.audio.ended","t_ns":1299375,"wall":"2026-09-19T10:13:14.806072-07:00","session_id":"asr-1789837994805502000"}
+{"kind":"span","name":"asr","t_ns":1378583,"end_t_ns":1058524875,"wall":"2026-09-19T10:13:14.806152-07:00","session_id":"asr-1789837994805502000","span_id":"asr-1","attributes":{"request_bytes":191014,"status":200}}
+{"kind":"event","name":"asr.final","t_ns":1058524875,"wall":"2026-09-19T10:13:15.863306-07:00","session_id":"asr-1789837994805502000","attributes":{"text":"Transfer $1,520.35 to account 493817."},"adapter":{"status":200}}
+{"kind":"event","name":"session.closed","t_ns":1058719125,"wall":"2026-09-19T10:13:15.8635-07:00","session_id":"asr-1789837994805502000"}

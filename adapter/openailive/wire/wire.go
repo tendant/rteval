@@ -22,6 +22,8 @@ const (
 	InputAudioMute     = "session.input_audio.mute"
 	InputAudioUnmute   = "session.input_audio.unmute"
 	InstructionsAppend = "session.instructions.append"
+	CommentaryAppend   = "session.commentary.append" // client-delegation result the model says aloud
+	ThinkingAppend     = "session.thinking.append"   // client-delegation result as silent context
 )
 
 // Server event types.
@@ -33,6 +35,7 @@ const (
 	InputTranscriptDelta  = "session.input_transcript.delta"
 	OutputTranscriptDelta = "session.output_transcript.delta"
 	UsageUpdated          = "session.usage.updated"
+	DelegationCreated     = "session.delegation.created" // the model asks the client for backend work
 	Error                 = "error"
 	Info                  = "info"
 )
@@ -53,7 +56,14 @@ type Event struct {
 	StartMs *float64 `json:"start_ms,omitempty"`
 	EndMs   *float64 `json:"end_ms,omitempty"`
 
-	Content string `json:"content,omitempty"` // instructions.append
+	Content string `json:"content,omitempty"` // instructions/commentary/thinking.append
+	// DelegationID scopes an append to a client delegation; a JSON null
+	// means session-wide, so it is a pointer and only set by appends.
+	DelegationID *string `json:"delegation_id,omitempty"`
+
+	// session.delegation.created
+	Delegation *Delegation `json:"delegation,omitempty"`
+	OffsetMs   *float64    `json:"offset_ms,omitempty"`
 
 	Reason string     `json:"reason,omitempty"` // session.closed
 	Usage  *Usage     `json:"usage,omitempty"`  // session.closed / usage.updated
@@ -93,9 +103,12 @@ type Output struct {
 	Voice string `json:"voice,omitempty"`
 }
 
-// Delegation selects the backend mode; "client" needs no further config.
+// Delegation is the backend mode in session config ({"type":"client"}) and,
+// in session.delegation.created, the delegation item (id, type, target).
 type Delegation struct {
-	Type string `json:"type"`
+	Type   string `json:"type"`
+	ID     string `json:"id,omitempty"`
+	Target string `json:"target,omitempty"`
 }
 
 // Usage is cumulative audio usage.

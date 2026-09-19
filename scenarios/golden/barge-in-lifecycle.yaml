@@ -16,18 +16,24 @@ requires:
 
 steps:
   - send_audio:
-      file: ../../fixtures/utterance-400ms.wav
+      file: ../../fixtures/history-sf.wav
       realtime: true
 
   - wait_for:
       event: agent.audio.started
-      timeout: 3s
+      timeout: 6s
 
   - sleep: 500ms
 
   - send_audio:
-      file: ../../fixtures/utterance-300ms.wav
+      file: ../../fixtures/actually-new-york.wav
       realtime: true
+
+  # Let the agent answer the correction so the artifact holds the whole
+  # exchange; the latency oracle below still measures the first stop.
+  - wait_quiet:
+      duration: 1s
+      timeout: 30s
 
 oracles:
   - latency:

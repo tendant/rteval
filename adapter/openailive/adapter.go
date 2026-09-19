@@ -198,6 +198,19 @@ func (s *Session) Send(ctx context.Context, item stream.Item) error {
 			return fmt.Errorf("openai-live: PCM16 payload must have an even byte length")
 		}
 		return s.send(ctx, wire.Event{Type: wire.InputAudioAppend, Audio: base64.StdEncoding.EncodeToString(it.Payload)})
+	case *stream.ToolResult:
+		// A client-delegation result. GPT-Live says commentary aloud and
+		// treats thinking as silent context; results are text either way.
+		typ := wire.CommentaryAppend
+		if it.Error != "" {
+			typ = wire.ThinkingAppend
+		}
+		content := it.Error
+		if content == "" {
+			content = fmt.Sprint(it.Result)
+		}
+		id := it.ID
+		return s.send(ctx, wire.Event{Type: typ, EventID: "rteval_tool_" + id, DelegationID: &id, Content: content})
 	case *stream.Control:
 		switch it.Op {
 		case stream.ControlClose:
@@ -301,8 +314,23 @@ func (s *Session) handle(ev wire.Event) {
 	case wire.Error:
 		fatal := ev.Error != nil && ev.Error.Type == "server_error"
 		s.recordError(errCode(ev.Error), describe(ev.Error), fatal, meta())
+	case wire.DelegationCreated:
+		// The model wants the client to do backend work: canonically a tool
+		// request. GPT-Live does not say what for; the transcript does.
+		id, target := "", ""
+		if ev.Delegation != nil {
+			id, target = ev.Delegation.ID, ev.Delegation.Target
+		}
+		opts := []timeline.Option{timeline.WithSession(s.id), timeline.WithAttr("name", "delegation"),
+			timeline.WithAttr("id", id), timeline.WithAdapter("raw_event_type", ev.Type), timeline.WithAdapter("target", target)}
+		if ev.OffsetMs != nil {
+			opts = append(opts, timeline.WithAdapter("offset_ms", *ev.OffsetMs))
+		}
+		s.rec.Event(timeline.ToolRequested, opts...)
+		s.emit(&stream.ToolCall{Meta: stream.Meta{Adapter: meta()}, ID: id, Name: "delegation", Arguments: map[string]any{"target": target}})
 	case wire.SessionUpdated, wire.Info,
-		"session.instructions.appended", "session.input_audio.muted", "session.input_audio.unmuted":
+		"session.instructions.appended", "session.input_audio.muted", "session.input_audio.unmuted",
+		"session.commentary.appended", "session.thinking.appended":
 		// Acknowledgements: nothing canonical to record.
 	default:
 		// Unknown to this adapter version: keep as diagnostics only.

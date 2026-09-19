@@ -56,8 +56,12 @@ best possible test of the design:
 - `text.input` is not declared: the primary WebSocket has no text-turn
   event (`session.instructions.append` steers the model; it is not user
   input).
-- Open item: run `--target openai-live` with a real key and tune the
-  `basic-conversation` latency budget (1.5 s) to observed values.
+- Real-endpoint validation done 2026-09-19; see `results/README.md` for
+  the findings (silence streaming, delegation, barge-in variance, latency
+  numbers). Changes it forced: energy-gated output VAD, `silence_gap`
+  300 ms with a per-target override, the `wait_quiet` step, speech
+  fixtures for agent goldens, `session.delegation.created` →
+  `tool.requested`.
 
 ## V0 milestones
 

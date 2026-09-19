@@ -68,6 +68,15 @@ to parse. Targets that lack a required capability yield SKIP, not FAIL.
 | `artifact/`, `media/` | run directories; PCM/WAV helpers (ffmpeg for anything heavier). |
 | `scenarios/golden/` | L1 suite, run hermetically by `go test ./scenarios/`. |
 
+## Real-target results
+
+`results/` holds complete artifacts from runs against real services plus a
+findings log (`results/README.md`). First real runs, 2026-09-19: OpenAI
+GPT-Live passes `basic-conversation` (response latency ~1.2–1.3 s) and
+usually fails `barge-in-basic` because it finishes its sentence before
+yielding (255 ms – 2.5 s observed); `gpt-4o-transcribe` passes `basic-asr`
+with WER 0. Save new runs with `scripts/save-results.sh`.
+
 ## Adapters
 
 | Adapter | Protocol | Capabilities it lacks, and why |
@@ -85,10 +94,11 @@ to parse. Targets that lack a required capability yield SKIP, not FAIL.
 | `wer`, `cer` | word / character error rate against `reference` (Levenshtein in Go, simple normalisation) |
 | `entities` | every `expect` entity appears in the transcript, compared alphanumerically (`$1,520.35` ≡ `$1520.35`) — catches wrong amounts/IDs that WER forgives |
 
-For a full-duplex target that streams silence between responses, set
-`output_vad_threshold` in the target config (or `--output-vad`) so
-`agent.audio.started/stopped` are derived from energy rather than frame
-presence.
+For a full-duplex target that streams silence between responses (GPT-Live
+does), set `output_vad_threshold` in the target config (or `--output-vad`)
+so `agent.audio.started/stopped` are derived from energy rather than frame
+presence. `agent.audio.stopped` fires after a 300 ms gap (`silence_gap`),
+i.e. at any pause; use the `wait_quiet` step for "the reply is over".
 
 ## Testing
 

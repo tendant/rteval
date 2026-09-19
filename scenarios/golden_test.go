@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/tendant/rteval/adapter/asrhttp"
 	"github.com/tendant/rteval/adapter/canonical"
@@ -36,7 +37,9 @@ func newRunner(t *testing.T) *functional.Runner {
 // mockBase starts one server exposing both protocols and returns its ws URL.
 func mockBase(t *testing.T) string {
 	t.Helper()
-	srv := httptest.NewServer(testtarget.Handler(testtarget.DefaultConfig(), nil))
+	cfg := testtarget.DefaultConfig()
+	cfg.ResponseDuration = 1500 * time.Millisecond // enough to interrupt; keeps L1 quick
+	srv := httptest.NewServer(testtarget.Handler(cfg, nil))
 	t.Cleanup(srv.Close)
 	return "ws" + strings.TrimPrefix(srv.URL, "http")
 }

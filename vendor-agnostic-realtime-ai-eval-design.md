@@ -400,6 +400,10 @@ oracles:
 -   `commit` tells the target the current input is complete. Batch
     targets process on commit; realtime targets with server VAD may treat
     it as an early end-of-turn or ignore it.
+-   `wait_quiet: {duration, timeout}` blocks until the agent has produced
+    audio since the last input step and has then been silent for
+    `duration`: the end of the agent's reply. A target that never replies
+    times out.
 -   `send_audio` with `realtime: true` paces frames on the runner clock
     and records per-frame scheduler lag (see §25).
 
@@ -742,9 +746,17 @@ the runner clock:
     session started or since the previous `agent.audio.stopped`.
 -   `agent.audio.stopped`: recorded when either (a) an explicit
     end-of-audio control item arrives, or (b) no agent audio item has
-    arrived for `silence_gap` (default 200 ms) after the last one. The
+    arrived for `silence_gap` (default 300 ms) after the last one. The
     timestamp is that of the **last received audio item**, not the
-    detection time.
+    detection time, so latency metrics do not depend on the gap.
+-   The gap is deliberately short: the event means "audio stopped
+    flowing", which is what barge-in latency needs. A real agent pauses
+    between sentences, so one reply may yield several started/stopped
+    pairs. Turn-level "the agent has finished" is expressed by the
+    scenario with `wait_quiet: {duration: 1s, timeout: 30s}`.
+-   Targets that stream silence continuously (full-duplex services)
+    need an energy gate: with `output_vad_threshold` set, frames below
+    that RMS level do not count as audio for these two events.
 
 Barge-in latency is therefore
 `agent.audio.stopped − user.audio.started` for the interrupting
