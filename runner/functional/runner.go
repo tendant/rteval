@@ -334,6 +334,7 @@ func (e *executor) waitFor(ctx context.Context, w *scenario.WaitFor) error {
 		}
 		select {
 		case <-e.rec.Changed():
+		case <-e.obs.fatalSeen:
 		case <-deadline:
 			return stepError{fmt.Errorf("timeout after %s waiting for %s", w.Timeout, w.Event)}
 		case <-ctx.Done():

@@ -35,11 +35,13 @@ type observer struct {
 	lastAudioAt time.Time
 	firstFormat *media.Format
 	fatal       *stream.Error
+	fatalSeen   chan struct{} // closed when the first fatal error arrives
 	done        chan struct{}
 }
 
 func newObserver(rec *timeline.Recorder, sessionID string, silenceGap time.Duration, vadThreshold float64, capture *media.Writer) *observer {
-	return &observer{rec: rec, sessionID: sessionID, silenceGap: silenceGap, vadThreshold: vadThreshold, capture: capture, done: make(chan struct{})}
+	return &observer{rec: rec, sessionID: sessionID, silenceGap: silenceGap, vadThreshold: vadThreshold, capture: capture,
+		fatalSeen: make(chan struct{}), done: make(chan struct{})}
 }
 
 // run blocks until the session's channel closes or ctx is done.
@@ -74,8 +76,12 @@ func (o *observer) run(ctx context.Context, sess session.Session) {
 			case *stream.Error:
 				if v.Fatal {
 					o.mu.Lock()
+					first := o.fatal == nil
 					o.fatal = v
 					o.mu.Unlock()
+					if first {
+						close(o.fatalSeen)
+					}
 				}
 			}
 		}

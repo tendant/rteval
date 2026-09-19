@@ -269,3 +269,30 @@ oracles:
 		t.Fatalf("%s: %s %+v", res.Outcome, res.Reason, res.Oracles)
 	}
 }
+
+func TestWaitForAbortsOnFatalError(t *testing.T) {
+	// The mock errors 300ms in; wait_for must not sit out its 10s timeout.
+	dir := fixtures(t)
+	sc, _ := scenario.Parse([]byte(`
+version: v1
+name: fatal
+steps:
+  - send_text: {text: hi}
+  - wait_for: {event: tool.requested, timeout: 10s}
+oracles: [no_error]
+`))
+	sc.Path = filepath.Join(dir, "x.yaml")
+	cfg := fastMock()
+	cfg.ErrorAfter = 300 * time.Millisecond
+	start := time.Now()
+	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, cfg)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.FAIL || !strings.Contains(res.Reason, "fatal error") {
+		t.Errorf("%s %q", res.Outcome, res.Reason)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("took %v; should abort promptly", d)
+	}
+}
