@@ -12,6 +12,7 @@ timelines, oracles, and results are canonical.
 > streams. Timelines record reality. Oracles determine correctness.
 
 - Design: [`vendor-agnostic-realtime-ai-eval-design.md`](vendor-agnostic-realtime-ai-eval-design.md)
+- Usage: [`docs/usage.md`](docs/usage.md) — walkthrough, writing scenarios, pointing it at your own system
 - Terminology: [`CONTEXT.md`](CONTEXT.md) — the words used in scenarios, code and reports, and the ones to avoid
 - Plan and status: [`docs/implementation-plan.md`](docs/implementation-plan.md)
 

@@ -1,0 +1,174 @@
+# Using rteval
+
+A walkthrough of what works today, from the free mocks to your own systems.
+Terms are defined in [`CONTEXT.md`](../CONTEXT.md).
+
+## 1. Build and run the free suite
+
+```bash
+make build                     # bin/rteval, bin/rteval-testtarget
+make mock                      # terminal 1: the mock target on :9000 (all protocols)
+bin/rteval targets             # what is configured, and which targets bill
+bin/rteval run scenarios/golden --target mock
+```
+
+```
+PASS  barge-in-basic -> mock (10s)       runs/20260920T155943.938Z-25c903
+PASS  tool-success -> mock (6.77s)       ...
+SKIP  basic-asr -> mock (0s)             # the agent mock has no asr.batch
+11 scenario(s): 7 PASS, 0 FAIL, 4 SKIP, 0 ERROR
+```
+
+SKIP means the target lacks a capability the scenario requires; it never
+fails a run. Exit codes: 0 all PASS, 1 a FAIL, 2 an ERROR (harness or
+infrastructure), 3 usage.
+
+## 2. Read a run
+
+Every run is a directory you can hand to someone:
+
+```
+runs/<id>/
+├── run.json        scenario, target (secrets redacted), t0, versions
+├── timeline.jsonl  every event/span/sample, one JSON per line
+├── result.json     outcome, each oracle's verdict and measurements
+├── metrics.json    p50/p95/p99 per metric, billed usage, scheduler lag
+├── state.json      the target's world state after the run (when it has one)
+└── media/          input-N.wav as transmitted, output.wav as received
+```
+
+`bin/rteval replay runs/<id>` re-judges it offline — no target needed — so
+a failure found in CI can be examined anywhere, and oracle thresholds can
+be tuned against old artifacts.
+
+Read the timeline directly when a verdict surprises you:
+
+```bash
+grep '"event"' runs/<id>/timeline.jsonl | jq -r '"\(.t_ns/1e6 | floor)ms \(.name)"'
+```
+
+## 3. Compare targets, repeat runs, load
+
+```bash
+bin/rteval matrix scenarios/golden --targets mock,mock-live,mock-slow-stop   # one table per metric
+bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock --repeat 10 # percentiles
+bin/rteval load profiles/smoke.yaml --target mock --users 20 --duration 30s  # virtual users
+bin/rteval compare --baseline runs/summary-A.json --candidate runs/summary-B.json
+```
+
+`matrix` reports observations per metric and picks no winner. `load`
+marks its own run INVALID if the generator's audio pacing lagged, so a
+saturated generator is never mistaken for a slow target. `compare` exits 1
+when a p95 moves the wrong way by more than the tolerance (10% default).
+
+## 4. Write a scenario (no code)
+
+```yaml
+version: v1
+name: my-first
+requires:
+  all: [audio.input, audio.output, agent.realtime]
+steps:
+  - send_audio: {file: ../fixtures/weather-sf.wav, realtime: true}  # relative to this file
+  - wait_for:   {event: agent.audio.started, timeout: 6s}
+  - wait_quiet: {duration: 1s, timeout: 30s}                          # the reply is over
+oracles:
+  - latency: {from: user.audio.ended, to: agent.audio.started, lt: 1s, metric: response_latency_ms}
+  - audio:   {min_duration: 500ms, min_rms: 0.01}
+  - no_error
+```
+
+Rules the parser enforces: no endpoints, keys, model or voice names, and
+only canonical event names (`agent.audio.started`, never a vendor's
+`response.audio.delta`). Steps: `send_audio`, `send_text`, `commit`,
+`wait_for`, `wait_quiet`, `sleep`. Optional blocks: `transform` on a
+send_audio (resample, `g711u`, `snr_db`), top-level `faults` (network
+latency/jitter, client disconnect/slow reader) and `tools` (what the
+runner offers and answers).
+
+Oracles: `latency`, `no_error`, `event_exists`, `count`, `event_order`,
+`wer`, `cer`, `entities`, `text_match`, `audio`, `tool_calls`, `state`.
+Prefer the deterministic ones; there is no model judge yet, by design.
+
+Which events exist and who records them: `core/timeline/record.go`. The
+short version: `user.*` and `agent.audio.*` are observed by the runner on
+every target; `vad.*`, `agent.response.*`, `tts.*`, `asr.*` only when the
+target reports them (require `observe.vad` / `observe.response` if you
+assert on them).
+
+## 5. Point it at your own system
+
+Targets live in `targets.yaml`; credentials come from the environment.
+
+**Batch ASR, TTS or text/translation over HTTP** — usually no code:
+
+```yaml
+  my-asr:
+    adapter: generic-asr-http          # multipart file (+ model), JSON text
+    endpoint: http://asr.internal/v1/transcribe
+    config: {text_field: result.text, form.language: en}
+
+  my-tts:
+    adapter: generic-tts-http          # JSON input/model/voice, WAV or PCM back
+    endpoint: http://tts.internal/speak
+    config: {response: pcm, sample_rate: "24000", body.speaker: "anna"}
+
+  my-llm-translate:
+    adapter: generic-text-http         # any JSON shape via a body template
+    endpoint: http://llm.internal/v1/chat/completions
+    config:
+      body_template: '{"model":"x","messages":[{"role":"user","content":{{text}}}]}'
+      response_path: choices.0.message.content
+```
+
+**A realtime agent** — one of three routes:
+
+1. It speaks GPT-Live's protocol: use `adapter: openai-live` with your endpoint.
+2. It can speak the reference protocol (`adapter/canonical/wire`: JSON
+   control + binary PCM, ~10 message types): use `adapter: canonical`. This
+   is the smallest thing a service can implement to be fully observable
+   (VAD, response lifecycle, tools).
+3. It has its own protocol: write an adapter. `adapter/canonical` is the
+   template (~250 lines): dial, handshake, items ↔ messages, record the
+   events the target reports. Register it in `cmd/rteval/commands.go`.
+   Declare only the capabilities it truly has; scenarios that need more
+   will SKIP rather than lie.
+
+Then:
+
+```bash
+bin/rteval run scenarios/golden --target my-agent          # see what SKIPs; that is the capability gap
+bin/rteval targets                                          # confirm capabilities
+```
+
+Per-target knobs the runner honours in `config:`: `output_vad_threshold`
+(for services that stream silence), `silence_gap`, `state_url` (with
+`{session}`) for the state oracle.
+
+## 6. Paid targets
+
+Runs are free by default. A target marked `paid: true` is refused unless
+you pass `--paid`, and nothing in CI can reach one:
+
+```bash
+set -a; . ./.env; set +a                                    # OPENAI_API_KEY
+bin/rteval run scenarios/golden --target openai-live --paid
+scripts/save-results.sh                                     # archive into results/<date>/
+```
+
+Every real run reports `billed audio: N s`; today's whole validation cost
+well under a dollar. `results/README.md` holds the findings so far
+(GPT-Live's barge-in behaviour, the ASR noise cliff, TTS leading silence).
+
+## 7. In CI
+
+`.github/workflows/ci.yml` is the template: vet, `go test -race ./...`
+(unit, protocol, boundary and the golden suite against the mocks), then
+the CLI smoke. Gate pull requests on the mocks; run paid targets on a
+schedule and `compare` against the last archived summary.
+
+## What it does not do yet
+
+Reconnect handling, packet loss (needs WebRTC), server-side CPU/GPU
+samples, multi-turn user simulators, model-based judges, production
+traffic import. See `docs/implementation-plan.md`.
