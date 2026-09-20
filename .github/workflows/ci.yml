@@ -34,6 +34,9 @@ jobs:
           ./bin/rteval run scenarios/golden --target mock-live
           ./bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-live-duplex
           ./bin/rteval run scenarios/golden/basic-asr.yaml scenarios/golden/asr-telephony.yaml scenarios/golden/asr-noisy.yaml --target mock-asr
+          # Dropped fixtures become implicit scenarios.
+          ./bin/rteval run fixtures/transfer-request.wav fixtures/weather-sf.txt --target mock-asr
+          ./bin/rteval run fixtures/history-sf.wav fixtures/weather-sf.txt --target mock
           ./bin/rteval run scenarios/golden/basic-tts.yaml --target mock-tts
           ./bin/rteval run scenarios/golden/basic-translation.yaml --target mock-translate
           ./bin/rteval run scenarios/golden/basic-asr.yaml --target mock-asr --repeat 3

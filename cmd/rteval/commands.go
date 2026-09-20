@@ -103,7 +103,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	if err := checkPaid([]target.Config{tgt}, *paid); err != nil {
 		return usageErr(err)
 	}
-	scenarios, err := loadScenarios(paths)
+	in, err := loadInputs(paths)
 	if err != nil {
 		return usageErr(err)
 	}
@@ -112,7 +112,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	}
 
 	r := newRunner(*runsDir, *outputVAD, *verbose)
-	results := runAll(ctx, r, scenarios, []target.Config{tgt}, *repeat, *repeat == 1)
+	results := runAll(ctx, r, in, []target.Config{tgt}, *repeat, *repeat == 1)
 	if *repeat == 1 {
 		printSummary(os.Stdout, results)
 		return result.ExitCode(results)
@@ -162,7 +162,7 @@ func cmdMatrix(ctx context.Context, args []string) int {
 	if err := checkPaid(tgts, *paid); err != nil {
 		return usageErr(err)
 	}
-	scenarios, err := loadScenarios(paths)
+	in, err := loadInputs(paths)
 	if err != nil {
 		return usageErr(err)
 	}
@@ -171,7 +171,7 @@ func cmdMatrix(ctx context.Context, args []string) int {
 	}
 
 	r := newRunner(*runsDir, *outputVAD, *verbose)
-	results := runAll(ctx, r, scenarios, tgts, *repeat, false)
+	results := runAll(ctx, r, in, tgts, *repeat, false)
 	aggs := report.Build(results)
 	report.WriteMatrix(os.Stdout, aggs)
 	writeSummary(*runsDir, "matrix", aggs)
@@ -338,9 +338,14 @@ func newRunner(runsDir string, outputVAD float64, verbose bool) *functional.Runn
 // runAll executes scenarios × targets × repeat, target-major so a paid
 // target's sessions are contiguous. Per-run reports print only when asked
 // (single runs); aggregates are rendered by the caller.
-func runAll(ctx context.Context, r *functional.Runner, scenarios []*scenario.Scenario, tgts []target.Config, repeat int, printEach bool) []result.ScenarioResult {
+func runAll(ctx context.Context, r *functional.Runner, in *inputs, tgts []target.Config, repeat int, printEach bool) []result.ScenarioResult {
 	var results []result.ScenarioResult
 	for _, tgt := range tgts {
+		var caps capability.Set
+		if ad, err := r.Adapters.Get(tgt.Adapter); err == nil {
+			caps = ad.Capabilities()
+		}
+		scenarios := in.scenariosFor(caps, func(msg string) { fmt.Fprintf(os.Stderr, "SKIP  %s\n", msg) })
 		for _, sc := range scenarios {
 			for i := 0; i < repeat; i++ {
 				res, err := r.Run(ctx, sc, tgt)
@@ -371,9 +376,17 @@ func writeSummary(runsDir, kind string, aggs []report.Aggregate) {
 	fmt.Fprintf(os.Stdout, "\nsummary: %s\n", path)
 }
 
-// loadScenarios expands files and directories (non-recursive *.yaml/*.yml).
-func loadScenarios(paths []string) ([]*scenario.Scenario, error) {
-	var out []*scenario.Scenario
+// inputs are what run/matrix accept: scenario files and dropped fixtures
+// (.wav with an optional .txt reference beside it, or .txt alone), given
+// directly or found in directories (non-recursive). A fixture becomes an
+// implicit scenario for each target's capabilities.
+type inputs struct {
+	scenarios []*scenario.Scenario
+	fixtures  []string
+}
+
+func loadInputs(paths []string) (*inputs, error) {
+	in := &inputs{}
 	for _, p := range paths {
 		st, err := os.Stat(p)
 		if err != nil {
@@ -387,24 +400,53 @@ func loadScenarios(paths []string) ([]*scenario.Scenario, error) {
 				return nil, err
 			}
 			for _, e := range entries {
-				if ext := filepath.Ext(e.Name()); !e.IsDir() && (ext == ".yaml" || ext == ".yml") {
+				if !e.IsDir() {
 					files = append(files, filepath.Join(p, e.Name()))
 				}
 			}
 			sort.Strings(files)
 		}
 		for _, f := range files {
-			sc, err := scenario.Load(f)
-			if err != nil {
-				return nil, err
+			switch ext := strings.ToLower(filepath.Ext(f)); {
+			case ext == ".yaml" || ext == ".yml":
+				sc, err := scenario.Load(f)
+				if err != nil {
+					return nil, err
+				}
+				in.scenarios = append(in.scenarios, sc)
+			case ext == ".txt" && st.IsDir() && sidecarOf(f):
+				// The reference for a .wav next to it, not a fixture of its own.
+			case scenario.IsFixture(f):
+				in.fixtures = append(in.fixtures, f)
 			}
-			out = append(out, sc)
 		}
 	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("no scenarios found in %v", paths)
+	if len(in.scenarios)+len(in.fixtures) == 0 {
+		return nil, fmt.Errorf("no scenarios or fixtures (.yaml, .wav, .txt) found in %v", paths)
 	}
-	return out, nil
+	return in, nil
+}
+
+// sidecarOf reports whether a .txt sits next to a .wav of the same name.
+func sidecarOf(txt string) bool {
+	_, err := os.Stat(strings.TrimSuffix(txt, filepath.Ext(txt)) + ".wav")
+	return err == nil
+}
+
+// scenariosFor returns the explicit scenarios plus one implicit scenario
+// per fixture for a target's capabilities. Fixtures a target cannot take
+// are noted as skipped rather than treated as errors.
+func (in *inputs) scenariosFor(caps capability.Set, note func(string)) []*scenario.Scenario {
+	out := append([]*scenario.Scenario(nil), in.scenarios...)
+	for _, s := range in.fixtures {
+		sc, err := scenario.FromFixture(s, caps)
+		if err != nil {
+			note(strings.Replace(err.Error(), s, filepath.Base(s), 1))
+			continue
+		}
+		out = append(out, sc)
+	}
+	return out
 }
 
 // --- replay ---
@@ -533,6 +575,11 @@ func printResult(w io.Writer, res result.ScenarioResult) {
 			line += fmt.Sprintf("  count=%d", n)
 		} else if v, ok := o.Measured["value"].(float64); ok {
 			line += fmt.Sprintf("  %.3f", v)
+		}
+		if out, ok := o.Measured["output"].(string); ok && out != "" {
+			line += fmt.Sprintf("  %q", out)
+		} else if hyp, ok := o.Measured["hypothesis"].(string); ok && o.Outcome != result.PASS {
+			line += fmt.Sprintf("  heard %q", hyp)
 		}
 		if o.Reason != "" {
 			line += "  " + o.Reason

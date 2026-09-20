@@ -54,3 +54,29 @@ func TestTextMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestTranscript(t *testing.T) {
+	recs := []timeline.Record{
+		{Kind: timeline.KindEvent, Name: timeline.ASRPartial, Attributes: map[string]any{"text": "What is"}},
+		{Kind: timeline.KindEvent, Name: timeline.ASRPartial, Attributes: map[string]any{"text": " the weather"}},
+	}
+	build := func(doc string) oracle.Oracle {
+		var d scenario.Oracle
+		yaml.Unmarshal([]byte(doc), &d)
+		o, err := newTranscript(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}
+	r := build("transcript: {event: asr.partial}").Evaluate(oracle.Input{Records: recs})
+	if r.Outcome != result.PASS || r.Measured["output"] != "What is the weather" {
+		t.Errorf("%+v", r)
+	}
+	if r := build("transcript").Evaluate(oracle.Input{Records: recs}); r.Outcome != result.FAIL {
+		t.Errorf("asr.final absent should FAIL: %+v", r)
+	}
+	if r := build("transcript: {optional: true}").Evaluate(oracle.Input{}); r.Outcome != result.PASS {
+		t.Errorf("optional should PASS: %+v", r)
+	}
+}

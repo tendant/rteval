@@ -27,8 +27,11 @@ import (
 // Kind is the oracle kind.
 const Kind = "text_match"
 
-// Register adds the oracle to r.
-func Register(r *oracle.Registry) { r.Register(Kind, New) }
+// Register adds the text oracles to r.
+func Register(r *oracle.Registry) {
+	r.Register(Kind, New)
+	r.Register(KindTranscript, newTranscript)
+}
 
 type params struct {
 	Expect string `yaml:"expect"`
@@ -96,5 +99,53 @@ func (o *Oracle) Evaluate(in oracle.Input) result.OracleResult {
 	}
 	res.Outcome = result.FAIL
 	res.Reason = fmt.Sprintf("%s mismatch: got %q, expected %q", o.p.Mode, got, o.p.Expect)
+	return res
+}
+
+// --- transcript ---
+
+// KindTranscript is the oracle that surfaces the text a target produced
+// (transcript, translation, or the agent's own words when the target
+// reports them). It PASSes when the event exists and puts the text in
+// Measured["output"]; with `optional: true` it never fails, so a report can
+// show what was heard without asserting on it.
+const KindTranscript = "transcript"
+
+type transcriptParams struct {
+	Event    string `yaml:"event"`
+	Optional bool   `yaml:"optional"`
+}
+
+type transcript struct{ p transcriptParams }
+
+func newTranscript(decl scenario.Oracle) (oracle.Oracle, error) {
+	var p transcriptParams
+	if err := decl.Decode(&p); err != nil {
+		return nil, err
+	}
+	if p.Event == "" {
+		p.Event = timeline.ASRFinal
+	}
+	if !timeline.KnownEvents[p.Event] {
+		return nil, fmt.Errorf("event: %q is not a canonical event", p.Event)
+	}
+	return &transcript{p: p}, nil
+}
+
+func (o *transcript) Name() string { return "transcript(" + o.p.Event + ")" }
+
+func (o *transcript) Evaluate(in oracle.Input) result.OracleResult {
+	res := result.OracleResult{Name: o.Name(), Outcome: result.PASS, Measured: map[string]any{}}
+	text, ok := asr.Hypothesis(in.Records, "concat", o.p.Event)
+	if !ok {
+		if o.p.Optional {
+			res.Measured["output"] = ""
+			return res
+		}
+		res.Outcome = result.FAIL
+		res.Reason = "no " + o.p.Event + " produced"
+		return res
+	}
+	res.Measured["output"] = strings.Join(strings.Fields(text), " ")
 	return res
 }

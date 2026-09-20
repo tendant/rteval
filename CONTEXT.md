@@ -56,6 +56,13 @@ reproducibly. Speech fixtures come from TTS; tone fixtures exist only for
 the mocks.
 _Avoid_: sample (reserved for the timeline), clip, recording, input file
 
+**Implicit scenario**:
+A scenario derived from a dropped fixture and the target's capabilities
+when no YAML is given: a `.wav` is transcribed or spoken to the agent, a
+`.txt` beside it is the reference, a `.txt` alone is synthesised,
+translated or said. Budgets are defaults; write a scenario to own them.
+_Avoid_: auto test, quick test, smoke (that is a load profile)
+
 **Transform**:
 A degradation declared on a send-audio step and applied at send time:
 resampling, a codec round trip, noise at a signal-to-noise ratio. The audio

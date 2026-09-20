@@ -22,6 +22,11 @@ timelines, oracles, and results are canonical.
 make build            # bin/rteval, bin/rteval-testtarget
 make mock             # in one terminal: the in-repo mock live agent on :9000
 
+# Just drop a file. A .wav is transcribed or spoken to the agent; a .txt
+# beside it is the reference; a .txt alone is synthesised, translated or said.
+bin/rteval run fixtures/transfer-request.wav --target mock-asr
+bin/rteval run my-samples/ --target openai-live --paid
+
 bin/rteval targets
 bin/rteval run scenarios/golden --target mock              # reference protocol
 bin/rteval run scenarios/golden --target mock-live         # GPT-Live-shaped protocol; lifecycle scenario SKIPs

@@ -3,6 +3,32 @@
 A walkthrough of what works today, from the free mocks to your own systems.
 Terms are defined in [`CONTEXT.md`](../CONTEXT.md).
 
+## 0. Just drop a file
+
+No YAML needed for the common case. `rteval run` takes fixtures directly and
+derives a scenario from the file and the target's capabilities:
+
+```bash
+bin/rteval run order.wav --target openai-transcribe --paid
+PASS  order -> openai-transcribe
+  ok    transcript(asr.final)  "Transfer $1,520.35 to account 493817."
+  ok    wer(< 0.200)  0.000           # because order.txt sat next to order.wav
+  ok    entities(2 expected)  0.000   # $1,520.35 and 493817, extracted from the reference
+```
+
+| You drop | Against | You get |
+|---|---|---|
+| `x.wav` | a recogniser | the transcript; with `x.txt` beside it, WER and entity fidelity |
+| `x.wav` | a live agent | response latency, the reply audio, what the agent heard |
+| `x.txt` | a TTS engine | time to first audio, audio sanity (duration, silence, clipping) |
+| `x.txt` | a translator | the translation, with numbers/IDs checked for fidelity |
+| `x.txt` | a text-capable agent | response latency and the reply audio |
+
+A directory works too: every `.wav`/`.txt` in it becomes a run, and files
+the target cannot take are skipped with a note. Default budgets are
+generous (3 s to reply, WER < 0.2); when you want your own, write the
+scenario — section 4.
+
 ## 1. Build and run the free suite
 
 ```bash
