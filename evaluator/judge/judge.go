@@ -148,7 +148,8 @@ func (o *judgeOracle) Evaluate(in oracle.Input) result.OracleResult {
 }
 
 // stored returns this oracle's verdict from the artifact's result.json, if
-// a judge produced one when the run was made.
+// a judge produced one when the run was made for the same question (the
+// same prompt_sha: a reworded rubric is a different question).
 func (o *judgeOracle) stored(runDir string) (result.OracleResult, bool) {
 	if runDir == "" {
 		return result.OracleResult{}, false
@@ -162,7 +163,7 @@ func (o *judgeOracle) stored(runDir string) (result.OracleResult, bool) {
 		return result.OracleResult{}, false
 	}
 	for _, r := range prev.Oracles {
-		if r.Name == o.Name() && r.Measured["verdict"] != nil {
+		if r.Name == o.Name() && r.Measured["verdict"] != nil && r.Measured["prompt_sha"] == o.PromptSHA() {
 			return r, true
 		}
 	}

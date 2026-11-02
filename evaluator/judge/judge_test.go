@@ -111,6 +111,11 @@ func TestJudgeSkipsAndReuses(t *testing.T) {
 	if r.Outcome != result.FAIL || r.Measured["reused"] != true || r.Reason != "no" {
 		t.Errorf("%+v", r)
 	}
+	// A reworded rubric is a different question: the old verdict is not reused.
+	other := build(t, "judge: {id: switched_city, rubric: 'Something else.'}")
+	if r := other.Evaluate(oracle.Input{Records: conversation(), RunDir: dir}); r.Outcome != result.SKIP {
+		t.Errorf("reworded rubric reused a verdict: %+v", r)
+	}
 }
 
 func TestBuildErrors(t *testing.T) {

@@ -58,4 +58,13 @@ oracles:
       occurrence: first
       metric: response_latency_ms
 
+  # Advisory, answered only with --judge: the agent actually followed the
+  # correction rather than mentioning New York in passing.
+  - judge:
+      id: followed_correction
+      rubric: >
+        After the user asks about New York instead, the agent's next answer
+        is about the history of New York and does not continue with San
+        Francisco.
+
   - no_error

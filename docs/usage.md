@@ -85,8 +85,10 @@ runs/<id>/
 ```
 
 `bin/rteval replay runs/<id>` re-judges it offline — no target needed — so
-a failure found in CI can be examined anywhere, and oracle thresholds can
-be tuned against old artifacts.
+a failure found in CI can be examined anywhere. To tune thresholds or add
+oracles (a judge, say) against old artifacts, replay with the scenario as
+it is now: `bin/rteval replay runs/<id> --scenario <file>`. It must be the
+same scenario by name; it warns if the steps changed since the run.
 
 Read the timeline directly when a verdict surprises you:
 

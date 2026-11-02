@@ -50,6 +50,8 @@ jobs:
           # A disagreeing judge is advisory: re-judging the run reports it
           # and still exits 0.
           ./bin/rteval replay "$(ls -d runs/*/ | tail -1)" --judge mock-judge-fails
+          # A run can be judged with a scenario's current oracles.
+          ./bin/rteval replay "$(ls -d runs/*/ | tail -1)" --scenario scenarios/golden/dialog/booking-correction.yaml
           if ./bin/rteval run scenarios/golden/dialog/booking-correction.yaml --target mock-dialog-ignores; then
             echo "expected the ignored correction to FAIL" && exit 1
           fi

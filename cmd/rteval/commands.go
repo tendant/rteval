@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
@@ -24,6 +25,7 @@ import (
 	"github.com/tendant/rteval/core/scenario"
 	"github.com/tendant/rteval/core/session"
 	"github.com/tendant/rteval/core/target"
+	"github.com/tendant/rteval/core/timeline"
 	"github.com/tendant/rteval/evaluator"
 	"github.com/tendant/rteval/evaluator/judge"
 	"github.com/tendant/rteval/report"
@@ -493,8 +495,9 @@ func cmdReplay(_ context.Context, args []string) int {
 	judgeName := fs.String("judge", "", "re-ask judge oracles with this target (default: reuse the stored verdicts)")
 	targetsPath := fs.String("targets", "targets.yaml", "targets file (for --judge)")
 	paid := fs.Bool("paid", false, "allow a judge target marked paid: true")
+	scenarioPath := fs.String("scenario", "", "judge with this scenario's oracles instead of the ones saved in the run (same scenario name)")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: rteval replay <run-dir>... [--judge NAME]")
+		fmt.Fprintln(os.Stderr, "usage: rteval replay <run-dir>... [--scenario FILE] [--judge NAME]")
 		fmt.Fprintln(os.Stderr, "re-evaluates the run's oracles from its saved timeline; no network unless --judge")
 		fs.PrintDefaults()
 	}
@@ -513,6 +516,12 @@ func cmdReplay(_ context.Context, args []string) int {
 			return usageErr(err)
 		}
 	}
+	var override *scenario.Scenario
+	if *scenarioPath != "" {
+		if override, err = scenario.Load(*scenarioPath); err != nil {
+			return usageErr(err)
+		}
+	}
 	reg := evaluator.DefaultRegistry()
 	var results []result.ScenarioResult
 	for _, dir := range dirs {
@@ -526,7 +535,7 @@ func cmdReplay(_ context.Context, args []string) int {
 			fmt.Fprintf(os.Stderr, "rteval: skipping %s: no %s (not a scenario run)\n", dir, artifact.RunFile)
 			continue
 		}
-		res, err := replay(reg, dir, jd)
+		res, err := replay(reg, dir, jd, override)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "rteval: %s: %v\n", dir, err)
 			results = append(results, result.ScenarioResult{Scenario: dir, Outcome: result.ERROR, Reason: err.Error()})
@@ -539,24 +548,65 @@ func cmdReplay(_ context.Context, args []string) int {
 	return result.ExitCode(results)
 }
 
-func replay(reg *oracle.Registry, dir string, jd oracle.Judge) (result.ScenarioResult, error) {
+// replay re-judges a run from its artifact. With override, the oracles
+// come from that scenario instead of the one saved in run.json: the way to
+// tune thresholds or add a judge against old runs. The override must be
+// the same scenario (by name); different steps mean the timeline came from
+// a different interaction, which is allowed but warned about.
+func replay(reg *oracle.Registry, dir string, jd oracle.Judge, override *scenario.Scenario) (result.ScenarioResult, error) {
 	d, recs, err := artifact.Open(dir)
 	if err != nil {
 		return result.ScenarioResult{}, err
 	}
-	oracles, err := reg.Build(d.Run.Scenario)
+	sc := d.Run.Scenario
+	if override != nil {
+		if override.Name != sc.Name {
+			return result.ScenarioResult{}, fmt.Errorf("--scenario is %q but the run is %q", override.Name, sc.Name)
+		}
+		saved, _ := json.Marshal(sc.Steps)
+		now, _ := json.Marshal(override.Steps)
+		if string(saved) != string(now) {
+			fmt.Fprintf(os.Stderr, "rteval: %s: warning: --scenario has different steps than the run; judging its timeline anyway\n", dir)
+		}
+		sc = override
+		backfillUserText(recs, filepath.Dir(override.Path))
+	}
+	oracles, err := reg.Build(sc)
 	if err != nil {
 		return result.ScenarioResult{}, err
 	}
 	ors := oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir, artifact.MediaDir), RunDir: dir, Judge: jd})
 	res := result.ScenarioResult{
-		Scenario: d.Run.Scenario.Name, Target: d.Run.Target.Name,
+		Scenario: sc.Name, Target: d.Run.Target.Name,
 		Outcome: result.Summarize(ors), Oracles: ors, RunDir: dir,
 	}
 	if !d.Run.Finished.IsZero() {
 		res.Duration = d.Run.Finished.Sub(d.Run.T0)
 	}
 	return res, nil
+}
+
+// backfillUserText gives user.audio.started events recorded before
+// fixtures' reference text was kept the text of the .txt beside the
+// fixture, resolved from the scenario directory, so judges see what the
+// user said in old runs too.
+func backfillUserText(recs []timeline.Record, base string) {
+	for i := range recs {
+		r := &recs[i]
+		if r.Kind != timeline.KindEvent || r.Name != timeline.UserAudioStarted || r.Attributes["text"] != nil {
+			continue
+		}
+		file, _ := r.Attributes["file"].(string)
+		if file == "" {
+			continue
+		}
+		if !filepath.IsAbs(file) {
+			file = filepath.Join(base, file)
+		}
+		if ref, err := os.ReadFile(strings.TrimSuffix(file, filepath.Ext(file)) + ".txt"); err == nil {
+			r.Attributes["text"] = strings.TrimSpace(string(ref))
+		}
+	}
 }
 
 // --- targets ---

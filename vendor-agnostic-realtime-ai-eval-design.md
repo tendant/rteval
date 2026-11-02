@@ -1001,8 +1001,11 @@ oracles:
 -   **Without `--judge`** a judge oracle SKIPs, so CI and the goldens stay
     free and deterministic.
 -   **Replay is offline.** `replay` reuses the verdict stored in the
-    artifact's `result.json`. `replay --judge NAME` asks again: the way
-    to check a new judge or prompt against old runs.
+    artifact's `result.json` when its prompt hash matches. `replay --judge
+    NAME` asks again: the way to check a new judge or prompt against old
+    runs. `replay --scenario FILE` judges an old run with that scenario's
+    current oracles (same scenario name; a warning if its steps changed),
+    so a judge can be added after the fact.
 -   **Identity.** Each verdict records the judge target, its model, the
     prompt version and `prompt_sha` (template plus rubric). Aggregates
     keep it per judge oracle, and `compare` warns when baseline and
@@ -1986,6 +1989,7 @@ rteval replay runs/01KXYZ...
 ``` bash
 rteval run scenarios/golden/dialog --target staging --judge judge-openai --paid
 rteval replay runs/01KXYZ... --judge judge-openai --paid   # re-judge an old run
+rteval replay runs/01KXYZ... --scenario scenario.yaml      # with today's oracles
 ```
 
 The CLI should print useful immediate results and always produce
