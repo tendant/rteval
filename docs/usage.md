@@ -3,6 +3,25 @@
 A walkthrough of what works today, from the free mocks to your own systems.
 Terms are defined in [`CONTEXT.md`](../CONTEXT.md).
 
+## Shortcuts: `make`
+
+`make` alone lists everything. The common cases need no flags; the mock
+starts and stops by itself when nothing is listening on :9000:
+
+```bash
+make check                 # vet + race tests, before committing
+make golden                # the free golden suite against the mock
+make run SCENARIOS=scenarios/golden/barge-in-basic.yaml TARGET=mock-live REPEAT=5
+make matrix TARGETS=mock,mock-live,mock-slow-stop          # + HTML report
+make bench                 # smoke benchmark, mock vs mock-slow, + HTML report
+make bench-paid            # billed: GPT-Live latency benchmark, archived to results/, + report
+make report                # HTML report of the newest result (or IN=path)
+```
+
+`PAID=1` allows paid targets in `run`, `matrix` and `bench` and loads API
+keys from `.env`; `bench-paid` always does. The sections below show the
+underlying `bin/rteval` commands and every flag.
+
 ## 0. Just drop a file
 
 No YAML needed for the common case. `rteval run` takes fixtures directly and
