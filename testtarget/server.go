@@ -90,7 +90,8 @@ func (w *World) StateHandler() http.Handler {
 
 // Handler returns a mux serving the reference protocol at "/", the
 // GPT-Live imitation at "/live", and the batch ASR, TTS and translation
-// imitations at "/asr", "/tts" and "/translate".
+// imitations at "/asr", "/tts" and "/translate", and a model judge at
+// "/judge".
 func Handler(cfg Config, logf func(string, ...any)) http.Handler {
 	mux := http.NewServeMux()
 	srv := New(cfg)
@@ -99,6 +100,7 @@ func Handler(cfg Config, logf func(string, ...any)) http.Handler {
 	mux.Handle("/asr", ASRServer{})
 	mux.Handle("/tts", TTSServer{})
 	mux.Handle("/translate", TranslateServer{})
+	mux.Handle("/judge", &JudgeServer{})
 	mux.Handle("/live", &LiveServer{Config: cfg, Logf: logf})
 	mux.Handle("/", srv)
 	return mux

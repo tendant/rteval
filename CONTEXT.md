@@ -222,8 +222,21 @@ model-based. Deterministic oracles come first.
 _Avoid_: check, assertion, validator, evaluator (the Go packages), test
 
 **Judge**:
-A model-based oracle. Versioned, never the only gate on correctness.
+A model-based oracle: a rubric answered by a judge target the run
+chooses, never by a model the scenario names. Versioned by prompt and
+model, advisory unless the scenario makes it blocking.
 _Avoid_: LLM judge (as the general term), grader, rater
+
+**Judge target**:
+The target that answers judge oracles for a run (`--judge`): any adapter
+that takes and returns text.
+_Avoid_: judge model (the model is the target's configuration), evaluator
+
+**Advisory**:
+An oracle result that is reported but does not decide the run's outcome
+or exit code; a judge's by default. An advisory FAIL is something to
+review, not a failure.
+_Avoid_: warning, soft fail, non-blocking (as a noun)
 
 **Reference**:
 The expected text an output is compared against, written the way the

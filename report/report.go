@@ -26,6 +26,10 @@ type Aggregate struct {
 	Metrics metrics.Set    `json:"metrics,omitempty"`
 	RunDirs []string       `json:"run_dirs,omitempty"`
 	Reasons []string       `json:"reasons,omitempty"`
+	// Judges records, per judge oracle, the identity of the judge that
+	// answered it ("target model prompt_sha"), so compare can tell a
+	// changed judge from a changed agent.
+	Judges map[string]string `json:"judges,omitempty"`
 }
 
 // Build groups results by (scenario, target) in first-seen order and
@@ -53,6 +57,14 @@ func Build(results []result.ScenarioResult) []Aggregate {
 		}
 		if r.Reason != "" && (r.Outcome == result.FAIL || r.Outcome == result.ERROR) {
 			a.Reasons = append(a.Reasons, r.Reason)
+		}
+		for _, o := range r.Oracles {
+			if sha, _ := o.Measured["prompt_sha"].(string); sha != "" {
+				if a.Judges == nil {
+					a.Judges = map[string]string{}
+				}
+				a.Judges[o.Name] = fmt.Sprintf("%v %v %s", o.Measured["judge"], o.Measured["model"], sha)
+			}
 		}
 		c := collectors[key]
 		for name, vs := range r.MetricValues() {

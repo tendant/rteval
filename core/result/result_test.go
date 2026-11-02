@@ -45,3 +45,13 @@ func TestExitCode(t *testing.T) {
 		}
 	}
 }
+
+func TestSummarizeIgnoresAdvisory(t *testing.T) {
+	got := Summarize([]OracleResult{{Outcome: PASS}, {Outcome: FAIL, Advisory: true}, {Outcome: ERROR, Advisory: true}})
+	if got != PASS {
+		t.Errorf("got %s", got)
+	}
+	if Summarize([]OracleResult{{Outcome: FAIL}, {Outcome: PASS, Advisory: true}}) != FAIL {
+		t.Error("a non-advisory FAIL still fails")
+	}
+}

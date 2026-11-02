@@ -96,24 +96,8 @@ func (e *executor) seenSince(from int, event string) bool {
 	return false
 }
 
-// agentText joins the agent.text recorded since index from. Non-final
-// pieces are streaming fragments that may split words ("San Fran" +
-// "cisco"), so they are concatenated as is; a final piece is a whole
-// segment and is followed by a space.
-func (e *executor) agentText(from int) string {
-	var b strings.Builder
-	for _, r := range e.rec.Since(from) {
-		if r.Kind != timeline.KindEvent || r.Name != timeline.AgentText {
-			continue
-		}
-		t, _ := r.Attributes["text"].(string)
-		b.WriteString(t)
-		if final, _ := r.Attributes["final"].(bool); final {
-			b.WriteByte(' ')
-		}
-	}
-	return strings.Join(strings.Fields(b.String()), " ")
-}
+// agentText joins the agent.text recorded since index from.
+func (e *executor) agentText(from int) string { return timeline.JoinAgentText(e.rec.Since(from)) }
 
 // match returns the first reply that matches said and has not reached
 // its max, or nil.

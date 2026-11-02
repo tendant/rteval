@@ -45,6 +45,21 @@ targets:
     config:
       state_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}state?session={session}
 
+  # Model judges (design §16): chosen per run with --judge, never in a
+  # scenario. The mock answers with the verdict its query asks for.
+  mock-judge:
+    adapter: generic-text-http
+    transport: http
+    endpoint: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}judge
+    config:
+      role: text
+  mock-judge-fails:
+    adapter: generic-text-http
+    transport: http
+    endpoint: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}judge?verdict=fail
+    config:
+      role: text
+
   # Same server, tuned to interrupt slowly. Expected to FAIL barge-in-*.
   mock-slow-stop:
     adapter: canonical
@@ -144,3 +159,17 @@ targets:
       # Keep answers self-contained: in client-delegation mode a lookup
       # question makes the model say "let me check" and stop.
       instructions: "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something."
+
+  # A real judge. Needs OPENAI_API_KEY and --paid. Temperature 0 keeps
+  # verdicts as repeatable as the model allows; the model name is recorded
+  # with each verdict so compare can tell a changed judge from a changed agent.
+  judge-openai:
+    adapter: generic-text-http
+    transport: http
+    paid: true
+    endpoint: https://api.openai.com/v1/chat/completions
+    config:
+      api_key: ${OPENAI_API_KEY}
+      role: text
+      body_template: '{"model":"gpt-4o-mini","temperature":0,"messages":[{"role":"user","content":{{text}}}]}'
+      response_path: choices.0.message.content

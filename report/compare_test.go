@@ -77,3 +77,21 @@ func TestLoadAggregates(t *testing.T) {
 		t.Error("missing path should fail")
 	}
 }
+
+func TestCompareJudges(t *testing.T) {
+	b := agg("dialog", "x", result.PASS, map[string][]float64{"judge_switched": {1, 1, 1, 1}})
+	b.Judges = map[string]string{"judge(switched)": "judge-a gpt-4o-mini abc123"}
+	c := agg("dialog", "x", result.PASS, map[string][]float64{"judge_switched": {1, 0, 1, 0}})
+	c.Judges = map[string]string{"judge(switched)": "judge-a gpt-4o-mini def456"}
+	cmp := Compare([]Aggregate{b}, []Aggregate{c}, 0.1)
+	if cmp.Regressed != 1 || len(cmp.Warnings) != 1 || !strings.Contains(cmp.Warnings[0], "different judge") {
+		t.Fatalf("regressed=%d warnings=%v rows=%+v", cmp.Regressed, cmp.Warnings, cmp.Rows)
+	}
+	var buf bytes.Buffer
+	WriteComparison(&buf, cmp)
+	for _, want := range []string{"pass rate 1", "pass rate 0.5", "-50.0%", "warning:"} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, buf.String())
+		}
+	}
+}

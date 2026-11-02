@@ -972,6 +972,46 @@ Use when deterministic state/reference evaluation is insufficient.
 Model judges must be versioned and should not initially be the only
 blocking correctness gate.
 
+``` yaml
+oracles:
+  - judge:
+      id: switched_city            # verdict metric: judge_switched_city (1/0)
+      rubric: >
+        After the user's correction, the agent talks about New York and
+        does not carry on about San Francisco.
+      blocking: false              # default: advisory
+```
+
+-   **The judge is a target.** The run chooses it with `--judge NAME`,
+    a target in the targets file (typically `generic-text-http` against
+    a chat endpoint, `temperature: 0`). Scenarios name no model. A paid
+    judge needs `--paid`, like any paid target. The adapter must take
+    and return text.
+-   **What it reads** is the run's conversation from the timeline: each
+    user input (the text sent, or a speech fixture's reference `.txt`,
+    recorded as `text` on `user.audio.started`; otherwise `[audio]`)
+    and the joined `agent.text` that follows it. The prompt is fixed and
+    versioned in code (`judge-v1`). It asks for
+    `{"verdict": "pass"|"fail", "score": 0..1, "reason": ...}`. An
+    answer without that object is an ERROR for the oracle.
+-   **Advisory by default.** Advisory oracle results are recorded and
+    printed (`(advisory)`, counted as "advisory FAIL/ERROR to review" in
+    the summary) but never change the scenario's outcome or exit code.
+    `blocking: true` makes the verdict count; the goldens use none.
+-   **Without `--judge`** a judge oracle SKIPs, so CI and the goldens stay
+    free and deterministic.
+-   **Replay is offline.** `replay` reuses the verdict stored in the
+    artifact's `result.json`. `replay --judge NAME` asks again: the way
+    to check a new judge or prompt against old runs.
+-   **Identity.** Each verdict records the judge target, its model, the
+    prompt version and `prompt_sha` (template plus rubric). Aggregates
+    keep it per judge oracle, and `compare` warns when baseline and
+    candidate were judged differently. Judge metrics are compared on
+    their mean (the pass rate), not p95.
+
+Deferred: majority over several judge samples, judging audio rather than
+text, and human review.
+
 ### Human oracle
 
 Preserve artifacts for later review of naturalness, awkward pauses,
@@ -1671,6 +1711,9 @@ identity (§37).
 
 WER/CER/entity fidelity are implemented in Go (Levenshtein is trivial);
 Python is reserved for metrics that genuinely need the ML ecosystem.
+Model judges are not Python evaluators: a judge is one HTTP call to a
+model, made through a judge target (§16), so endpoints, keys, paid
+gating and redaction reuse the target machinery.
 
 ------------------------------------------------------------------------
 
@@ -1938,6 +1981,11 @@ rteval compare \
 
 ``` bash
 rteval replay runs/01KXYZ...
+```
+
+``` bash
+rteval run scenarios/golden/dialog --target staging --judge judge-openai --paid
+rteval replay runs/01KXYZ... --judge judge-openai --paid   # re-judge an old run
 ```
 
 The CLI should print useful immediate results and always produce

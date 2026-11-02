@@ -53,6 +53,8 @@ type Options struct {
 	// between sentences depends on the target, so a target may override
 	// it with config key "turn_quiet".
 	TurnQuiet time.Duration
+	// Judge, when set, is given to oracles (judge oracles SKIP without it).
+	Judge oracle.Judge
 	// Versions is recorded in run.json (e.g. rteval version).
 	Versions map[string]string
 	// Sink, when set, receives every timeline record of every run as it is
@@ -228,7 +230,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	}
 
 	recs := rec.Records()
-	res.Oracles = oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir.Path, artifact.MediaDir), RunDir: dir.Path})
+	res.Oracles = oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir.Path, artifact.MediaDir), RunDir: dir.Path, Judge: opts.Judge})
 	res.Outcome = result.Summarize(res.Oracles)
 	var infra error
 	if stepErr != nil {
@@ -435,7 +437,7 @@ func (e *executor) sendText(ctx context.Context, text string) error {
 	e.cursor = e.rec.Len()
 	e.inputIdx = e.cursor
 	e.lastInputEnd = time.Now()
-	e.rec.Event(timeline.UserTextSent, timeline.WithSession(e.sid), timeline.WithAttr("chars", len(text)))
+	e.rec.Event(timeline.UserTextSent, timeline.WithSession(e.sid), timeline.WithAttr("chars", len(text)), timeline.WithAttr("text", text))
 	if err := e.sess.Send(ctx, &stream.Text{Role: stream.RoleUser, Text: text, Final: true}); err != nil {
 		return stepError{err}
 	}
@@ -479,6 +481,11 @@ func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error 
 		timeline.WithAttr("sample_rate", format.SampleRate)}
 	if !transform.IsZero() {
 		opts = append(opts, timeline.WithAttr("transform", transform.String()))
+	}
+	// A speech fixture's reference text (the .txt beside it) says what the
+	// user said, for judges and for reading the timeline.
+	if ref, err := os.ReadFile(strings.TrimSuffix(path, filepath.Ext(path)) + ".txt"); err == nil {
+		opts = append(opts, timeline.WithAttr("text", strings.TrimSpace(string(ref))))
 	}
 	e.rec.EventAt(start, timeline.UserAudioStarted, opts...)
 

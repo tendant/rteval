@@ -4,6 +4,7 @@
 package oracle
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 	"sort"
@@ -22,6 +23,20 @@ type Input struct {
 	MediaDir string
 	// RunDir is the artifact directory; state oracles read state.json there.
 	RunDir string
+	// Judge, when set, is the model judge chosen for this run (--judge);
+	// judge oracles SKIP without one unless the artifact already holds
+	// their verdict (replay).
+	Judge Judge
+}
+
+// Judge asks a model one question and returns its answer (design §16).
+// It is backed by a target, so endpoints, models and keys stay in the
+// targets file.
+type Judge interface {
+	// Identity names the judge for execution identity: at least "target",
+	// and "model" when known.
+	Identity() map[string]string
+	Ask(ctx context.Context, prompt string) (string, error)
 }
 
 // MediaPath returns the path of a media file such as "output.wav", or ""

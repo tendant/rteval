@@ -65,4 +65,11 @@ oracles:
   - event_order:
       events: [user.reply, user.reply, tool.requested, tool.completed]
 
+  # Advisory: what phrase matching cannot see. Answered only with --judge.
+  - judge:
+      id: confirmed_corrected
+      rubric: >
+        The agent read the booking back before acting, applied the user's
+        change of time, and confirmed the booking at the corrected time.
+
   - no_error

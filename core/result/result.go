@@ -32,6 +32,10 @@ type OracleResult struct {
 	Outcome  Outcome        `json:"outcome"`
 	Measured map[string]any `json:"measured,omitempty"`
 	Reason   string         `json:"reason,omitempty"`
+	// Advisory results are recorded and reported but never decide the
+	// scenario's outcome (design §16: a model judge is advisory unless
+	// the scenario makes it blocking).
+	Advisory bool `json:"advisory,omitempty"`
 }
 
 // ScenarioResult is the verdict of one scenario executed against one target.
@@ -73,9 +77,13 @@ func (r ScenarioResult) MetricValues() map[string][]float64 {
 
 // Summarize folds oracle outcomes into a scenario outcome: any ERROR wins,
 // then any FAIL, otherwise PASS. An empty list is PASS (nothing asserted).
+// Advisory results are ignored.
 func Summarize(oracles []OracleResult) Outcome {
 	out := PASS
 	for _, o := range oracles {
+		if o.Advisory {
+			continue
+		}
 		switch o.Outcome {
 		case ERROR:
 			return ERROR

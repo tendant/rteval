@@ -46,7 +46,10 @@ jobs:
           if ./bin/rteval run scenarios/golden/tool-timeout.yaml --target mock-tools-retry; then
             echo "expected the duplicate action to FAIL" && exit 1
           fi
-          ./bin/rteval run scenarios/golden/dialog --target mock-dialog -v
+          ./bin/rteval run scenarios/golden/dialog --target mock-dialog --judge mock-judge -v
+          # A disagreeing judge is advisory: re-judging the run reports it
+          # and still exits 0.
+          ./bin/rteval replay "$(ls -d runs/*/ | tail -1)" --judge mock-judge-fails
           if ./bin/rteval run scenarios/golden/dialog/booking-correction.yaml --target mock-dialog-ignores; then
             echo "expected the ignored correction to FAIL" && exit 1
           fi

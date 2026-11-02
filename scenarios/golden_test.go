@@ -7,8 +7,8 @@ package scenarios
 import (
 	"context"
 	"io/fs"
-	"os"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,11 +24,12 @@ import (
 	"github.com/tendant/rteval/core/session"
 	"github.com/tendant/rteval/core/target"
 	"github.com/tendant/rteval/evaluator"
+	"github.com/tendant/rteval/evaluator/judge"
 	"github.com/tendant/rteval/runner/functional"
 	"github.com/tendant/rteval/testtarget"
 )
 
-func newRunner(t *testing.T) *functional.Runner {
+func newRunner(t *testing.T, judgeURL ...string) *functional.Runner {
 	t.Helper()
 	ad := session.NewRegistry()
 	ad.Register(asrhttp.Adapter{})
@@ -36,8 +37,21 @@ func newRunner(t *testing.T) *functional.Runner {
 	ad.Register(openailive.Adapter{})
 	ad.Register(texthttp.Adapter{})
 	ad.Register(ttshttp.Adapter{})
-	return &functional.Runner{Adapters: ad, Oracles: evaluator.DefaultRegistry(),
+	r := &functional.Runner{Adapters: ad, Oracles: evaluator.DefaultRegistry(),
 		Opts: functional.Options{RunsDir: filepath.Join(t.TempDir(), "runs"), Logf: t.Logf}}
+	if len(judgeURL) > 0 {
+		jd, err := judge.NewClient(texthttp.Adapter{}, target.Config{Name: "mock-judge", Adapter: texthttp.Name, Endpoint: judgeURL[0], Config: map[string]string{"role": "text"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Opts.Judge = jd
+	}
+	return r
+}
+
+// judgeURL is the mock judge next to the mock target at base (ws URL).
+func judgeURL(base, query string) string {
+	return "http" + strings.TrimPrefix(base, "ws") + "/judge" + query
 }
 
 // mockBase starts one server exposing both protocols and returns its ws URL.
@@ -155,7 +169,7 @@ func TestGolden(t *testing.T) {
 		"mock-translate":   skip(append(append(append(agent, tools...), asr...), "basic-tts")...),
 	}
 	base := mockBase(t)
-	r := newRunner(t)
+	r := newRunner(t, judgeURL(base, ""))
 	for name, tgt := range targets(base) {
 		for _, sc := range loadGoldens(t) {
 			// Dialog scenarios need a confirm-first agent; mock-dialog
@@ -233,6 +247,45 @@ func TestGoldenCatchesRegressions(t *testing.T) {
 					t.Errorf("%s should not FAIL: %s", o.Name, o.Reason)
 				}
 			}
+		})
+	}
+}
+
+// TestJudgeIsAdvisory: a judge that disagrees, or answers nonsense, is
+// reported but does not change the outcome of a scenario whose blocking
+// oracles pass; without a judge the oracle SKIPs.
+func TestJudgeIsAdvisory(t *testing.T) {
+	base := mockBase(t)
+	sc, err := scenario.Load(filepath.Join("golden", "dialog", "booking-correction.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tgt := targets(base)["mock-dialog"]
+	for _, c := range []struct {
+		query string
+		judge result.Outcome
+	}{{"", result.PASS}, {"?verdict=fail", result.FAIL}, {"?garbage=true", result.ERROR}, {"none", result.SKIP}} {
+		t.Run(c.query, func(t *testing.T) {
+			r := newRunner(t, judgeURL(base, c.query))
+			if c.query == "none" {
+				r = newRunner(t)
+			}
+			res, err := r.Run(context.Background(), sc, tgt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Outcome != result.PASS {
+				t.Fatalf("scenario %s (%s), want PASS", res.Outcome, res.Reason)
+			}
+			for _, o := range res.Oracles {
+				if o.Name == "judge(confirmed_corrected)" {
+					if o.Outcome != c.judge || !o.Advisory {
+						t.Errorf("judge %s advisory=%v (%s), want %s", o.Outcome, o.Advisory, o.Reason, c.judge)
+					}
+					return
+				}
+			}
+			t.Error("no judge oracle in the result")
 		})
 	}
 }

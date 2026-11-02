@@ -25,6 +25,7 @@ import (
 	"github.com/tendant/rteval/core/session"
 	"github.com/tendant/rteval/core/target"
 	"github.com/tendant/rteval/evaluator"
+	"github.com/tendant/rteval/evaluator/judge"
 	"github.com/tendant/rteval/report"
 	"github.com/tendant/rteval/runner/functional"
 	"github.com/tendant/rteval/runner/load"
@@ -79,6 +80,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	paid := fs.Bool("paid", false, "allow targets marked paid: true in the targets file (they bill per run)")
 	repeat := fs.Int("repeat", 1, "run each scenario this many times and report percentiles")
 	verbose := fs.Bool("v", false, "log step progress")
+	judgeName := fs.String("judge", "", "target that answers judge oracles (none: they SKIP)")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval run <scenario.yaml|dir>... --target NAME [flags]")
 		fs.PrintDefaults()
@@ -103,6 +105,10 @@ func cmdRun(ctx context.Context, args []string) int {
 	if err := checkPaid([]target.Config{tgt}, *paid); err != nil {
 		return usageErr(err)
 	}
+	jd, err := judgeFor(tf, *judgeName, *paid)
+	if err != nil {
+		return usageErr(err)
+	}
 	in, err := loadInputs(paths)
 	if err != nil {
 		return usageErr(err)
@@ -112,6 +118,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	}
 
 	r := newRunner(*runsDir, *outputVAD, *verbose)
+	r.Opts.Judge = jd
 	results := runAll(ctx, r, in, []target.Config{tgt}, *repeat, *repeat == 1)
 	if *repeat == 1 {
 		printSummary(os.Stdout, results)
@@ -134,6 +141,7 @@ func cmdMatrix(ctx context.Context, args []string) int {
 	paid := fs.Bool("paid", false, "allow targets marked paid: true (they bill per run)")
 	repeat := fs.Int("repeat", 1, "run each scenario this many times per target")
 	verbose := fs.Bool("v", false, "log step progress")
+	judgeName := fs.String("judge", "", "target that answers judge oracles (none: they SKIP)")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval matrix <scenario.yaml|dir>... --targets a,b,c [flags]")
 		fmt.Fprintln(os.Stderr, "runs every scenario against every target and prints outcome and metric tables")
@@ -162,6 +170,10 @@ func cmdMatrix(ctx context.Context, args []string) int {
 	if err := checkPaid(tgts, *paid); err != nil {
 		return usageErr(err)
 	}
+	jd, err := judgeFor(tf, *judgeName, *paid)
+	if err != nil {
+		return usageErr(err)
+	}
 	in, err := loadInputs(paths)
 	if err != nil {
 		return usageErr(err)
@@ -171,6 +183,7 @@ func cmdMatrix(ctx context.Context, args []string) int {
 	}
 
 	r := newRunner(*runsDir, *outputVAD, *verbose)
+	r.Opts.Judge = jd
 	results := runAll(ctx, r, in, tgts, *repeat, false)
 	aggs := report.Build(results)
 	report.WriteMatrix(os.Stdout, aggs)
@@ -319,6 +332,30 @@ func checkPaid(tgts []target.Config, allowed bool) error {
 	return fmt.Errorf("target(s) %s are marked paid; runs are free by default, pass --paid to bill them", strings.Join(paid, ", "))
 }
 
+// judgeFor builds the judge for --judge NAME (nil when name is empty). A
+// paid judge needs --paid like any paid target.
+func judgeFor(tf *target.File, name string, paid bool) (oracle.Judge, error) {
+	if name == "" {
+		return nil, nil
+	}
+	t, err := tf.Get(name)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkPaid([]target.Config{t}, paid); err != nil {
+		return nil, fmt.Errorf("judge: %w", err)
+	}
+	ad, err := adapters().Get(t.Adapter)
+	if err != nil {
+		return nil, err
+	}
+	c, err := judge.NewClient(ad, t)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
 func newRunner(runsDir string, outputVAD float64, verbose bool) *functional.Runner {
 	r := &functional.Runner{
 		Adapters: adapters(),
@@ -453,14 +490,28 @@ func (in *inputs) scenariosFor(caps capability.Set, note func(string)) []*scenar
 
 func cmdReplay(_ context.Context, args []string) int {
 	fs := newFlags("replay")
+	judgeName := fs.String("judge", "", "re-ask judge oracles with this target (default: reuse the stored verdicts)")
+	targetsPath := fs.String("targets", "targets.yaml", "targets file (for --judge)")
+	paid := fs.Bool("paid", false, "allow a judge target marked paid: true")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: rteval replay <run-dir>...")
-		fmt.Fprintln(os.Stderr, "re-evaluates the run's oracles from its saved timeline; no network")
+		fmt.Fprintln(os.Stderr, "usage: rteval replay <run-dir>... [--judge NAME]")
+		fmt.Fprintln(os.Stderr, "re-evaluates the run's oracles from its saved timeline; no network unless --judge")
+		fs.PrintDefaults()
 	}
 	dirs, err := parseInterspersed(fs, args)
 	if err != nil || len(dirs) == 0 {
 		fs.Usage()
 		return result.ExitUsage
+	}
+	var jd oracle.Judge
+	if *judgeName != "" {
+		tf, err := target.Load(*targetsPath)
+		if err != nil {
+			return usageErr(err)
+		}
+		if jd, err = judgeFor(tf, *judgeName, *paid); err != nil {
+			return usageErr(err)
+		}
 	}
 	reg := evaluator.DefaultRegistry()
 	var results []result.ScenarioResult
@@ -475,7 +526,7 @@ func cmdReplay(_ context.Context, args []string) int {
 			fmt.Fprintf(os.Stderr, "rteval: skipping %s: no %s (not a scenario run)\n", dir, artifact.RunFile)
 			continue
 		}
-		res, err := replay(reg, dir)
+		res, err := replay(reg, dir, jd)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "rteval: %s: %v\n", dir, err)
 			results = append(results, result.ScenarioResult{Scenario: dir, Outcome: result.ERROR, Reason: err.Error()})
@@ -488,7 +539,7 @@ func cmdReplay(_ context.Context, args []string) int {
 	return result.ExitCode(results)
 }
 
-func replay(reg *oracle.Registry, dir string) (result.ScenarioResult, error) {
+func replay(reg *oracle.Registry, dir string, jd oracle.Judge) (result.ScenarioResult, error) {
 	d, recs, err := artifact.Open(dir)
 	if err != nil {
 		return result.ScenarioResult{}, err
@@ -497,7 +548,7 @@ func replay(reg *oracle.Registry, dir string) (result.ScenarioResult, error) {
 	if err != nil {
 		return result.ScenarioResult{}, err
 	}
-	ors := oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir, artifact.MediaDir), RunDir: dir})
+	ors := oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir, artifact.MediaDir), RunDir: dir, Judge: jd})
 	res := result.ScenarioResult{
 		Scenario: d.Run.Scenario.Name, Target: d.Run.Target.Name,
 		Outcome: result.Summarize(ors), Oracles: ors, RunDir: dir,
@@ -566,7 +617,11 @@ func printResult(w io.Writer, res result.ScenarioResult) {
 		if o.Outcome != result.PASS {
 			mark = "  " + string(o.Outcome)
 		}
-		line := fmt.Sprintf("  %-5s %s", strings.TrimSpace(mark), o.Name)
+		name := o.Name
+		if o.Advisory {
+			name += " (advisory)"
+		}
+		line := fmt.Sprintf("  %-5s %s", strings.TrimSpace(mark), name)
 		if v, ok := o.Measured["value_ms"].(float64); ok {
 			line += fmt.Sprintf("  %.1fms", v)
 		} else if vs, ok := o.Measured["values_ms"].([]float64); ok {
@@ -593,9 +648,19 @@ func printResult(w io.Writer, res result.ScenarioResult) {
 
 func printSummary(w io.Writer, results []result.ScenarioResult) {
 	counts := map[result.Outcome]int{}
+	advisory := 0
 	for _, r := range results {
 		counts[r.Outcome]++
+		for _, o := range r.Oracles {
+			if o.Advisory && (o.Outcome == result.FAIL || o.Outcome == result.ERROR) {
+				advisory++
+			}
+		}
 	}
-	fmt.Fprintf(w, "\n%d scenario(s): %d PASS, %d FAIL, %d SKIP, %d ERROR\n",
+	fmt.Fprintf(w, "\n%d scenario(s): %d PASS, %d FAIL, %d SKIP, %d ERROR",
 		len(results), counts[result.PASS], counts[result.FAIL], counts[result.SKIP], counts[result.ERROR])
+	if advisory > 0 {
+		fmt.Fprintf(w, "; %d advisory FAIL/ERROR to review", advisory)
+	}
+	fmt.Fprintln(w)
 }

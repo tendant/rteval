@@ -24,6 +24,9 @@ type Comparison struct {
 	Tolerance  float64      `json:"tolerance"`
 	OnlyInBase []string     `json:"only_in_baseline,omitempty"`
 	OnlyInCand []string     `json:"only_in_candidate,omitempty"`
+	// Warnings note comparisons that may not mean what they seem, such as
+	// a judge oracle answered by a different judge or prompt.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // CompareRow is one metric of one (scenario, target).
@@ -41,6 +44,9 @@ type CompareRow struct {
 	// Verdict is "regressed", "improved" or "same" for the metric, judged on
 	// p95 against the tolerance. Outcome rows use the outcomes instead.
 	Verdict string `json:"verdict"`
+	// Stat is the statistic compared: "p95" (default, empty) or "mean"
+	// for judge verdicts, where the mean is the pass rate.
+	Stat string `json:"stat,omitempty"`
 	// For the synthetic "outcome" row.
 	BaseOutcome result.Outcome `json:"baseline_outcome,omitempty"`
 	CandOutcome result.Outcome `json:"candidate_outcome,omitempty"`
@@ -96,6 +102,11 @@ func Compare(baseline, candidate []Aggregate, tolerance float64) Comparison {
 			c.Improved++
 		}
 		c.Rows = append(c.Rows, row)
+		for name, bj := range b.Judges {
+			if dj, ok := d.Judges[name]; ok && dj != bj {
+				c.Warnings = append(c.Warnings, fmt.Sprintf("%s -> %s: %s was answered by a different judge (baseline %q, candidate %q)", sc, tg, name, bj, dj))
+			}
+		}
 		names := map[string]bool{}
 		for n := range b.Metrics {
 			names[n] = true
@@ -115,13 +126,20 @@ func Compare(baseline, candidate []Aggregate, tolerance float64) Comparison {
 				continue
 			}
 			row := CompareRow{Scenario: sc, Target: tg, Metric: n, BaseP50: bm.P50, BaseP95: bm.P95, CandP50: dm.P50, CandP95: dm.P95, Verdict: "same"}
+			bv, dv := bm.P95, dm.P95
+			if strings.HasPrefix(n, "judge_") {
+				// Verdicts are 1/0: their mean is the pass rate.
+				row.Stat = "mean"
+				bv, dv = bm.Mean, dm.Mean
+				row.BaseP50, row.BaseP95, row.CandP50, row.CandP95 = bv, bv, dv, dv
+			}
 			switch {
-			case bm.P95 == 0 && dm.P95 == 0:
+			case bv == 0 && dv == 0:
 				row.DeltaP95 = 0
-			case bm.P95 == 0:
+			case bv == 0:
 				row.DeltaP95 = 1e9
 			default:
-				row.DeltaP95 = (dm.P95 - bm.P95) / bm.P95
+				row.DeltaP95 = (dv - bv) / bv
 			}
 			worse := row.DeltaP95 > tolerance
 			better := row.DeltaP95 < -tolerance
@@ -220,6 +238,11 @@ func WriteComparison(w io.Writer, c Comparison) {
 		if r.DeltaP95 >= 1e9 {
 			delta = "+inf"
 		}
+		if r.Stat == "mean" {
+			fmt.Fprintf(w, "%-24s %-16s %-28s %-18s %-18s %-9s %s\n", r.Scenario, r.Target, r.Metric,
+				"pass rate "+num(r.BaseP50), "pass rate "+num(r.CandP50), delta, mark)
+			continue
+		}
 		fmt.Fprintf(w, "%-24s %-16s %-28s %-18s %-18s %-9s %s\n", r.Scenario, r.Target, r.Metric,
 			num(r.BaseP50)+"/"+num(r.BaseP95), num(r.CandP50)+"/"+num(r.CandP95), delta, mark)
 	}
@@ -228,6 +251,9 @@ func WriteComparison(w io.Writer, c Comparison) {
 	}
 	for _, s := range c.OnlyInCand {
 		fmt.Fprintf(w, "%-24s only in candidate\n", s)
+	}
+	for _, s := range c.Warnings {
+		fmt.Fprintf(w, "warning: %s\n", s)
 	}
 	fmt.Fprintf(w, "\n%d regressed, %d improved\n", c.Regressed, c.Improved)
 }
