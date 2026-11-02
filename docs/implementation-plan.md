@@ -203,6 +203,7 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 | Bench runner | done | `runner/bench`, `rteval bench`: pinned measurement settings, discarded warmup, seeded interleaving, TCP connect probe, first-turn breakdown (eot_detection, generation, first_text, connect) from the timeline; ERROR and lagged sessions invalidate (exit 2) |
 | Statistics | done | median with 95% percentile bootstrap (2000 resamples, seeded); difference vs the first target; verdict needs the interval to exclude 0 and the difference to reach min_effect |
 | Compare over time | done | `bench.json` keeps raw values; `compare` tests medians when both sides have them, warns on a changed benchmark hash, measurement setting or client host |
+| HTML report | done | `rteval report`: self-contained page (inline CSS/SVG, no scripts) for a bench result (strip chart of sessions, median interval, verdicts) or any aggregates (summary, matrix, load, runs) |
 | Identical network conditions per target; server-side timing | pending | network shaping pairs with WebRTC |
 
 ## Baselines and regression (§37)

@@ -27,6 +27,7 @@ func init() {
 		{"bench", "run a benchmark: repeatable, comparable latency across targets", cmdBench},
 		{"load", "run a load profile (many virtual users) against one target", cmdLoad},
 		{"compare", "compare metrics of a baseline and a candidate run set", cmdCompare},
+		{"report", "write an HTML report of a benchmark, matrix, summary or run", cmdReport},
 		{"replay", "re-evaluate oracles from a saved run artifact", cmdReplay},
 		{"targets", "list configured targets and their capabilities", cmdTargets},
 		{"conform", "check an external bridge against the protocol", cmdConform},

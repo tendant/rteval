@@ -66,6 +66,8 @@ jobs:
           grep -Eq 'vs mock: \+2[0-9]{2}ms \[[^]]*\] slower' bench.txt
           b="$(ls -d runs/bench-smoke-* | tail -1)"
           ./bin/rteval compare --baseline "$b" --candidate "$b"
+          ./bin/rteval report "$b" && grep -q '<svg' "$b/report.html"
+          ./bin/rteval report "$(ls runs/matrix-*.json | head -1)"
           # Paid targets are refused without --paid, even inside a matrix.
           if ./bin/rteval matrix scenarios/golden/basic-asr.yaml --targets mock-asr,openai-transcribe; then
             echo "expected paid refusal" && exit 1

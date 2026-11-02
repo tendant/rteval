@@ -2094,8 +2094,13 @@ rteval replay runs/01KXYZ... --judge judge-openai --paid   # re-judge an old run
 rteval replay runs/01KXYZ... --scenario scenario.yaml      # with today's oracles
 ```
 
+``` bash
+rteval report runs/bench-voice-agent-latency-...   # self-contained HTML page
+```
+
 The CLI should print useful immediate results and always produce
-machine-readable artifacts.
+machine-readable artifacts; `report` renders any of them (benchmark,
+summary, matrix, load, run) as one offline HTML page for people.
 
 ------------------------------------------------------------------------
 

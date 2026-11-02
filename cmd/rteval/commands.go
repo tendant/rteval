@@ -389,6 +389,59 @@ func cmdBench(ctx context.Context, args []string) int {
 	return b.ExitCode
 }
 
+// --- report ---
+
+func cmdReport(_ context.Context, args []string) int {
+	fs := newFlags("report")
+	out := fs.String("out", "", "HTML file to write (default: report.html next to the input)")
+	title := fs.String("title", "", "page title (default from the input)")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval report <bench dir|bench.json|summary/matrix/load JSON|run dir> [--out FILE]")
+		fmt.Fprintln(os.Stderr, "writes a self-contained HTML page (no scripts, no external resources)")
+		fs.PrintDefaults()
+	}
+	paths, err := parseInterspersed(fs, args)
+	if err != nil {
+		return result.ExitUsage
+	}
+	if len(paths) != 1 {
+		fs.Usage()
+		return result.ExitUsage
+	}
+	src := paths[0]
+	in := report.HTMLInput{Title: *title, Source: src}
+	if in.Bench, err = report.LoadBench(src); err != nil {
+		return usageErr(err)
+	}
+	if in.Bench == nil {
+		if in.Aggs, err = report.LoadAggregates(src); err != nil {
+			return usageErr(err)
+		}
+	}
+	path := *out
+	if path == "" {
+		if st, err := os.Stat(src); err == nil && st.IsDir() {
+			path = filepath.Join(src, "report.html")
+		} else {
+			path = strings.TrimSuffix(src, filepath.Ext(src)) + ".html"
+		}
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return usageErr(err)
+	}
+	if err := report.WriteHTML(f, in); err != nil {
+		f.Close()
+		fmt.Fprintf(os.Stderr, "rteval: report: %v\n", err)
+		return result.ExitError
+	}
+	if err := f.Close(); err != nil {
+		return usageErr(err)
+	}
+	fmt.Println(path)
+	return result.ExitOK
+}
+
 // --- shared ---
 
 // checkPaid enforces "runs are free by default": every paid target needs

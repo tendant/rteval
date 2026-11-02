@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="generator" content="rteval">
+<title>{{.Title}}</title>
+<style>
+:root {
+  --bg: #fbfbfa; --panel: #ffffff; --text: #1c1c1e; --muted: #6b6b70; --line: #e3e3e1;
+  --pass: #1f7a4d; --pass-bg: #e6f4ec; --fail: #b42318; --fail-bg: #fdecea;
+  --error: #8a4b00; --error-bg: #fdf1df; --skip: #6b6b70; --skip-bg: #f0f0ee;
+  --s0: #2f6fdb; --s1: #d9480f; --s2: #2b8a3e; --s3: #9c36b5; --s4: #c2255c; --s5: #0b7285;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161618; --panel: #1e1e21; --text: #ececee; --muted: #9a9aa0; --line: #333338;
+    --pass: #5cc98f; --pass-bg: #17311f; --fail: #ff8a80; --fail-bg: #3a1a18;
+    --error: #f0b45c; --error-bg: #3a2a12; --skip: #9a9aa0; --skip-bg: #26262a;
+    --s0: #74a5ff; --s1: #ff9a5c; --s2: #6fd08a; --s3: #d08ae6; --s4: #ff7fae; --s5: #5fc8d8;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 26px; margin: 0 0 4px; letter-spacing: -0.01em; }
+h2 { font-size: 19px; margin: 40px 0 12px; }
+h3 { font-size: 15px; margin: 24px 0 4px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.sub { color: var(--muted); margin: 0 0 24px; font-size: 13px; }
+.note { color: var(--muted); font-size: 13px; margin: 0 0 8px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin: 12px 0; overflow-x: auto; }
+dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { color: var(--muted); font-weight: 500; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: none; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.muted { color: var(--muted); }
+.badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.outcome-pass { color: var(--pass); background: var(--pass-bg); }
+.outcome-fail { color: var(--fail); background: var(--fail-bg); }
+.outcome-error { color: var(--error); background: var(--error-bg); }
+.outcome-skip { color: var(--skip); background: var(--skip-bg); }
+.verdict-faster, .verdict-lower { color: var(--pass); background: var(--pass-bg); }
+.verdict-slower, .verdict-higher { color: var(--fail); background: var(--fail-bg); }
+.verdict-not-distinguishable, .verdict-too-few-runs { color: var(--skip); background: var(--skip-bg); }
+.warn { border-left: 3px solid var(--error); background: var(--error-bg); padding: 8px 12px; border-radius: 6px; margin: 8px 0; font-size: 14px; }
+svg.chart { width: 100%; max-width: 880px; height: auto; display: block; margin: 8px 0 4px; }
+svg .grid { stroke: var(--line); stroke-width: 1; }
+svg .tick { fill: var(--muted); font-size: 11px; }
+svg .label { fill: var(--text); font-size: 12px; }
+svg .band { opacity: 0.25; }
+svg .dot { opacity: 0.75; }
+svg .mid { stroke: var(--text); stroke-width: 2; }
+svg .p95 { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 2 2; }
+svg .s0 { fill: var(--s0); } svg .s1 { fill: var(--s1); } svg .s2 { fill: var(--s2); }
+svg .s3 { fill: var(--s3); } svg .s4 { fill: var(--s4); } svg .s5 { fill: var(--s5); }
+footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<main>
+<h1>{{.Title}}</h1>
+<p class="sub">Generated {{.Generated}} from <span class="mono">{{.Source}}</span></p>
+
+{{if .Bench}}
+<div class="panel"><dl>
+{{range .Header}}<dt>{{.K}}</dt><dd>{{.V}}</dd>
+{{end}}</dl></div>
+{{range .Bench.Warnings}}<div class="warn">{{.}}</div>{{end}}
+
+<h2>Targets</h2>
+<p class="note">The first target is the reference: every other target is compared with it. The connect probe is TCP connect time to the endpoint, sampled before the sessions, the network share of every figure.</p>
+<div class="panel"><table>
+<tr><th>Target</th><th>Adapter</th><th>Endpoint / command</th><th>Connect probe</th><th>Measurement settings</th></tr>
+{{range $i, $t := .TargetRows}}<tr><td><b>{{$t.Name}}</b>{{if eq $i 0}} <span class="badge outcome-skip">reference</span>{{end}}</td><td class="mono">{{$t.Adapter}}</td><td class="mono">{{$t.Where}}</td><td>{{$t.Probe}}</td><td class="mono">{{range $t.Measure}}{{.K}}={{.V}}<br>{{end}}</td></tr>
+{{end}}</table></div>
+{{end}}
+
+<h2>Outcomes</h2>
+<div class="panel"><table>
+<tr><th>Scenario</th>{{range .Targets}}<th>{{.}}</th>{{end}}</tr>
+{{range $i, $s := .Scenarios}}<tr><td class="mono">{{$s}}</td>{{range index $.Outcomes $i}}<td><span class="badge {{.Class}}">{{.Text}}</span></td>{{end}}</tr>
+{{end}}</table></div>
+{{if .Bench}}<p class="note">Outcomes are the scenarios' own checks. A FAIL is still a valid measurement: a barge-in that misses its budget has a latency.</p>{{end}}
+
+{{range .Sections}}
+<h2>{{.Scenario}}</h2>
+{{range .Metrics}}
+<h3>{{.Name}}</h3>
+{{if .Note}}<p class="note">{{.Note}}</p>{{end}}
+<div class="panel">
+{{.Chart}}
+<table>
+{{if $.Bench}}
+<tr><th>Target</th><th>n</th><th>Median</th><th>95% interval</th><th>p95</th><th>Min</th><th>Max</th><th>Difference</th><th>Verdict</th></tr>
+{{range .Rows}}<tr><td>{{.Target}}</td><td class="num">{{.N}}</td><td class="num"><b>{{.Median}}</b></td><td class="num">{{.Interval}}</td><td class="num">{{.P95}}</td><td class="num">{{.Min}}</td><td class="num">{{.Max}}</td>
+<td class="mono">{{if .Reference}}<span class="muted">reference</span>{{else}}{{.Versus}}{{end}}</td><td>{{if .Verdict}}<span class="badge {{.VerdictClass}}">{{.Verdict}}</span>{{end}}</td></tr>
+{{end}}
+{{else}}
+<tr><th>Target</th><th>n</th><th>p50</th><th>p95</th><th>Min</th><th>Max</th></tr>
+{{range .Rows}}<tr><td>{{.Target}}</td><td class="num">{{.N}}</td><td class="num"><b>{{.P50}}</b></td><td class="num">{{.P95}}</td><td class="num">{{.Min}}</td><td class="num">{{.Max}}</td></tr>
+{{end}}
+{{end}}
+</table>
+</div>
+{{end}}
+{{end}}
+
+{{if .Bench}}{{if .Bench.Skipped}}
+<h2>Skipped</h2>
+<div class="panel"><ul>{{range .Bench.Skipped}}<li class="mono">{{.}}</li>{{end}}</ul></div>
+{{end}}{{end}}
+
+{{if .Reasons}}
+<h2>Failures</h2>
+<div class="panel"><table>
+<tr><th>Scenario</th><th>Target</th><th>Reason</th></tr>
+{{range .Reasons}}<tr><td class="mono">{{.Scenario}}</td><td>{{.Target}}</td><td style="white-space:normal">{{.Reason}}</td></tr>
+{{end}}</table></div>
+{{end}}
+
+<footer>
+{{if .Bench}}Dots are sessions; the band is the median's 95% bootstrap interval and the line the median. A difference is called only when its interval excludes zero and it reaches the minimum effect; otherwise it is not distinguishable.{{else}}Dots are sessions where raw values were kept; otherwise the band is the min–max range, the solid line p50 and the dashed line p95.{{end}}
+Produced by rteval.
+</footer>
+</main>
+</body>
+</html>

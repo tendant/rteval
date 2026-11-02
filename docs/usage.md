@@ -143,6 +143,22 @@ client machine changed between them. To keep a paid benchmark for later
 analysis, archive it with `scripts/save-results.sh runs/bench-<name>-<time>`
 (see `results/README.md`).
 
+### An HTML report to share
+
+```bash
+bin/rteval report runs/bench-smoke-<time>            # -> runs/bench-smoke-<time>/report.html
+bin/rteval report runs/matrix-<time>.json            # -> runs/matrix-<time>.html
+bin/rteval report results/2026-11-02/benchmarks/bench-x --out latency.html
+```
+
+One self-contained page (inline CSS and SVG; no scripts, no external
+resources, light and dark), so it can be archived, attached or opened
+offline. A benchmark shows its identity, settings, client and targets,
+outcomes, and per metric a strip chart of every session with the
+median's interval, plus the table of medians, differences and verdicts.
+A summary, matrix, load result or run directory shows outcomes and
+p50/p95/min/max per metric.
+
 ## 4. Write a scenario (no code)
 
 ```yaml
