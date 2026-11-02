@@ -6,6 +6,8 @@ package scenarios
 
 import (
 	"context"
+	"io/fs"
+	"os"
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
@@ -81,6 +83,41 @@ func loadGoldens(t *testing.T) []*scenario.Scenario {
 		out = append(out, sc)
 	}
 	return out
+}
+
+// TestAllScenariosParse covers scenarios outside the golden suite (e.g.
+// scenarios/real/, which only real targets can run).
+func TestAllScenariosParse(t *testing.T) {
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".yaml" {
+			return err
+		}
+		sc, err := scenario.Load(path)
+		if err != nil {
+			t.Error(err)
+			return nil
+		}
+		for _, st := range sc.Steps {
+			if st.SendAudio != nil {
+				if _, err := os.Stat(filepath.Join(filepath.Dir(path), st.SendAudio.File)); err != nil {
+					t.Errorf("%s: %v", path, err)
+				}
+			}
+		}
+		if sc.User != nil {
+			for _, r := range sc.User.Replies {
+				if r.Say != nil && r.Say.Audio != "" {
+					if _, err := os.Stat(filepath.Join(filepath.Dir(path), r.Say.Audio)); err != nil {
+						t.Errorf("%s: reply %s: %v", path, r.ID, err)
+					}
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }
 
 func hasTag(sc *scenario.Scenario, tag string) bool {

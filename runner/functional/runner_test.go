@@ -438,3 +438,17 @@ oracles:
 		t.Errorf("%s %q", res.Outcome, res.Reason)
 	}
 }
+
+func TestAgentTextJoinsFragments(t *testing.T) {
+	rec := timeline.NewRecorder(time.Now())
+	for _, p := range []struct {
+		text  string
+		final bool
+	}{{"Shall I", true}, {"book San Fran", false}, {"cisco at ", false}, {"4 pm?", false}} {
+		rec.Event(timeline.AgentText, timeline.WithAttr("text", p.text), timeline.WithAttr("final", p.final))
+	}
+	e := &executor{rec: rec}
+	if got := e.agentText(0); got != "Shall I book San Francisco at 4 pm?" {
+		t.Errorf("got %q", got)
+	}
+}

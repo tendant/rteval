@@ -42,3 +42,10 @@ actually-new-york.wav:
 	say -v Samantha -o actually-new-york.aiff 'Actually, make that New York instead.'
 	$(FFMPEG) -y -loglevel error -i actually-new-york.aiff $(FMT) $@
 	rm -f actually-new-york.aiff
+
+# Closing reply for the conversation-correction scenario (scenarios/real/).
+speech: thanks-thats-all.wav
+thanks-thats-all.wav:
+	say -v Samantha -o thanks-thats-all.aiff 'Thanks, that is all.'
+	$(FFMPEG) -y -loglevel error -i thanks-thats-all.aiff $(FMT) $@
+	rm -f thanks-thats-all.aiff

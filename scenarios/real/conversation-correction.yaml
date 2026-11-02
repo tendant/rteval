@@ -1,0 +1,62 @@
+# A spoken correction against a real agent (design §8 simulated user):
+# ask about San Francisco, correct to New York once the agent is on
+# San Francisco, and finish once the agent talks about New York. Which turn
+# each happens on is not scripted; an agent turn that matches no reply
+# FAILs with the agent's words in the reason.
+#
+# Not a golden: the mocks cannot understand speech. Run against a target
+# that reports agent text (observe.agent_text), e.g.
+#   rteval run scenarios/real/conversation-correction.yaml --target openai-live --paid -v
+version: v1
+name: conversation-correction
+tags: [agent, dialog, speech, real]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+    - observe.agent_text
+
+user:
+  replies:
+    # First so a turn that already covers New York ends the conversation.
+    - id: thanks
+      when: {agent_says: ["new york"]}
+      say: {audio: ../../fixtures/thanks-thats-all.wav, text: "Thanks, that is all."}
+      end: true
+    - id: correct_city
+      when: {agent_says: ["san francisco", "gold rush", "golden gate"]}
+      say: {audio: ../../fixtures/actually-new-york.wav, text: "Actually, make that New York instead."}
+      max: 1
+
+steps:
+  - send_audio:
+      file: ../../fixtures/history-sf.wav
+      realtime: true
+
+  - converse:
+      # GPT-Live pauses 300-700 ms between sentences (results/README.md,
+      # 2026-11-02); 1.5 s keeps one answer one turn.
+      quiet: 1500ms
+      max_turns: 4
+      timeout: 120s
+
+  - wait_quiet:
+      duration: 1500ms
+      timeout: 30s
+
+oracles:
+  # The conversation took the expected path: one correction, then thanks.
+  - count: {event: user.reply, eq: 1, attrs: {id: correct_city}}
+  - count: {event: user.reply, eq: 1, attrs: {id: thanks, turn: 2}}
+
+  # Response latency to the first question, as in basic-conversation.
+  - latency:
+      from: user.audio.ended
+      to: agent.audio.started
+      lt: 2s
+      occurrence: first
+      metric: response_latency_ms
+
+  - no_error

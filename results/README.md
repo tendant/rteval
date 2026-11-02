@@ -106,6 +106,30 @@ amount off by ten dollars that WER (0.143 < 0.2) would have passed — and
 below that it hallucinates in another language. The −5/0 dB inversion
 shows single runs are noisy at the cliff; use `--repeat` there.
 
+### 2026-11-02 — simulated user (OpenAI GPT-Live `gpt-live-1`)
+
+`scenarios/real/conversation-correction` PASSed on the first run. The
+agent answered the San Francisco question, the simulated user corrected
+it to New York on turn 1, and on turn 2 the agent was on New York, so
+the user thanked it and ended. 68 s of audio billed.
+
+- **Output transcript deltas make a usable `agent.text`.** There were 157
+  fragments over two answers. Joining them as is (no separator between
+  non-final fragments) gave clean text. The earlier space-joined version
+  would have split words such as "San Fran cisco".
+- **Text runs ahead of audio.** The first fragment arrived about 300 ms
+  before the first audio frame, and the last about 800 ms before the
+  audio stopped. A turn ending on audio quiet therefore always has its
+  full text.
+- **Pauses between sentences run 300–700 ms** (`agent.audio.stopped` →
+  next `agent.audio.started`, energy-gated at 0.01). A converse `quiet`
+  of 800 ms, as in the mock goldens, is at the edge on this target and
+  would sometimes split one answer into several turns. 1.5 s gives
+  about twice the longest pause, and a reply came 1.5 s after each
+  answer ended.
+- Response latency to the first question was 1596 ms, a little above
+  the 1.1–1.3 s measured in September.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
@@ -127,3 +151,4 @@ shows single runs are noisy at the cliff; use `--repeat` there.
 | 2026-09-19 | openai-transcribe | asr-snr-10 | FAIL | wer=1.000 | [20260919T203340.712Z-9d3c5c](2026-09-19/openai-transcribe/20260919T203340.712Z-9d3c5c/) |
 | 2026-09-19 | openai-transcribe | asr-snr-5 | PASS | wer=0.000 | [20260919T203341.968Z-66d9dd](2026-09-19/openai-transcribe/20260919T203341.968Z-66d9dd/) |
 | 2026-09-19 | openai-transcribe | asr-snr0 | FAIL | wer=0.143 | [20260919T203342.503Z-70450b](2026-09-19/openai-transcribe/20260919T203342.503Z-70450b/) |
+| 2026-11-02 | openai-live | conversation-correction | PASS | response_latency_ms=1596ms | [20261102T025545.501Z-5164a4](2026-11-02/openai-live/20261102T025545.501Z-5164a4/) |

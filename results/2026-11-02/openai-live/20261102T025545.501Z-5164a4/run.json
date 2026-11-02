@@ -1,0 +1,136 @@
+{
+  "id": "20261102T025545.501Z-5164a4",
+  "scenario": {
+    "version": "v1",
+    "name": "conversation-correction",
+    "tags": [
+      "agent",
+      "dialog",
+      "speech",
+      "real"
+    ],
+    "requires": {
+      "all": [
+        "audio.input",
+        "audio.output",
+        "agent.realtime",
+        "observe.agent_text"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "send_audio",
+        "send_audio": {
+          "file": "../../fixtures/history-sf.wav",
+          "realtime": true
+        }
+      },
+      {
+        "kind": "converse",
+        "converse": {
+          "quiet": "1.5s",
+          "max_turns": 4,
+          "timeout": "2m0s"
+        }
+      },
+      {
+        "kind": "wait_quiet",
+        "wait_quiet": {
+          "duration": "1.5s",
+          "timeout": "30s"
+        }
+      }
+    ],
+    "oracles": [
+      {
+        "kind": "count",
+        "params": {
+          "attrs": {
+            "id": "correct_city"
+          },
+          "eq": 1,
+          "event": "user.reply"
+        }
+      },
+      {
+        "kind": "count",
+        "params": {
+          "attrs": {
+            "id": "thanks",
+            "turn": 2
+          },
+          "eq": 1,
+          "event": "user.reply"
+        }
+      },
+      {
+        "kind": "latency",
+        "params": {
+          "from": "user.audio.ended",
+          "lt": "2s",
+          "metric": "response_latency_ms",
+          "occurrence": "first",
+          "to": "agent.audio.started"
+        }
+      },
+      {
+        "kind": "no_error"
+      }
+    ],
+    "user": {
+      "replies": [
+        {
+          "id": "thanks",
+          "when": {
+            "agent_says": [
+              "new york"
+            ]
+          },
+          "say": {
+            "text": "Thanks, that is all.",
+            "audio": "../../fixtures/thanks-thats-all.wav"
+          },
+          "end": true
+        },
+        {
+          "id": "correct_city",
+          "when": {
+            "agent_says": [
+              "san francisco",
+              "gold rush",
+              "golden gate"
+            ]
+          },
+          "say": {
+            "text": "Actually, make that New York instead.",
+            "audio": "../../fixtures/actually-new-york.wav"
+          },
+          "max": 1
+        }
+      ]
+    },
+    "path": "scenarios/real/conversation-correction.yaml"
+  },
+  "target": {
+    "name": "openai-live",
+    "adapter": "openai-live",
+    "transport": "websocket",
+    "endpoint": "wss://api.openai.com/v1/live/sessions",
+    "config": {
+      "api_key": "\u003credacted\u003e",
+      "audio_rate": "16000",
+      "instructions": "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something.",
+      "model": "gpt-live-1",
+      "output_vad_threshold": "0.01",
+      "voice": "marin"
+    },
+    "paid": true
+  },
+  "t0": "2026-11-01T18:55:45.501645-08:00",
+  "finished": "2026-11-01T18:56:56.434508-08:00",
+  "versions": {
+    "rteval": "dev"
+  },
+  "outcome": "PASS",
+  "session_id": "live_u7_EfcV0p3oMAkUuBQv4ALFasnaKgUtxrnw"
+}

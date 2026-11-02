@@ -213,7 +213,7 @@ versions/hashes) is recorded per run but not yet diffed.
 | Mock action agent | done | `tool_mode=call|retry|confirm`, per-session world at `/state`; goldens `tool-success`, `tool-timeout`; the retry mode reproduces the duplicate-action bug and fails all three checks |
 | GPT-Live delegation as tool.requested | done earlier | no `agent.tools` declared: delegation carries no name/arguments |
 | Deterministic user simulator | done | scenario `user:` reply table + `converse` step (design §8); canonical `agent.text` (adapter-reported; canonical and GPT-Live adapters) and `user.reply`; capability `observe.agent_text`; `attrs:` filter on `count`/`event_exists` |
-| Multi-turn corrections | done | mock `tool_mode=confirm` (reads arguments back, applies "change <key> to <value>", acts on "yes"; `ignore_corrections=true` is the bug); golden `dialog/booking-correction` against `mock-dialog`; text replies only on the mock |
+| Multi-turn corrections | done | mock `tool_mode=confirm` (reads arguments back, applies "change <key> to <value>", acts on "yes"; `ignore_corrections=true` is the bug); golden `dialog/booking-correction` against `mock-dialog`; text replies only on the mock; spoken `scenarios/real/conversation-correction` PASSed on GPT-Live 2026-11-02 (see results) |
 | Agent-audio transcription for targets without agent text; mid-turn (barge-in) replies | deferred | |
 | Model judges | pending | deliberately last |
 
