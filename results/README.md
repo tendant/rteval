@@ -8,6 +8,19 @@ results/<date>/<target>/<id>`): `run.json`, `timeline.jsonl`, `result.json`,
 Append new runs with `scripts/save-results.sh` after
 `bin/rteval run ... --target <real target> --paid`.
 
+Benchmarks (`bin/rteval bench ... --paid`) are archived whole under
+`results/<date>/benchmarks/bench-<name>-<time>/`: `bench.json` (identity,
+settings, client, targets, raw values, medians with intervals,
+comparisons) and every measured session's artifact. For later analysis:
+
+- `rteval compare --baseline results/A/benchmarks/bench-x --candidate results/B/benchmarks/bench-x`
+  tests medians between two dates and warns if the benchmark changed;
+- `rteval replay results/<date>/benchmarks/bench-x/<run>` re-judges one
+  session; `--scenario` applies new oracles to all of them;
+- `aggregates[].values` in `bench.json` holds every observation per
+  metric for your own analysis (one per session, in run order per
+  target; `settings.run_order` gives the interleaving).
+
 ## Findings log
 
 ### 2026-09-19 — first real runs (OpenAI GPT-Live `gpt-live-1`, `gpt-4o-transcribe`)

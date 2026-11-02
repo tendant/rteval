@@ -139,7 +139,9 @@ A difference is called only when its interval excludes zero and it is at
 least `min_effect` (20 ms by default). Everything lands in
 `runs/bench-<name>-<time>/` with `bench.json`; `compare` accepts two of
 those and warns when the benchmark, the measurement settings or the
-client machine changed between them.
+client machine changed between them. To keep a paid benchmark for later
+analysis, archive it with `scripts/save-results.sh runs/bench-<name>-<time>`
+(see `results/README.md`).
 
 ## 4. Write a scenario (no code)
 
