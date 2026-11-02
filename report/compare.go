@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/tendant/rteval/core/metrics"
 	"github.com/tendant/rteval/core/result"
 )
 
@@ -44,9 +45,14 @@ type CompareRow struct {
 	// Verdict is "regressed", "improved" or "same" for the metric, judged on
 	// p95 against the tolerance. Outcome rows use the outcomes instead.
 	Verdict string `json:"verdict"`
-	// Stat is the statistic compared: "p95" (default, empty) or "mean"
-	// for judge verdicts, where the mean is the pass rate.
+	// Stat is the statistic compared: "p95" (default, empty), "mean"
+	// for judge verdicts, where the mean is the pass rate, or "median"
+	// when both sides carry raw values (benchmarks): then the change must
+	// also be distinguishable, Diff's interval excluding 0.
 	Stat string `json:"stat,omitempty"`
+	// Diff is median(candidate) - median(baseline) with its 95%
+	// bootstrap interval, for Stat "median".
+	Diff *metrics.Interval `json:"diff,omitempty"`
 	// For the synthetic "outcome" row.
 	BaseOutcome result.Outcome `json:"baseline_outcome,omitempty"`
 	CandOutcome result.Outcome `json:"candidate_outcome,omitempty"`
@@ -127,6 +133,17 @@ func Compare(baseline, candidate []Aggregate, tolerance float64) Comparison {
 			}
 			row := CompareRow{Scenario: sc, Target: tg, Metric: n, BaseP50: bm.P50, BaseP95: bm.P95, CandP50: dm.P50, CandP95: dm.P95, Verdict: "same"}
 			bv, dv := bm.P95, dm.P95
+			bvals, dvals := b.Values[n], d.Values[n]
+			significant := true
+			if len(bvals) >= MinRunsToCompare && len(dvals) >= MinRunsToCompare && !strings.HasPrefix(n, "judge_") {
+				// Raw values on both sides: compare medians, and only
+				// call a change when it is distinguishable from noise.
+				row.Stat = "median"
+				bv, dv = metrics.Median(bvals), metrics.Median(dvals)
+				diff := metrics.MedianDiffCI(bvals, dvals, statSeed(1, sc, tg, n))
+				row.Diff = &diff
+				significant = diff.Excludes(0)
+			}
 			if strings.HasPrefix(n, "judge_") {
 				// Verdicts are 1/0: their mean is the pass rate.
 				row.Stat = "mean"
@@ -141,8 +158,8 @@ func Compare(baseline, candidate []Aggregate, tolerance float64) Comparison {
 			default:
 				row.DeltaP95 = (dv - bv) / bv
 			}
-			worse := row.DeltaP95 > tolerance
-			better := row.DeltaP95 < -tolerance
+			worse := row.DeltaP95 > tolerance && significant
+			better := row.DeltaP95 < -tolerance && significant
 			if !lowerIsBetter(n) {
 				worse, better = better, worse
 			}
@@ -167,6 +184,9 @@ func LoadAggregates(path string) ([]Aggregate, error) {
 		return nil, err
 	}
 	if st.IsDir() {
+		if _, err := os.Stat(filepath.Join(path, BenchFile)); err == nil {
+			return LoadAggregates(filepath.Join(path, BenchFile))
+		}
 		// A single run directory or a directory of them.
 		if _, err := os.Stat(filepath.Join(path, "result.json")); err == nil {
 			r, err := readResult(filepath.Join(path, "result.json"))
@@ -220,7 +240,7 @@ func readResult(path string) (result.ScenarioResult, error) {
 
 // WriteComparison renders the comparison.
 func WriteComparison(w io.Writer, c Comparison) {
-	fmt.Fprintf(w, "baseline:  %s\ncandidate: %s\ntolerance: %.0f%% on p95\n\n", c.Baseline, c.Candidate, c.Tolerance*100)
+	fmt.Fprintf(w, "baseline:  %s\ncandidate: %s\ntolerance: %.0f%% on p95 (on the median, and only if distinguishable, where both sides keep raw values)\n\n", c.Baseline, c.Candidate, c.Tolerance*100)
 	fmt.Fprintf(w, "%-24s %-16s %-28s %-18s %-18s %-9s %s\n", "scenario", "target", "metric", "baseline p50/p95", "candidate p50/p95", "delta", "")
 	for _, r := range c.Rows {
 		mark := ""
@@ -242,6 +262,12 @@ func WriteComparison(w io.Writer, c Comparison) {
 			fmt.Fprintf(w, "%-24s %-16s %-28s %-18s %-18s %-9s %s\n", r.Scenario, r.Target, r.Metric,
 				"pass rate "+num(r.BaseP50), "pass rate "+num(r.CandP50), delta, mark)
 			continue
+		}
+		if r.Diff != nil {
+			if mark == "" && !r.Diff.Excludes(0) {
+				mark = "not distinguishable"
+			}
+			mark = strings.TrimSpace(fmt.Sprintf("median %+.0f [%+.0f, %+.0f] %s", r.Diff.Value, r.Diff.Lo, r.Diff.Hi, mark))
 		}
 		fmt.Fprintf(w, "%-24s %-16s %-28s %-18s %-18s %-9s %s\n", r.Scenario, r.Target, r.Metric,
 			num(r.BaseP50)+"/"+num(r.BaseP95), num(r.CandP50)+"/"+num(r.CandP95), delta, mark)

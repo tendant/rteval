@@ -92,3 +92,12 @@ func (s Set) Names() []string {
 	sort.Strings(out)
 	return out
 }
+
+// Values returns a copy of the raw observations by metric name.
+func (c *Collector) Values() map[string][]float64 {
+	out := make(map[string][]float64, len(c.values))
+	for n, vs := range c.values {
+		out[n] = append([]float64(nil), vs...)
+	}
+	return out
+}

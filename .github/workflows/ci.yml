@@ -60,6 +60,12 @@ jobs:
           ./bin/rteval conform --target toy-agent
           ./bin/rteval run scenarios/golden --target toy-agent
           ./bin/rteval load profiles/smoke.yaml --target mock --users 5 --duration 8s
+          # A benchmark ranks the slow mock behind the mock, by about the
+          # 250 ms it adds, and compares with itself as unchanged.
+          ./bin/rteval bench benchmarks/smoke.yaml --targets mock,mock-slow,mock-live | tee bench.txt
+          grep -Eq 'vs mock: \+2[0-9]{2}ms \[[^]]*\] slower' bench.txt
+          b="$(ls -d runs/bench-smoke-* | tail -1)"
+          ./bin/rteval compare --baseline "$b" --candidate "$b"
           # Paid targets are refused without --paid, even inside a matrix.
           if ./bin/rteval matrix scenarios/golden/basic-asr.yaml --targets mock-asr,openai-transcribe; then
             echo "expected paid refusal" && exit 1

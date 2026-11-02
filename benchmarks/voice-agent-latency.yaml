@@ -1,0 +1,27 @@
+# Voice agent latency, comparable across targets (design §36.1).
+#
+#   rteval bench benchmarks/voice-agent-latency.yaml --targets openai-live,toy-agent --paid
+#
+# The first target is the reference the others are compared against. Every
+# edit to this file, a scenario or a fixture changes the benchmark's hash,
+# and `compare` warns when two runs were not the same benchmark.
+version: v1
+name: voice-agent-latency
+scenarios:
+  - ../scenarios/golden/basic-conversation.yaml   # response latency
+  - ../scenarios/golden/barge-in-basic.yaml       # barge-in latency
+repeat: 10
+# One discarded session per target first: DNS, TLS and a cold service
+# are not what this benchmark measures.
+warmup: 1
+# Each round runs every target once, in a seeded random order, so drift
+# during the run hits every target alike.
+order: interleaved
+seed: 7
+# Differences under 20 ms are reported as not distinguishable.
+min_effect: 20ms
+measure:
+  # One silence threshold for every target: some targets stream
+  # near-silence between replies, and agent audio has to be measured the
+  # same way everywhere.
+  output_vad: 0.01

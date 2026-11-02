@@ -195,6 +195,16 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 | Reconnect behaviour | pending | needs adapter-level reconnect (`session.reconnected`) |
 | Overload / backpressure | pending | pairs with the load runner and server-side samples |
 
+## Benchmarks (§36.1)
+
+| Item | State | Notes |
+|---|---|---|
+| Benchmark file | done | `core/benchmark`: scenarios, repeat, warmup, order (interleaved/sequential), seed, min_effect, measure (output_vad, silence_gap); sha256 identity over the file, scenarios and fixtures |
+| Bench runner | done | `runner/bench`, `rteval bench`: pinned measurement settings, discarded warmup, seeded interleaving, TCP connect probe, first-turn breakdown (eot_detection, generation, first_text, connect) from the timeline; ERROR and lagged sessions invalidate (exit 2) |
+| Statistics | done | median with 95% percentile bootstrap (2000 resamples, seeded); difference vs the first target; verdict needs the interval to exclude 0 and the difference to reach min_effect |
+| Compare over time | done | `bench.json` keeps raw values; `compare` tests medians when both sides have them, warns on a changed benchmark hash, measurement setting or client host |
+| Identical network conditions per target; server-side timing | pending | network shaping pairs with WebRTC |
+
 ## Baselines and regression (§37)
 
 `rteval compare --baseline A --candidate B [--tolerance 0.1]` aligns two

@@ -30,15 +30,28 @@ type Aggregate struct {
 	// answered it ("target model prompt_sha"), so compare can tell a
 	// changed judge from a changed agent.
 	Judges map[string]string `json:"judges,omitempty"`
+	// Values are the raw observations behind Metrics, kept by benchmarks
+	// so intervals and significance can be computed later (compare).
+	Values map[string][]float64 `json:"values,omitempty"`
 }
 
 // Build groups results by (scenario, target) in first-seen order and
 // digests their metrics from the raw per-run values.
 func Build(results []result.ScenarioResult) []Aggregate {
+	return build(results, nil, false)
+}
+
+// BuildValues is Build that also keeps raw values (Aggregate.Values) and
+// adds extra[i], when given, to the observations of results[i].
+func BuildValues(results []result.ScenarioResult, extra []map[string][]float64) []Aggregate {
+	return build(results, extra, true)
+}
+
+func build(results []result.ScenarioResult, extra []map[string][]float64, keep bool) []Aggregate {
 	var order []string
 	groups := map[string]*Aggregate{}
 	collectors := map[string]*metrics.Collector{}
-	for _, r := range results {
+	for i, r := range results {
 		key := r.Scenario + "\x00" + r.Target
 		a, ok := groups[key]
 		if !ok {
@@ -70,6 +83,11 @@ func Build(results []result.ScenarioResult) []Aggregate {
 		for name, vs := range r.MetricValues() {
 			c.AddAll(name, vs)
 		}
+		if i < len(extra) {
+			for name, vs := range extra[i] {
+				c.AddAll(name, vs)
+			}
+		}
 		// Billed usage is one cumulative value per run; keep each run's
 		// so Sum is the total billed across repeats.
 		if u, ok := r.Metrics["usage_audio_seconds"]; ok && u.Count > 0 {
@@ -80,6 +98,9 @@ func Build(results []result.ScenarioResult) []Aggregate {
 	for _, key := range order {
 		a := groups[key]
 		a.Metrics = collectors[key].Set()
+		if keep {
+			a.Values = collectors[key].Values()
+		}
 		out = append(out, *a)
 	}
 	return out

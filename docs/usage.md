@@ -110,6 +110,37 @@ marks its own run INVALID if the generator's audio pacing lagged, so a
 saturated generator is never mistaken for a slow target. `compare` exits 1
 when a p95 moves the wrong way by more than the tolerance (10% default).
 
+### Benchmark latency across targets
+
+`matrix` is a quick check. For figures you can repeat next month or put
+side by side, run a benchmark file:
+
+```bash
+bin/rteval bench benchmarks/smoke.yaml --targets mock,mock-slow,toy-agent
+bin/rteval bench benchmarks/voice-agent-latency.yaml --targets openai-live,my-agent --paid
+```
+
+The file fixes the scenarios, repeats, warmup sessions, the order
+(interleaved across targets by default) and the measurement settings
+(`measure: output_vad`), and its hash covers every scenario and fixture.
+The report gives each target's median with a 95% interval, splits
+response latency into end-of-turn detection and generation where the
+target reports `vad.eot`, and compares each target with the first:
+
+```text
+  response_latency_ms  mock          4     414.2  [413.5, 415.3]          415.3
+  response_latency_ms  mock-slow     4     663.6  [663.1, 663.7]          663.7
+                                  vs mock: +249ms [+248, +250] slower
+  eot_detection_ms     mock-slow     4     241.5  [240.8, 241.8]          241.8
+                                  vs mock: 0ms [-1, 0] not distinguishable
+```
+
+A difference is called only when its interval excludes zero and it is at
+least `min_effect` (20 ms by default). Everything lands in
+`runs/bench-<name>-<time>/` with `bench.json`; `compare` accepts two of
+those and warns when the benchmark, the measurement settings or the
+client machine changed between them.
+
 ## 4. Write a scenario (no code)
 
 ```yaml

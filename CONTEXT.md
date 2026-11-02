@@ -204,6 +204,12 @@ Time from a text input being sent to the first agent audio; for a
 non-streaming engine this is the whole synthesis time.
 _Avoid_: TTFB, first byte, TTFT (that is tokens)
 
+**End-of-turn detection** / **Generation**:
+The two parts of a response latency, split at the target's `vad.eot`:
+end of the user's turn to the end of turn the reply answered, then that
+to the first agent audio. Only where the target reports `vad.eot`.
+_Avoid_: think time (that is a virtual user's pause), processing time
+
 **Scheduler lag**:
 How late the runner sent an audio frame relative to when realtime pacing
 scheduled it. The load generator's own health signal.
@@ -310,8 +316,32 @@ _Avoid_: iterations, loop, samples
 
 **Matrix**:
 The same scenarios run against several targets, reported per metric side
-by side. It reports observations; it does not pick a winner.
-_Avoid_: benchmark, leaderboard, comparison run, bake-off
+by side. It reports observations; it does not pick a winner. A quick
+check, not a measurement to keep (that is a benchmark).
+_Avoid_: leaderboard, comparison run, bake-off
+
+**Benchmark**:
+A hashed definition of how to measure latency fairly across targets:
+scenarios, repeats, warmup, order, seed, measurement settings. Running it
+gives medians with intervals and, against the reference target, which
+differences are distinguishable. Same benchmark hash, same measurement.
+_Avoid_: suite (that is a set of scenarios), leaderboard, perf test
+
+**Reference target**:
+The first target of a benchmark run; every other target is compared with
+it. A comparison baseline, not a judgement that it is better.
+_Avoid_: baseline (that is the earlier run in `compare`), control
+
+**Distinguishable**:
+A difference whose 95% bootstrap interval excludes zero and that reaches
+the benchmark's minimum effect (default 20 ms). Anything else is
+reported as *not distinguishable*, never as "same" or "tied".
+_Avoid_: significant, same, tie
+
+**Warmup**:
+Sessions a benchmark runs per target before measuring and then discards,
+so connection setup and a cold service stay out of the figures.
+_Avoid_: priming, burn-in
 
 **Load profile**:
 How many virtual users run which scenarios and when: users, ramp-up,

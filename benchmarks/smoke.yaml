@@ -1,0 +1,13 @@
+# A quick benchmark for CI and for trying a new target: same measurement
+# as voice-agent-latency, fewer sessions.
+#
+#   rteval bench benchmarks/smoke.yaml --targets mock,mock-slow
+version: v1
+name: smoke
+scenarios:
+  - ../scenarios/golden/basic-conversation.yaml
+repeat: 4
+warmup: 1
+seed: 7
+measure:
+  output_vad: 0.01

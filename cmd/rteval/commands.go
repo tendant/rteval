@@ -19,6 +19,7 @@ import (
 	"github.com/tendant/rteval/adapter/texthttp"
 	"github.com/tendant/rteval/adapter/ttshttp"
 	"github.com/tendant/rteval/artifact"
+	"github.com/tendant/rteval/core/benchmark"
 	"github.com/tendant/rteval/core/capability"
 	"github.com/tendant/rteval/core/loadprofile"
 	"github.com/tendant/rteval/core/oracle"
@@ -30,6 +31,7 @@ import (
 	"github.com/tendant/rteval/evaluator"
 	"github.com/tendant/rteval/evaluator/judge"
 	"github.com/tendant/rteval/report"
+	"github.com/tendant/rteval/runner/bench"
 	"github.com/tendant/rteval/runner/functional"
 	"github.com/tendant/rteval/runner/load"
 )
@@ -277,7 +279,7 @@ func printLoad(w io.Writer, s *load.Summary) {
 
 func cmdCompare(_ context.Context, args []string) int {
 	fs := newFlags("compare")
-	baseline := fs.String("baseline", "", "summary/matrix/load JSON, a run directory, or a directory of runs (required)")
+	baseline := fs.String("baseline", "", "summary/matrix/load/bench JSON, a run or bench directory, or a directory of runs (required)")
 	candidate := fs.String("candidate", "", "same, for the candidate (required)")
 	tolerance := fs.Float64("tolerance", 0.10, "fraction of p95 change that counts as a regression")
 	out := fs.String("out", "", "also write the comparison as JSON to this path")
@@ -303,6 +305,11 @@ func cmdCompare(_ context.Context, args []string) int {
 	}
 	cmp := report.Compare(b, c, *tolerance)
 	cmp.Baseline, cmp.Candidate = *baseline, *candidate
+	if bb, _ := report.LoadBench(*baseline); bb != nil {
+		if cb, _ := report.LoadBench(*candidate); cb != nil {
+			cmp.Warnings = append(report.BenchWarnings(bb, cb), cmp.Warnings...)
+		}
+	}
 	report.WriteComparison(os.Stdout, cmp)
 	if *out != "" {
 		if err := report.WriteComparisonJSON(*out, cmp); err != nil {
@@ -314,6 +321,72 @@ func cmdCompare(_ context.Context, args []string) int {
 		return result.ExitFail
 	}
 	return result.ExitOK
+}
+
+// --- bench ---
+
+func cmdBench(ctx context.Context, args []string) int {
+	fs := newFlags("bench")
+	targetList := fs.String("targets", "", "comma-separated target names; the first is the reference (required)")
+	targetsPath := fs.String("targets-file", "targets.yaml", "targets file")
+	runsDir := fs.String("runs-dir", "runs", "directory under which the benchmark's directory is created")
+	paid := fs.Bool("paid", false, "allow targets marked paid: true (they bill per session)")
+	noProbe := fs.Bool("no-probe", false, "skip the TCP connect probe of each endpoint")
+	verbose := fs.Bool("v", false, "log step progress")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval bench <benchmark.yaml> --targets a,b [flags]")
+		fmt.Fprintln(os.Stderr, "runs a benchmark: repeated, interleaved across targets, measurement settings pinned;")
+		fmt.Fprintln(os.Stderr, "reports medians with 95% intervals and which differences are distinguishable")
+		fs.PrintDefaults()
+	}
+	paths, err := parseInterspersed(fs, args)
+	if err != nil {
+		return result.ExitUsage
+	}
+	if len(paths) != 1 || *targetList == "" {
+		fs.Usage()
+		return result.ExitUsage
+	}
+	bm, err := benchmark.Load(paths[0])
+	if err != nil {
+		return usageErr(err)
+	}
+	tf, err := target.Load(*targetsPath)
+	if err != nil {
+		return usageErr(err)
+	}
+	var tgts []target.Config
+	seen := map[string]bool{}
+	for _, name := range strings.Split(*targetList, ",") {
+		name = strings.TrimSpace(name)
+		if seen[name] {
+			return usageErr(fmt.Errorf("target %s listed twice", name))
+		}
+		seen[name] = true
+		t, err := tf.Get(name)
+		if err != nil {
+			return usageErr(err)
+		}
+		tgts = append(tgts, t)
+	}
+	if err := checkPaid(tgts, *paid); err != nil {
+		return usageErr(err)
+	}
+	dir := filepath.Join(*runsDir, fmt.Sprintf("bench-%s-%s", bm.Name, time.Now().UTC().Format("20060102T150405Z")))
+	r := newRunner(dir, 0, *verbose)
+	fmt.Fprintf(os.Stderr, "bench %s: %d target(s), repeat %d, warmup %d, %s -> %s\n", bm.Name, len(tgts), bm.Repeat, bm.Warmup, bm.Order, dir)
+	b, err := bench.Run(ctx, bm, tgts, bench.Options{Runner: r, Dir: dir, Version: version, Probe: !*noProbe,
+		Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "rteval: bench: %v\n", err)
+		if b == nil {
+			return result.ExitError
+		}
+	}
+	fmt.Fprintln(os.Stdout)
+	report.WriteBench(os.Stdout, b)
+	fmt.Fprintf(os.Stdout, "\nbench: %s\n", filepath.Join(dir, report.BenchFile))
+	return b.ExitCode
 }
 
 // --- shared ---

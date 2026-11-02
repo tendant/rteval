@@ -1845,6 +1845,75 @@ Example:
 The framework reports observations; it does not need to produce an
 overall winner.
 
+### 36.1 Benchmarks: repeatable, comparable latency
+
+A matrix answers "does each target pass"; a **benchmark** answers "how
+fast is each target, and is the difference real". Latency is measured on
+the client clock from canonical events, so it is already vendor-neutral.
+What makes figures hard to repeat or compare is everything around that
+measurement, and a benchmark file pins it down:
+
+``` yaml
+version: v1
+name: voice-agent-latency
+scenarios: [../scenarios/golden/basic-conversation.yaml, ../scenarios/golden/barge-in-basic.yaml]
+repeat: 10          # measured sessions per scenario per target
+warmup: 1           # per target, run first and discarded (DNS, TLS, cold service)
+order: interleaved  # each round runs every target once, seeded shuffle; or sequential
+seed: 7             # the interleaving and the bootstrap are repeatable
+min_effect: 20ms    # smaller median differences are "not distinguishable"
+measure:
+  output_vad: 0.01  # one agent-audio silence threshold for every target
+  # silence_gap: 300ms
+```
+
+``` bash
+rteval bench benchmarks/voice-agent-latency.yaml --targets a,b,c [--paid]
+```
+
+- **Identity.** The benchmark's sha256 covers the benchmark file, every
+  scenario file and every fixture they send (content only, not paths).
+  `bench.json` records it with the rteval version, the client host and
+  platform, the time window, the run order, and each target's
+  redacted configuration.
+- **Order.** Running all of target A and then all of B turns drift
+  (network, service load, time of day) into a difference between
+  targets. Interleaving spreads it evenly.
+- **Measurement settings.** `measure:` overrides the target's own
+  `output_vad_threshold` and `silence_gap`, because they decide when
+  `agent.audio.started/stopped` are recorded. Where they still differ
+  across targets, the report says so.
+- **Breakdown.** Response latency includes the target's end-of-turn
+  detection, which is a setting, not speed. For the first user turn the
+  bench derives, from the timeline: `eot_detection_ms` (user turn end →
+  the `vad.eot` the reply answered), `generation_ms` (that `vad.eot` →
+  first agent audio), `first_text_ms` (→ first `agent.text`) and
+  `connect_ms` (`session.created` → `session.connected`). Targets that do
+  not report `vad.eot` get no split; nothing is estimated. A negative
+  `eot_detection_ms` means the target decided end of turn during the
+  fixture's trailing silence.
+- **Network.** Before the sessions, a TCP connect probe samples each
+  endpoint (5 connects): the network share of every figure. External
+  bridges have no endpoint and get none.
+- **Statistics.** Per metric and target: n, median with a 95% percentile
+  bootstrap interval, p95, min and max. Every target is compared with
+  the first one listed (the reference): the median difference with its
+  bootstrap interval, and a verdict, *faster*/*slower* only when the
+  interval excludes 0 **and** the difference is at least `min_effect`,
+  otherwise *not distinguishable* (*too few runs* under 3 per side). At
+  n=10, p95 is close to the maximum; it is reported, not tested.
+- **Validity.** ERROR sessions are excluded from the figures, and a
+  session whose generator pacing lag p95 exceeds 50 ms (§25) marks the
+  benchmark suspect; either gives exit code 2. FAIL outcomes do not:
+  a barge-in that misses its budget is still a valid measurement.
+- **Over time.** `bench.json` keeps the raw values. `compare` on two
+  benchmark runs tests medians (a change must exceed the tolerance and
+  be distinguishable), and warns when the benchmark hash, a target's
+  measurement settings or the client host differ.
+
+Not covered: shaping the network identically for every target (needs
+WebRTC or an external shaper, V5), server-side timing.
+
 ------------------------------------------------------------------------
 
 ## 37. Baselines and Regression
@@ -2002,6 +2071,11 @@ rteval load scenarios/live-agent.yaml \
 ``` bash
 rteval matrix scenarios/realtime/ \
   --targets staging,external-a,external-b
+```
+
+``` bash
+rteval bench benchmarks/voice-agent-latency.yaml \
+  --targets external-a,external-b
 ```
 
 ``` bash
