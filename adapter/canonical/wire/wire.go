@@ -8,6 +8,16 @@ package wire
 
 import "encoding/json"
 
+// ProtocolVersion is the version of this protocol. session.start carries
+// it and session.started echoes it; an external bridge must (design §11,
+// docs/external-adapter.md).
+const ProtocolVersion = 1
+
+// Audio is the message type that carries PCM16 as base64 where the link
+// has no binary frames (the stdio link of an external bridge). Over
+// WebSocket, audio is a binary frame instead.
+const Audio = "audio"
+
 // Client -> server message types.
 const (
 	SessionStart   = "session.start"
@@ -47,11 +57,21 @@ type AudioFormat struct {
 // Type; unused ones are omitted.
 type Message struct {
 	Type string `json:"type"`
+	// Protocol is the protocol version (session.start, session.started).
+	Protocol int `json:"protocol,omitempty"`
 
 	// session.start / session.started
 	Audio     *AudioFormat `json:"audio,omitempty"`
 	SessionID string       `json:"session_id,omitempty"`
 	Tools     []Tool       `json:"tools,omitempty"` // tools the client offers
+	// Config is the target's config, given to an external bridge at
+	// session.start (credentials included: the bridge needs them).
+	Config map[string]string `json:"config,omitempty"`
+	// Capabilities, in session.started, are what the bridge offers.
+	Capabilities []string `json:"capabilities,omitempty"`
+
+	// audio (stdio links only): PCM16 in the negotiated format, base64.
+	Data []byte `json:"data,omitempty"`
 
 	// tool.call / tool.result
 	CallID    string         `json:"call_id,omitempty"`

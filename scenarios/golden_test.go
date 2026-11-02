@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -16,9 +17,11 @@ import (
 
 	"github.com/tendant/rteval/adapter/asrhttp"
 	"github.com/tendant/rteval/adapter/canonical"
+	"github.com/tendant/rteval/adapter/external"
 	"github.com/tendant/rteval/adapter/openailive"
 	"github.com/tendant/rteval/adapter/texthttp"
 	"github.com/tendant/rteval/adapter/ttshttp"
+	"github.com/tendant/rteval/core/capability"
 	"github.com/tendant/rteval/core/result"
 	"github.com/tendant/rteval/core/scenario"
 	"github.com/tendant/rteval/core/session"
@@ -34,6 +37,7 @@ func newRunner(t *testing.T, judgeURL ...string) *functional.Runner {
 	ad := session.NewRegistry()
 	ad.Register(asrhttp.Adapter{})
 	ad.Register(canonical.Adapter{})
+	ad.Register(external.Adapter{})
 	ad.Register(openailive.Adapter{})
 	ad.Register(texthttp.Adapter{})
 	ad.Register(ttshttp.Adapter{})
@@ -68,7 +72,10 @@ func mockBase(t *testing.T) string {
 func targets(base string) map[string]target.Config {
 	httpBase := "http" + strings.TrimPrefix(base, "ws")
 	return map[string]target.Config{
-		"mock":             {Name: "mock", Adapter: canonical.Name, Endpoint: base + "/", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
+		"mock": {Name: "mock", Adapter: canonical.Name, Endpoint: base + "/", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
+		"toy-agent": {Name: "toy-agent", Adapter: external.Name, Command: []string{"python3", "../python/examples/toy_agent_bridge.py"},
+			Capabilities: []capability.Capability{capability.AudioInput, capability.AudioOutput, capability.TextInput, capability.AgentRealtime,
+				capability.AgentInterruption, capability.ObserveVAD, capability.ObserveResponse, capability.ObserveAgentText}},
 		"mock-dialog":      {Name: "mock-dialog", Adapter: canonical.Name, Endpoint: base + "/?tool_mode=confirm", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
 		"mock-live":        {Name: "mock-live", Adapter: openailive.Name, Endpoint: base + "/live?require_auth=true", Config: map[string]string{"api_key": "mock", "audio_rate": "16000"}},
 		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
@@ -134,6 +141,11 @@ func TestAllScenariosParse(t *testing.T) {
 	}
 }
 
+func havePython() bool {
+	_, err := exec.LookPath("python3")
+	return err == nil
+}
+
 func hasTag(sc *scenario.Scenario, tag string) bool {
 	for _, t := range sc.Tags {
 		if t == tag {
@@ -161,8 +173,10 @@ func TestGolden(t *testing.T) {
 	// The mock is an action agent when offered tools; GPT-Live's delegation
 	// carries no tool name, so tool scenarios skip there.
 	expect := map[string]map[string]result.Outcome{
-		"mock":             skip(append(asr, "basic-translation")...),
-		"mock-live":        skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
+		"mock":      skip(append(asr, "basic-translation")...),
+		"mock-live": skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
+		// The Python example bridge: an agent with no tools.
+		"toy-agent":        skip(append(append(asr, tools...), "basic-translation")...),
 		"mock-live-duplex": skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
 		"mock-asr":         skip(append(append(agent, tools...), "basic-tts", "basic-translation")...),
 		"mock-tts":         skip(append(append(append(agent, tools...), asr...), "basic-translation")...),
@@ -171,6 +185,10 @@ func TestGolden(t *testing.T) {
 	base := mockBase(t)
 	r := newRunner(t, judgeURL(base, ""))
 	for name, tgt := range targets(base) {
+		if name == "toy-agent" && !havePython() {
+			t.Log("python3 not found: skipping the toy-agent bridge")
+			continue
+		}
 		for _, sc := range loadGoldens(t) {
 			// Dialog scenarios need a confirm-first agent; mock-dialog
 			// runs only them (its tool behaviour would break the others).
@@ -286,6 +304,40 @@ func TestJudgeIsAdvisory(t *testing.T) {
 				}
 			}
 			t.Error("no judge oracle in the result")
+		})
+	}
+}
+
+// TestBridgeCatchesRegressions: the same goldens FAIL on exactly the right
+// oracle when the bridge misbehaves, as they do for the in-repo mocks.
+func TestBridgeCatchesRegressions(t *testing.T) {
+	if !havePython() {
+		t.Skip("python3 not found")
+	}
+	r := newRunner(t)
+	for _, c := range []struct{ arg, scenario, oracle string }{
+		{"--stop-latency=0.5", "barge-in-basic", "latency(user.audio.started -> agent.audio.stopped, latest)"},
+		{"--response-delay=2.5", "basic-conversation", "latency(user.audio.ended -> agent.audio.started, first)"},
+	} {
+		tgt := targets("ws://unused")["toy-agent"]
+		tgt.Command = append(append([]string{}, tgt.Command...), c.arg)
+		sc, err := scenario.Load(filepath.Join("golden", c.scenario+".yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(c.arg, func(t *testing.T) {
+			res, err := r.Run(context.Background(), sc, tgt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Outcome != result.FAIL {
+				t.Fatalf("got %s (%s), want FAIL", res.Outcome, res.Reason)
+			}
+			for _, o := range res.Oracles {
+				if (o.Name == c.oracle) != (o.Outcome == result.FAIL) {
+					t.Errorf("%s: %s %s", o.Name, o.Outcome, o.Reason)
+				}
+			}
 		})
 	}
 }

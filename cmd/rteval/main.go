@@ -28,6 +28,7 @@ func init() {
 		{"compare", "compare metrics of a baseline and a candidate run set", cmdCompare},
 		{"replay", "re-evaluate oracles from a saved run artifact", cmdReplay},
 		{"targets", "list configured targets and their capabilities", cmdTargets},
+		{"conform", "check an external bridge against the protocol", cmdConform},
 		{"version", "print version", cmdVersion},
 	}
 }

@@ -105,6 +105,17 @@ it opens sessions, turns items into vendor messages and back, and records
 the events the target reports.
 _Avoid_: driver, connector, client, integration, plugin
 
+**Bridge**:
+A program outside rteval, in any language, that translates the reference
+protocol to a service rteval has no adapter for; the `external` adapter
+launches one per session and talks to it over stdio.
+_Avoid_: plugin, external adapter (that is rteval's side), sidecar, shim
+
+**Reference protocol**:
+The versioned, vendor-neutral wire protocol of the mock target and of
+bridges: canonical events, text, tools and PCM16 audio.
+_Avoid_: canonical protocol (canonical is the model, not a wire format), rteval API
+
 **Transport**:
 The layer that moves bytes or frames (WebSocket, HTTP) and knows nothing
 about what they mean.

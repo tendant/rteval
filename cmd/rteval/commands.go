@@ -14,6 +14,7 @@ import (
 
 	"github.com/tendant/rteval/adapter/asrhttp"
 	"github.com/tendant/rteval/adapter/canonical"
+	"github.com/tendant/rteval/adapter/external"
 	"github.com/tendant/rteval/adapter/openailive"
 	"github.com/tendant/rteval/adapter/texthttp"
 	"github.com/tendant/rteval/adapter/ttshttp"
@@ -38,6 +39,7 @@ func adapters() *session.Registry {
 	r := session.NewRegistry()
 	r.Register(asrhttp.Adapter{})
 	r.Register(canonical.Adapter{})
+	r.Register(external.Adapter{})
 	r.Register(openailive.Adapter{})
 	r.Register(texthttp.Adapter{})
 	r.Register(ttshttp.Adapter{})
@@ -382,7 +384,7 @@ func runAll(ctx context.Context, r *functional.Runner, in *inputs, tgts []target
 	for _, tgt := range tgts {
 		var caps capability.Set
 		if ad, err := r.Adapters.Get(tgt.Adapter); err == nil {
-			caps = ad.Capabilities()
+			caps = session.CapabilitiesOf(ad, tgt)
 		}
 		scenarios := in.scenariosFor(caps, func(msg string) { fmt.Fprintf(os.Stderr, "SKIP  %s\n", msg) })
 		for _, sc := range scenarios {
@@ -609,6 +611,47 @@ func backfillUserText(recs []timeline.Record, base string) {
 	}
 }
 
+// --- conform ---
+
+func cmdConform(ctx context.Context, args []string) int {
+	fs := newFlags("conform")
+	targetName := fs.String("target", "", "an external target from the targets file (required)")
+	targetsPath := fs.String("targets", "targets.yaml", "targets file")
+	paid := fs.Bool("paid", false, "allow a target marked paid: true (the checks open one session)")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval conform --target NAME")
+		fmt.Fprintln(os.Stderr, "checks a bridge (adapter: external) against the protocol in docs/external-adapter.md")
+		fs.PrintDefaults()
+	}
+	if _, err := parseInterspersed(fs, args); err != nil || *targetName == "" {
+		fs.Usage()
+		return result.ExitUsage
+	}
+	tf, err := target.Load(*targetsPath)
+	if err != nil {
+		return usageErr(err)
+	}
+	tgt, err := tf.Get(*targetName)
+	if err != nil {
+		return usageErr(err)
+	}
+	if tgt.Adapter != external.Name {
+		return usageErr(fmt.Errorf("conform checks bridges; %s uses adapter %s, not %s", tgt.Name, tgt.Adapter, external.Name))
+	}
+	if err := checkPaid([]target.Config{tgt}, *paid); err != nil {
+		return usageErr(err)
+	}
+	fmt.Printf("conform %s: %v\n", tgt.Name, tgt.Command)
+	code := result.ExitOK
+	for _, c := range external.Conform(ctx, tgt) {
+		fmt.Printf("  %-4s %-17s %s\n", c.Status, c.Name, c.Detail)
+		if c.Status == "FAIL" {
+			code = result.ExitFail
+		}
+	}
+	return code
+}
+
 // --- targets ---
 
 func cmdTargets(_ context.Context, args []string) int {
@@ -626,13 +669,17 @@ func cmdTargets(_ context.Context, args []string) int {
 		t := tf.Targets[name]
 		caps := "adapter not compiled in"
 		if ad, err := reg.Get(t.Adapter); err == nil {
-			caps = joinCaps(ad.Capabilities())
+			caps = joinCaps(session.CapabilitiesOf(ad, t))
 		}
 		billing := "free"
 		if t.Paid {
 			billing = "PAID (needs --paid)"
 		}
-		fmt.Printf("%-16s adapter=%s endpoint=%s  %s\n", name, t.Adapter, t.Endpoint, billing)
+		where := "endpoint=" + t.Endpoint
+		if len(t.Command) > 0 {
+			where = fmt.Sprintf("command=%v", t.Command)
+		}
+		fmt.Printf("%-16s adapter=%s %s  %s\n", name, t.Adapter, where, billing)
 		fmt.Printf("%-16s capabilities: %s\n", "", caps)
 	}
 	return result.ExitOK

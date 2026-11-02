@@ -231,4 +231,12 @@ error instead of waiting out its timeout; the `wait_for` cursor now
 advances at action steps and past matched events (design §8 updated), so
 batch targets that produce events synchronously during `commit` work.
 
-V2–V5 follow §44 as written.
+## V5 — Replay and advanced ecosystem
+
+| Item | State | Notes |
+|---|---|---|
+| External adapter protocol | done | `adapter: external` launches a bridge per session, reference protocol v1 over JSON lines on stdio (`docs/external-adapter.md`); `capabilities:` and `command:` in the targets file, checked at handshake; faults applied to the stdio link; stderr kept as `bridge.log`; `rteval conform`; Python example bridge `python/examples/toy_agent_bridge.py` passes the agent goldens in L1 and CI and FAILs them with `--stop-latency`/`--response-delay` |
+| Long-lived bridge serving many sessions; non-PCM16 audio over the protocol | deferred | |
+| WebRTC, sanitized production import, regression promotion, LLM-driven users, review UI, large matrices | pending | |
+
+V2–V4 follow §44 as written.

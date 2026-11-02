@@ -55,6 +55,10 @@ jobs:
           if ./bin/rteval run scenarios/golden/dialog/booking-correction.yaml --target mock-dialog-ignores; then
             echo "expected the ignored correction to FAIL" && exit 1
           fi
+          # An external bridge in Python passes the same goldens, and the
+          # protocol checks.
+          ./bin/rteval conform --target toy-agent
+          ./bin/rteval run scenarios/golden --target toy-agent
           ./bin/rteval load profiles/smoke.yaml --target mock --users 5 --duration 8s
           # Paid targets are refused without --paid, even inside a matrix.
           if ./bin/rteval matrix scenarios/golden/basic-asr.yaml --targets mock-asr,openai-transcribe; then

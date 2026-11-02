@@ -45,6 +45,14 @@ targets:
     config:
       state_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}state?session={session}
 
+  # An external bridge (docs/external-adapter.md): rteval launches the
+  # command per session and speaks the reference protocol over its
+  # stdio. This one is the Python example, a toy agent.
+  toy-agent:
+    adapter: external
+    command: ["python3", "python/examples/toy_agent_bridge.py"]
+    capabilities: [audio.input, audio.output, text.input, agent.realtime, agent.interruption, observe.vad, observe.response, observe.agent_text]
+
   # Model judges (design §16): chosen per run with --judge, never in a
   # scenario. The mock answers with the verdict its query asks for.
   mock-judge:

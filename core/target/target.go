@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/tendant/rteval/core/capability"
 )
 
 // Config describes one target.
@@ -21,6 +23,13 @@ type Config struct {
 	// Paid marks a target that bills per use. Runs are free by default:
 	// the CLI refuses paid targets unless explicitly allowed.
 	Paid bool `yaml:"paid,omitempty" json:"paid,omitempty"`
+	// Command launches a bridge process per session (adapter "external").
+	// It is taken literally, without ${VAR} expansion, because it is saved
+	// in every artifact: secrets belong in config, which is redacted.
+	Command []string `yaml:"command,omitempty" json:"command,omitempty"`
+	// Capabilities are what the target offers when the adapter cannot know
+	// it statically (adapter "external": whatever the bridge supports).
+	Capabilities []capability.Capability `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
 }
 
 // File is the on-disk targets document.
@@ -63,6 +72,11 @@ func Parse(b []byte, lookup func(string) (string, bool)) (*File, error) {
 			return nil, fmt.Errorf("targets: %s: adapter is required", name)
 		}
 		c.Name = name
+		for _, cp := range c.Capabilities {
+			if !capability.Known.Has(cp) {
+				return nil, fmt.Errorf("targets: %s: unknown capability %q", name, cp)
+			}
+		}
 		c.Endpoint = expand(c.Endpoint)
 		for k, v := range c.Config {
 			c.Config[k] = expand(v)

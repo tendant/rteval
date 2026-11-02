@@ -41,6 +41,21 @@ type Adapter interface {
 }
 
 // Registry maps adapter names to implementations.
+// TargetCapabilities is implemented by adapters whose capabilities depend
+// on the target: an external bridge offers whatever its targets entry
+// declares. CapabilitiesOf prefers it to the adapter's static set.
+type TargetCapabilities interface {
+	CapabilitiesFor(cfg target.Config) capability.Set
+}
+
+// CapabilitiesOf returns what tgt offers through ad.
+func CapabilitiesOf(ad Adapter, tgt target.Config) capability.Set {
+	if tc, ok := ad.(TargetCapabilities); ok {
+		return tc.CapabilitiesFor(tgt)
+	}
+	return ad.Capabilities()
+}
+
 type Registry struct {
 	mu       sync.RWMutex
 	adapters map[string]Adapter
@@ -85,6 +100,20 @@ func (r *Registry) Names() []string {
 type ToolDecl struct {
 	Name      string
 	Arguments map[string]any
+}
+
+type logDirKey struct{}
+
+// WithLogDir tells adapters where a run's artifact lives, so a process
+// they launch (an external bridge) can leave its log there.
+func WithLogDir(ctx context.Context, dir string) context.Context {
+	return context.WithValue(ctx, logDirKey{}, dir)
+}
+
+// LogDirFromContext returns the artifact directory, or "".
+func LogDirFromContext(ctx context.Context) string {
+	d, _ := ctx.Value(logDirKey{}).(string)
+	return d
 }
 
 type toolsKey struct{}

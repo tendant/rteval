@@ -47,53 +47,109 @@ func (Adapter) Open(ctx context.Context, cfg target.Config, rec *timeline.Record
 	if cfg.Endpoint == "" {
 		return nil, fmt.Errorf("canonical: endpoint is required")
 	}
-	format := media.Default
-	if v := cfg.Config["sample_rate"]; v != "" {
-		if _, err := fmt.Sscanf(v, "%d", &format.SampleRate); err != nil {
-			return nil, fmt.Errorf("canonical: sample_rate: %w", err)
-		}
+	format, err := FormatFrom(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("canonical: %w", err)
 	}
-
 	conn, err := websocket.Dial(ctx, cfg.Endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
-	start := wire.Message{Type: wire.SessionStart, Audio: &wire.AudioFormat{
-		Codec: "pcm16", SampleRate: format.SampleRate, Channels: format.Channels,
+	s, err := Start(ctx, WebSocketLink(conn), rec, StartOptions{Format: format, Tools: session.ToolsFromContext(ctx)})
+	if err != nil {
+		return nil, fmt.Errorf("canonical: %w", err)
+	}
+	return s, nil
+}
+
+// FormatFrom reads the audio format from a target's sample_rate key.
+func FormatFrom(cfg target.Config) (media.Format, error) {
+	format := media.Default
+	if v := cfg.Config["sample_rate"]; v != "" {
+		if _, err := fmt.Sscanf(v, "%d", &format.SampleRate); err != nil {
+			return format, fmt.Errorf("sample_rate: %w", err)
+		}
+	}
+	return format, nil
+}
+
+// StartOptions configure the session.start handshake.
+type StartOptions struct {
+	Format media.Format
+	Tools  []session.ToolDecl
+	// Config is sent to the peer (external bridges need their settings).
+	Config map[string]string
+	// RequireProtocol makes a session.started without the protocol
+	// version an error (external bridges must echo it).
+	RequireProtocol bool
+	// Declared, when set, must all be offered by the peer if its
+	// session.started lists capabilities.
+	Declared capability.Set
+}
+
+// Start performs the handshake over l and returns the session. The link
+// is closed on failure.
+func Start(ctx context.Context, l Link, rec *timeline.Recorder, o StartOptions) (*Session, error) {
+	start := wire.Message{Type: wire.SessionStart, Protocol: wire.ProtocolVersion, Config: o.Config, Audio: &wire.AudioFormat{
+		Codec: "pcm16", SampleRate: o.Format.SampleRate, Channels: o.Format.Channels,
 	}}
-	for _, t := range session.ToolsFromContext(ctx) {
+	for _, t := range o.Tools {
 		start.Tools = append(start.Tools, wire.Tool{Name: t.Name, Arguments: t.Arguments})
 	}
-	if err := conn.Send(ctx, websocket.Frame{Type: websocket.Text, Data: wire.Encode(start)}); err != nil {
-		conn.Close()
+	fail := func(err error) (*Session, error) {
+		l.Close()
 		return nil, err
 	}
-	// Handshake: the first text frame must be session.started.
-	f, err := conn.Receive(ctx)
+	if err := l.SendMessage(ctx, start); err != nil {
+		return fail(err)
+	}
+	// Handshake: the first message must be session.started.
+	m, err := l.Receive(ctx)
 	if err != nil {
-		conn.Close()
-		return nil, fmt.Errorf("canonical: handshake: %w", err)
+		return fail(fmt.Errorf("handshake: %w", err))
 	}
-	m, err := wire.Decode(f.Data)
-	if err != nil || m.Type != wire.SessionStarted {
-		conn.Close()
-		return nil, fmt.Errorf("canonical: handshake: expected %s, got %q", wire.SessionStarted, f.Data)
+	if m.Type != wire.SessionStarted {
+		return fail(fmt.Errorf("handshake: expected %s, got %q", wire.SessionStarted, m.Type))
 	}
+	switch {
+	case m.Protocol == 0 && o.RequireProtocol:
+		return fail(fmt.Errorf("handshake: session.started must echo \"protocol\": %d", wire.ProtocolVersion))
+	case m.Protocol != 0 && m.Protocol != wire.ProtocolVersion:
+		return fail(fmt.Errorf("handshake: peer speaks protocol %d, rteval speaks %d", m.Protocol, wire.ProtocolVersion))
+	}
+	if len(m.Capabilities) > 0 && o.Declared != nil {
+		offered := capability.Set{}
+		for _, c := range m.Capabilities {
+			offered[capability.Capability(c)] = struct{}{}
+		}
+		var missing []string
+		for _, c := range o.Declared.Sorted() {
+			if !offered.Has(c) {
+				missing = append(missing, string(c))
+			}
+		}
+		if len(missing) > 0 {
+			return fail(fmt.Errorf("handshake: the targets file declares %v, which the peer does not offer", missing))
+		}
+	}
+	format := o.Format
 	if m.Audio != nil {
 		format = media.Format{SampleRate: m.Audio.SampleRate, Channels: m.Audio.Channels}
 	}
-
-	s := &Session{id: m.SessionID, conn: conn, rec: rec, format: format, out: make(chan stream.Item, 256)}
+	s := &Session{id: m.SessionID, link: l, rec: rec, format: format, out: make(chan stream.Item, 256), Offered: m.Capabilities}
 	s.readCtx, s.readCancel = context.WithCancel(context.Background())
 	s.readDone = make(chan struct{})
 	go s.readLoop()
 	return s, nil
 }
 
-// Session implements session.Session over one WebSocket.
+// Session implements session.Session over one link.
 type Session struct {
+	// Offered is what the peer listed in session.started, if anything.
+	Offered []string
+
 	id     string
-	conn   *websocket.Conn
+	link   Link
 	rec    *timeline.Recorder
 	format media.Format
 	out    chan stream.Item
@@ -107,6 +163,9 @@ type Session struct {
 // ID implements session.Session.
 func (s *Session) ID() string { return s.id }
 
+// Format is the negotiated audio format.
+func (s *Session) Format() media.Format { return s.format }
+
 // Receive implements session.Session.
 func (s *Session) Receive() <-chan stream.Item { return s.out }
 
@@ -117,17 +176,17 @@ func (s *Session) Send(ctx context.Context, item stream.Item) error {
 		if it.Codec != stream.CodecPCM16 {
 			return fmt.Errorf("canonical: unsupported codec %q", it.Codec)
 		}
-		return s.conn.Send(ctx, websocket.Frame{Type: websocket.Binary, Data: it.Payload})
+		return s.link.SendAudio(ctx, it.Payload)
 	case *stream.Text:
-		return s.sendMsg(ctx, wire.Message{Type: wire.InputText, Text: it.Text})
+		return s.SendMessage(ctx, wire.Message{Type: wire.InputText, Text: it.Text})
 	case *stream.ToolResult:
-		return s.sendMsg(ctx, wire.Message{Type: wire.ToolResult, CallID: it.ID, Name: it.Name, Result: it.Result, ErrorText: it.Error})
+		return s.SendMessage(ctx, wire.Message{Type: wire.ToolResult, CallID: it.ID, Name: it.Name, Result: it.Result, ErrorText: it.Error})
 	case *stream.Control:
 		switch it.Op {
 		case stream.ControlCommit:
-			return s.sendMsg(ctx, wire.Message{Type: wire.InputCommit})
+			return s.SendMessage(ctx, wire.Message{Type: wire.InputCommit})
 		case stream.ControlCancel:
-			return s.sendMsg(ctx, wire.Message{Type: wire.ResponseCancel})
+			return s.SendMessage(ctx, wire.Message{Type: wire.ResponseCancel})
 		case stream.ControlClose:
 			return s.Close()
 		case stream.ControlStart:
@@ -138,8 +197,10 @@ func (s *Session) Send(ctx context.Context, item stream.Item) error {
 	return fmt.Errorf("canonical: unsupported item %q", item.Kind())
 }
 
-func (s *Session) sendMsg(ctx context.Context, m wire.Message) error {
-	return s.conn.Send(ctx, websocket.Frame{Type: websocket.Text, Data: wire.Encode(m)})
+// SendMessage sends a raw protocol message (conformance checks use it to
+// send messages the canonical model has no item for).
+func (s *Session) SendMessage(ctx context.Context, m wire.Message) error {
+	return s.link.SendMessage(ctx, m)
 }
 
 // Close implements session.Session. It is idempotent.
@@ -148,9 +209,9 @@ func (s *Session) Close() error {
 	s.closeOnce.Do(func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
-		_ = s.sendMsg(ctx, wire.Message{Type: wire.SessionClose})
+		_ = s.SendMessage(ctx, wire.Message{Type: wire.SessionClose})
 		s.readCancel()
-		err = s.conn.Close()
+		err = s.link.Close()
 		<-s.readDone
 	})
 	return err
@@ -160,26 +221,26 @@ func (s *Session) readLoop() {
 	defer close(s.readDone)
 	defer close(s.out)
 	for {
-		f, err := s.conn.Receive(s.readCtx)
+		m, err := s.link.Receive(s.readCtx)
 		if err != nil {
-			if s.readCtx.Err() == nil && !websocket.IsClosed(err) && !errors.Is(err, context.Canceled) {
+			var bad *BadMessageError
+			if errors.As(err, &bad) {
+				s.rec.Event(timeline.Error, timeline.WithSession(s.id),
+					timeline.WithAttr("code", "bad_message"), timeline.WithAttr("message", err.Error()))
+				continue
+			}
+			if s.readCtx.Err() == nil && !s.link.IsClosed(err) && !errors.Is(err, context.Canceled) {
 				s.emit(&stream.Error{Code: "transport", Message: err.Error(), Fatal: true})
 				s.rec.Event(timeline.Error, timeline.WithSession(s.id),
 					timeline.WithAttr("code", "transport"), timeline.WithAttr("message", err.Error()))
 			}
 			return
 		}
-		if f.Type == websocket.Binary {
+		if m.Type == wire.Audio {
 			s.emit(&stream.Audio{
 				Codec: stream.CodecPCM16, SampleRate: s.format.SampleRate, Channels: s.format.Channels,
-				Payload: f.Data, Duration: s.format.Duration(len(f.Data)),
+				Payload: m.Data, Duration: s.format.Duration(len(m.Data)),
 			})
-			continue
-		}
-		m, err := wire.Decode(f.Data)
-		if err != nil {
-			s.rec.Event(timeline.Error, timeline.WithSession(s.id),
-				timeline.WithAttr("code", "bad_message"), timeline.WithAttr("message", err.Error()))
 			continue
 		}
 		s.handle(m)

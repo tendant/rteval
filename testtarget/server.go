@@ -223,7 +223,7 @@ func (s *session) handleMessage(m wire.Message) (done bool) {
 			tools = append(tools, ToolDecl{Name: t.Name, Arguments: t.Arguments})
 		}
 		s.engine.SetTools(tools)
-		s.send(wire.Message{Type: wire.SessionStarted, SessionID: s.id, Audio: &wire.AudioFormat{
+		s.send(wire.Message{Type: wire.SessionStarted, Protocol: wire.ProtocolVersion, SessionID: s.id, Audio: &wire.AudioFormat{
 			Codec: "pcm16", SampleRate: s.format.SampleRate, Channels: s.format.Channels,
 		}})
 	case wire.InputText:

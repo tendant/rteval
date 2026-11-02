@@ -603,6 +603,34 @@ The adapter emits canonical stream items and timeline observations.
 -   The runner injects a `timeline.Recorder` into `Open()`. The adapter
     records only **target-reported** events; the runner records
     **client-observed** events. See §14.2 for the split.
+-   A target may declare capabilities itself (`capabilities:` in the
+    targets file) when its adapter cannot know them: the `external`
+    adapter offers whatever its bridge does. Still static, still decided
+    before connecting.
+
+### External adapters (bridges)
+
+`adapter: external` launches a **bridge** per session: a program in any
+language that speaks the reference protocol (version 1) over JSON lines on
+stdin/stdout and translates it to a service rteval has no Go adapter for.
+The full specification is `docs/external-adapter.md`. In short:
+
+-   `session.start` carries `protocol: 1`, the audio format, the target's
+    config and the scenario's tools; `session.started` must echo the
+    version and may list capabilities, which must cover the declared ones.
+-   Audio is base64 PCM16 in `audio` messages; events use canonical names
+    only; `agent.text` carries what the agent says; stderr becomes
+    `bridge.log` in the artifact.
+-   rteval stamps arrivals on its own clock and applies scenario faults to
+    the stdio link, so bridges need no timing or fault code.
+-   `rteval conform --target NAME` checks the handshake, capabilities,
+    tolerance of unknown messages, a reply, canonical names and a clean
+    exit; the goldens are the acceptance test. The example bridge
+    (`python/examples/toy_agent_bridge.py`, standard library only) passes
+    them in CI.
+
+A bridge running as a service speaks the same messages over a WebSocket
+with `adapter: canonical`.
 
 ### Important rule
 
@@ -1761,16 +1789,16 @@ adapter process with a stable protocol.
 Avoid Go `.so` plugin loading as the primary extension mechanism because
 deployment and version compatibility are unnecessarily difficult.
 
-Possible future model:
+Model (implemented, §11 "External adapters"):
 
 ``` text
 rteval
   |
   +-- built-in adapters
   |
-  +-- external adapter process
+  +-- external adapter process (a bridge, one per session)
           |
-       stdio/gRPC
+       stdio, JSON lines
 ```
 
 ------------------------------------------------------------------------

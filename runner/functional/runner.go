@@ -122,7 +122,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	if err != nil {
 		return fail(result.ERROR, err)
 	}
-	if d := capability.Check(sc.Requires, ad.Capabilities()); !d.Run {
+	if d := capability.Check(sc.Requires, session.CapabilitiesOf(ad, tgt)); !d.Run {
 		res.Outcome = result.SKIP
 		res.Reason = fmt.Sprintf("target lacks capabilities %v", d.Missing)
 		res.Duration = time.Since(started)
@@ -154,6 +154,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	spec := faultSpec(sc)
 	openCtx := fault.With(ctx, spec)
 	openCtx = session.WithTools(openCtx, toolDecls(sc))
+	openCtx = session.WithLogDir(openCtx, dir.Path)
 	var createdOpts []timeline.Option
 	if !spec.IsZero() {
 		createdOpts = append(createdOpts, timeline.WithAttr("faults", spec.String()))
@@ -205,7 +206,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	go obs.run(obsCtx, sess)
 
 	ex := &executor{rec: rec, sess: sess, sid: sid, dir: dir, opts: opts, obs: obs, base: filepath.Dir(sc.Path), cursor: rec.Len(),
-		caps: ad.Capabilities(), user: sc.User, turnQuiet: turnQuiet}
+		caps: session.CapabilitiesOf(ad, tgt), user: sc.User, turnQuiet: turnQuiet}
 	stepErr := ex.runSteps(ctx, sc)
 
 	// Let the agent finish or go quiet so agent.audio.stopped is observed.

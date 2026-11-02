@@ -24,7 +24,7 @@ type Client struct {
 // NewClient checks that the target can judge: it takes text and returns
 // text.
 func NewClient(ad session.Adapter, tgt target.Config) (*Client, error) {
-	caps := ad.Capabilities()
+	caps := session.CapabilitiesOf(ad, tgt)
 	if !caps.Has(capability.TextInput) || !caps.Has(capability.TextOutput) {
 		return nil, fmt.Errorf("judge target %s: adapter %s must take and return text (text.input, text.output)", tgt.Name, ad.Name())
 	}

@@ -170,18 +170,36 @@ Targets live in `targets.yaml`; credentials come from the environment.
       response_path: choices.0.message.content
 ```
 
-**A realtime agent** — one of three routes:
+**A realtime agent** — one of four routes:
 
 1. It speaks GPT-Live's protocol: use `adapter: openai-live` with your endpoint.
 2. It can speak the reference protocol (`adapter/canonical/wire`: JSON
-   control + binary PCM, ~10 message types): use `adapter: canonical`. This
-   is the smallest thing a service can implement to be fully observable
-   (VAD, response lifecycle, tools).
-3. It has its own protocol: write an adapter. `adapter/canonical` is the
-   template (~250 lines): dial, handshake, items ↔ messages, record the
-   events the target reports. Register it in `cmd/rteval/commands.go`.
-   Declare only the capabilities it truly has; scenarios that need more
-   will SKIP rather than lie.
+   control + binary PCM over a WebSocket, ~10 message types): use
+   `adapter: canonical`. This is the smallest thing a service can implement
+   to be fully observable (VAD, response lifecycle, tools).
+3. **Write a bridge in any language**: a program that speaks the same
+   protocol as JSON lines on stdin/stdout and calls your service however
+   it likes. rteval launches it per session (`docs/external-adapter.md`;
+   `python/examples/toy_agent_bridge.py` is a working example in standard
+   library Python):
+
+   ```yaml
+     my-agent:
+       adapter: external
+       command: ["python3", "bridges/my_agent.py"]
+       capabilities: [audio.input, audio.output, agent.realtime, agent.interruption]
+       config: {api_key: "${MY_AGENT_KEY}"}
+   ```
+
+   ```bash
+   bin/rteval conform --target my-agent     # protocol checks, then run the goldens
+   ```
+4. Write a Go adapter. `adapter/canonical` is the template: dial,
+   handshake, items ↔ messages, record the events the target reports.
+   Register it in `cmd/rteval/commands.go`.
+
+Declare only the capabilities a target truly has; scenarios that need more
+will SKIP rather than lie.
 
 Then:
 
@@ -191,7 +209,8 @@ bin/rteval targets                                          # confirm capabiliti
 ```
 
 Per-target knobs the runner honours in `config:`: `output_vad_threshold`
-(for services that stream silence), `silence_gap`, `state_url` (with
+(for services that stream silence), `silence_gap`, `turn_quiet` (the
+silence that ends an agent turn in a conversation), `state_url` (with
 `{session}`) for the state oracle.
 
 ## 6. Paid targets
@@ -219,5 +238,5 @@ schedule and `compare` against the last archived summary.
 ## What it does not do yet
 
 Reconnect handling, packet loss (needs WebRTC), server-side CPU/GPU
-samples, multi-turn user simulators, model-based judges, production
-traffic import. See `docs/implementation-plan.md`.
+samples, LLM-driven users, production traffic import. See
+`docs/implementation-plan.md`.
