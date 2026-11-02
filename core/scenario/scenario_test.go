@@ -136,7 +136,7 @@ steps:
 		head + "user:\n  replies:\n    - {id: a, when: {agent_says: [x]}}\n" + conv:                                         "say or end",
 		head + "user:\n  replies:\n    - {id: a, end: true, say: {}}\n" + conv:                                              "text and/or audio",
 		head + "user:\n  replies:\n    - {id: a, end: true}\nsteps:\n  - converse: {quiet: 1s, timeout: 5s, until: done}\n": "not a canonical event",
-		head + "user:\n  replies:\n    - {id: a, end: true}\nsteps:\n  - converse: {timeout: 5s}\n":                         "quiet is required",
+		head + "user:\n  replies:\n    - {id: a, end: true}\nsteps:\n  - converse: {quiet: 1s}\n":                           "timeout is required",
 	} {
 		if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: got %v, want %q", doc, err, want)

@@ -48,6 +48,11 @@ type Options struct {
 	// Settle bounds how long the runner waits after the last step for agent
 	// audio to go quiet before closing the session (default 2s).
 	Settle time.Duration
+	// TurnQuiet is the agent silence that ends a turn in a converse step
+	// when the step sets no quiet (default 1s). How long an agent pauses
+	// between sentences depends on the target, so a target may override
+	// it with config key "turn_quiet".
+	TurnQuiet time.Duration
 	// Versions is recorded in run.json (e.g. rteval version).
 	Versions map[string]string
 	// Sink, when set, receives every timeline record of every run as it is
@@ -70,6 +75,9 @@ func (o Options) withDefaults() Options {
 	}
 	if o.Settle <= 0 {
 		o.Settle = 2 * time.Second
+	}
+	if o.TurnQuiet <= 0 {
+		o.TurnQuiet = time.Second
 	}
 	if o.Logf == nil {
 		o.Logf = func(string, ...any) {}
@@ -177,6 +185,16 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 		}
 		gap = d
 	}
+	turnQuiet := opts.TurnQuiet
+	if v := tgt.Config["turn_quiet"]; v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			sess.Close()
+			dir.Close(result.ERROR)
+			return fail(result.ERROR, fmt.Errorf("target %s: turn_quiet: invalid duration %q", tgt.Name, v))
+		}
+		turnQuiet = d
+	}
 	capture := media.NewWriter(media.Default)
 	obs := newObserver(rec, sid, gap, vad, capture)
 	world := &world{rec: rec, sess: sess, sid: sid, tools: sc.Tools}
@@ -185,7 +203,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	go obs.run(obsCtx, sess)
 
 	ex := &executor{rec: rec, sess: sess, sid: sid, dir: dir, opts: opts, obs: obs, base: filepath.Dir(sc.Path), cursor: rec.Len(),
-		caps: ad.Capabilities(), user: sc.User}
+		caps: ad.Capabilities(), user: sc.User, turnQuiet: turnQuiet}
 	stepErr := ex.runSteps(ctx, sc)
 
 	// Let the agent finish or go quiet so agent.audio.stopped is observed.
@@ -351,6 +369,8 @@ type executor struct {
 	// user is the scenario's simulated user, and fired counts its replies.
 	user  *scenario.User
 	fired map[string]int
+	// turnQuiet ends an agent turn when a converse step sets no quiet.
+	turnQuiet time.Duration
 	// lastInputEnd is when the most recent input step finished; wait_quiet
 	// only counts agent audio received after it.
 	lastInputEnd time.Time

@@ -268,7 +268,9 @@ oracles:
 	sc.Path = filepath.Join(dir, "x.yaml")
 	cfg := fastMock()
 	cfg.ResponseDuration = 300 * time.Millisecond
-	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, cfg)})
+	// No quiet on the step: the target's turn_quiet applies.
+	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, cfg),
+		Config: map[string]string{"turn_quiet": "300ms"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -415,7 +417,7 @@ user:
       end: true
 steps:
   - send_text: {text: hi}
-  - converse: {quiet: 300ms, timeout: 20s}
+  - converse: {timeout: 20s}
 oracles:
   - count: {event: user.reply, eq: 2, attrs: {id: again}}
   - count: {event: user.reply, eq: 1, attrs: {id: bye, turn: 3}}
@@ -427,7 +429,9 @@ oracles:
 	sc.Path = filepath.Join(dir, "x.yaml")
 	cfg := fastMock()
 	cfg.ResponseDuration = 300 * time.Millisecond
-	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, cfg)})
+	// No quiet on the step: the target's turn_quiet applies.
+	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, cfg),
+		Config: map[string]string{"turn_quiet": "300ms"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -450,5 +454,16 @@ func TestAgentTextJoinsFragments(t *testing.T) {
 	e := &executor{rec: rec}
 	if got := e.agentText(0); got != "Shall I book San Francisco at 4 pm?" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestBadTurnQuietIsError(t *testing.T) {
+	dir := fixtures(t)
+	sc, _ := scenario.Parse([]byte("version: v1\nname: x\nsteps:\n  - send_text: {text: hi}\n"))
+	sc.Path = filepath.Join(dir, "x.yaml")
+	res, _ := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, fastMock()),
+		Config: map[string]string{"turn_quiet": "soon"}})
+	if res.Outcome != result.ERROR || !strings.Contains(res.Reason, "turn_quiet") {
+		t.Errorf("%s %q", res.Outcome, res.Reason)
 	}
 }

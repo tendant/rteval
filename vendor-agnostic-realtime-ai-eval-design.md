@@ -408,7 +408,7 @@ oracles:
 -   `send_audio` with `realtime: true` paces frames on the runner clock
     and records per-frame scheduler lag (see §25).
 
--   `converse: {quiet, max_turns, until, timeout}` hands the turns to
+-   `converse: {max_turns, until, timeout, quiet}` hands the turns to
     the scenario's simulated user (below).
 
 ### Simulated user
@@ -432,13 +432,16 @@ user:
 
 steps:
   - send_audio: {file: book-thursday-4pm.wav, realtime: true}
-  - converse: {quiet: 800ms, max_turns: 6, until: tool.completed, timeout: 60s}
+  - converse: {max_turns: 6, until: tool.completed, timeout: 60s}
 ```
 
 Semantics:
 
--   An agent turn ends when agent audio has been quiet for `quiet` after
-    the last input (as `wait_quiet`). The turn's text is the `agent.text`
+-   An agent turn ends when agent audio has been quiet after the last
+    input (as `wait_quiet`) for the target's `turn_quiet` (default 1 s).
+    How long an agent pauses between sentences is a property of the
+    target (GPT-Live pauses up to 700 ms), so the scenario normally
+    leaves it out; an explicit `quiet` on the step overrides it. The turn's text is the `agent.text`
     recorded since that input, joined; phrases match case-insensitively
     as substrings with whitespace collapsed.
 -   The first reply whose `when` matches and whose `max` is not reached

@@ -257,8 +257,10 @@ type WaitQuiet struct {
 // Converse runs the user simulator: after each agent turn (agent audio
 // quiet for Quiet), the first matching reply is sent.
 type Converse struct {
-	// Quiet is the silence that ends an agent turn.
-	Quiet Duration `yaml:"quiet" json:"quiet"`
+	// Quiet is the silence that ends an agent turn. It is optional: how
+	// long a target pauses mid-answer is a property of the target, set
+	// with its turn_quiet config key; Quiet overrides that here.
+	Quiet Duration `yaml:"quiet,omitempty" json:"quiet,omitempty"`
 	// MaxTurns bounds the agent turns answered (default 10). Reaching it
 	// is a FAIL when Until is set and has not occurred.
 	MaxTurns int `yaml:"max_turns,omitempty" json:"max_turns,omitempty"`
@@ -516,8 +518,8 @@ func (st Step) validate() error {
 		}
 	case StepConverse:
 		c := st.Converse
-		if c.Quiet <= 0 {
-			return fmt.Errorf("quiet is required")
+		if c.Quiet < 0 {
+			return fmt.Errorf("quiet must be positive")
 		}
 		if c.Timeout <= 0 {
 			return fmt.Errorf("timeout is required")

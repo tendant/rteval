@@ -12,7 +12,8 @@ import (
 )
 
 // converse plays the scenario's simulated user (design §8). Each round
-// waits for the agent's turn to end (agent audio quiet for c.Quiet), joins
+// waits for the agent's turn to end (agent audio quiet for the step's
+// quiet, else the target's turn_quiet, else Options.TurnQuiet), joins
 // the agent.text recorded during the turn, and sends the first reply whose
 // phrases match. It ends cleanly on an `end` reply, on c.Until, or at
 // max_turns when no Until is set. An agent turn no reply matches is a FAIL:
@@ -25,11 +26,15 @@ func (e *executor) converse(ctx context.Context, c *scenario.Converse) error {
 	if maxTurns <= 0 {
 		maxTurns = scenario.DefaultMaxTurns
 	}
+	quiet := c.Quiet.D()
+	if quiet <= 0 {
+		quiet = e.turnQuiet
+	}
 	start := e.rec.Len()
 	deadline := time.Now().Add(c.Timeout.D())
 	for turn := 1; turn <= maxTurns; turn++ {
 		turnStart := e.inputIdx
-		done, err := e.awaitTurn(ctx, c, start, deadline)
+		done, err := e.awaitTurn(ctx, c, quiet, start, deadline)
 		if err != nil || done {
 			return err
 		}
@@ -58,16 +63,16 @@ func (e *executor) converse(ctx context.Context, c *scenario.Converse) error {
 }
 
 // awaitTurn blocks until the agent has replied since the last input and
-// been quiet for c.Quiet. It reports done when c.Until has occurred since
+// been quiet for quiet. It reports done when c.Until has occurred since
 // the conversation began.
-func (e *executor) awaitTurn(ctx context.Context, c *scenario.Converse, start int, deadline time.Time) (done bool, err error) {
+func (e *executor) awaitTurn(ctx context.Context, c *scenario.Converse, quiet time.Duration, start int, deadline time.Time) (done bool, err error) {
 	timeout := time.NewTimer(time.Until(deadline))
 	defer timeout.Stop()
 	for {
 		if c.Until != "" && e.seenSince(start, c.Until) {
 			return true, nil
 		}
-		if last := e.obs.lastAudio(); last.After(e.lastInputEnd) && time.Since(last) >= c.Quiet.D() {
+		if last := e.obs.lastAudio(); last.After(e.lastInputEnd) && time.Since(last) >= quiet {
 			return false, nil
 		}
 		select {

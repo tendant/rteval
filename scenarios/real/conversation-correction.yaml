@@ -35,10 +35,9 @@ steps:
       file: ../../fixtures/history-sf.wav
       realtime: true
 
+  # How long a silence ends an agent turn is the target's turn_quiet
+  # (1.5 s for GPT-Live, which pauses up to 700 ms between sentences).
   - converse:
-      # GPT-Live pauses 300-700 ms between sentences (results/README.md,
-      # 2026-11-02); 1.5 s keeps one answer one turn.
-      quiet: 1500ms
       max_turns: 4
       timeout: 120s
 
