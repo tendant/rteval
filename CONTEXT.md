@@ -56,6 +56,24 @@ reproducibly. Speech fixtures come from TTS; tone fixtures exist only for
 the mocks.
 _Avoid_: sample (reserved for the timeline), clip, recording, input file
 
+**Simulated user**:
+The scenario's deterministic stand-in for a person in a conversation: a
+first-match table of replies to agent turns that the runner plays in a
+converse step, as it plays the world for tools. Not a script and not an
+LLM.
+_Avoid_: simulator (in a scenario), bot, persona, script
+
+**Reply**:
+One entry in the simulated user's table: the phrases an agent turn must
+contain, what to say back as text and/or audio, how often it may fire,
+and whether it ends the conversation.
+_Avoid_: rule, response (that is the agent's), answer
+
+**Agent turn**:
+Everything the agent says between one user input and quiet; the unit a
+reply answers.
+_Avoid_: message, response, utterance (that is the user's)
+
 **Implicit scenario**:
 A scenario derived from a dropped fixture and the target's capabilities
 when no YAML is given: a `.wav` is transcribed or spoken to the agent, a

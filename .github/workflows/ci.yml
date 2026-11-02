@@ -46,6 +46,10 @@ jobs:
           if ./bin/rteval run scenarios/golden/tool-timeout.yaml --target mock-tools-retry; then
             echo "expected the duplicate action to FAIL" && exit 1
           fi
+          ./bin/rteval run scenarios/golden/dialog --target mock-dialog -v
+          if ./bin/rteval run scenarios/golden/dialog/booking-correction.yaml --target mock-dialog-ignores; then
+            echo "expected the ignored correction to FAIL" && exit 1
+          fi
           ./bin/rteval load profiles/smoke.yaml --target mock --users 5 --duration 8s
           # Paid targets are refused without --paid, even inside a matrix.
           if ./bin/rteval matrix scenarios/golden/basic-asr.yaml --targets mock-asr,openai-transcribe; then
@@ -54,8 +58,8 @@ jobs:
           if ./bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-slow-stop; then
             echo "expected FAIL exit code" && exit 1
           fi
-          # Replaying every artifact re-derives the same verdicts: seven
-          # PASS and the one intended FAIL, so exit code 1 is the expected
+          # Replaying every artifact re-derives the same verdicts: the PASS
+          # runs and the intended FAILs, so exit code 1 is the expected
           # outcome (2 or 3 would mean a broken artifact or CLI).
           set +e; ./bin/rteval replay runs/*; rc=$?; set -e
           [ "$rc" -eq 1 ] || { echo "replay exit $rc, expected 1"; exit 1; }

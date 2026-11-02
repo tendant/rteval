@@ -45,6 +45,17 @@ SKIP  basic-asr -> mock (0s)             # the agent mock has no asr.batch
 11 scenario(s): 7 PASS, 0 FAIL, 4 SKIP, 0 ERROR
 ```
 
+Conversation scenarios live in `scenarios/golden/dialog/` and need a
+confirm-first agent; the mock plays one as `mock-dialog`:
+
+```bash
+bin/rteval run scenarios/golden/dialog --target mock-dialog -v
+bin/rteval run scenarios/golden/dialog --target mock-dialog-ignores  # FAILs: correction ignored
+```
+
+A `user:` block in a scenario is a first-match table of replies to what
+the agent says; the `converse` step plays it turn by turn (design §8).
+
 SKIP means the target lacks a capability the scenario requires; it never
 fails a run. Exit codes: 0 all PASS, 1 a FAIL, 2 an ERROR (harness or
 infrastructure), 3 usage.

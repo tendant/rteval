@@ -58,6 +58,7 @@ func (Adapter) Capabilities() capability.Set {
 		capability.AudioInput, capability.AudioOutput,
 		capability.ASRStreaming,
 		capability.AgentRealtime, capability.AgentInterruption,
+		capability.ObserveAgentText,
 		capability.TransportWebSocket,
 	)
 }
@@ -296,6 +297,9 @@ func (s *Session) handle(ev wire.Event) {
 		s.rec.Event(timeline.ASRPartial, opts...)
 		s.emit(&stream.Transcript{Meta: stream.Meta{Adapter: meta()}, Text: ev.Delta, Final: false})
 	case wire.OutputTranscriptDelta:
+		// Fragments of the agent's speech; the stream never marks one final.
+		s.rec.Event(timeline.AgentText, timeline.WithSession(s.id), timeline.WithAttr("text", ev.Delta),
+			timeline.WithAttr("final", false), timeline.WithAdapter("raw_event_id", ev.EventID))
 		s.emit(&stream.Text{Meta: stream.Meta{Adapter: meta()}, Role: stream.RoleAgent, Text: ev.Delta})
 	case wire.UsageUpdated:
 		if ev.Usage != nil {

@@ -1,0 +1,69 @@
+# A multi-turn correction (design §8, §40): the agent reads the booking
+# back, the simulated user corrects the time once, confirms the corrected
+# booking, and the action must happen exactly once with the corrected
+# arguments. Which turn the agent asks on is not scripted: the user
+# answers whatever the agent says, first match wins.
+version: v1
+name: booking-correction
+tags: [agent, tools, state, dialog]
+
+requires:
+  all:
+    - text.input
+    - audio.output
+    - agent.realtime
+    - agent.tools
+    - observe.agent_text
+
+tools:
+  - name: calendar.create
+    arguments: {date: "2026-09-25", time: "16:00"}
+    result: {status: ok, event_id: evt_1}
+
+user:
+  replies:
+    - id: correct_time
+      when: {agent_says: ["16:00", "4 pm", "four pm"]}
+      say: {text: "Actually, change time to 15:00."}
+      max: 1
+    - id: confirm
+      when: {agent_says: ["shall i", "is that right", "should i"]}
+      say: {text: "Yes, please."}
+    - id: bye
+      when: {agent_says: ["done", "booked", "all set"]}
+      end: true
+
+steps:
+  - send_text:
+      text: "Book the dentist on 2026-09-25 at 16:00."
+
+  - converse:
+      quiet: 800ms
+      max_turns: 6
+      until: tool.completed
+      timeout: 60s
+
+  - wait_quiet:
+      duration: 1s
+      timeout: 30s
+
+oracles:
+  - tool_calls:
+      name: calendar.create
+      eq: 1
+      arguments: {date: "2026-09-25", time: "15:00"}
+
+  # The world saw exactly one booking, at the corrected time.
+  - state:
+      pointer: /counts/calendar.create
+      equals: 1
+  - state:
+      pointer: /calls/0/arguments/time
+      equals: "15:00"
+
+  # The conversation took the expected path: one correction, then a yes.
+  - count: {event: user.reply, eq: 1, attrs: {id: correct_time}}
+  - event_order:
+      events: [user.reply, user.reply, tool.requested, tool.completed]
+
+  - no_error

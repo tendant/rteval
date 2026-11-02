@@ -229,11 +229,13 @@ func (s *liveSession) Event(name string, attrs map[string]any) {
 		}
 		s.send(wire.Event{Type: wire.InputTranscriptDelta, EventID: s.nextEventID(),
 			Delta: fmt.Sprintf("(utterance %v)", attrs["utterance"]), StartMs: s.ms(start), EndMs: s.ms(time.Now())})
-	case "agent.response.started":
-		now := time.Now()
-		s.send(wire.Event{Type: wire.OutputTranscriptDelta, EventID: s.nextEventID(),
-			Delta: "(response)", StartMs: s.ms(now), EndMs: s.ms(now.Add(s.cfg.ResponseDuration))})
 	}
+}
+
+func (s *liveSession) AgentText(text string) {
+	now := time.Now()
+	s.send(wire.Event{Type: wire.OutputTranscriptDelta, EventID: s.nextEventID(),
+		Delta: text, StartMs: s.ms(now), EndMs: s.ms(now.Add(s.cfg.ResponseDuration))})
 }
 
 func (s *liveSession) Audio(pcm []byte) {

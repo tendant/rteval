@@ -36,7 +36,7 @@ func (Adapter) Capabilities() capability.Set {
 		capability.AudioInput, capability.AudioOutput,
 		capability.TextInput,
 		capability.AgentRealtime, capability.AgentInterruption, capability.AgentTools,
-		capability.ObserveVAD, capability.ObserveResponse,
+		capability.ObserveVAD, capability.ObserveResponse, capability.ObserveAgentText,
 		capability.TransportWebSocket,
 	)
 }
@@ -206,6 +206,9 @@ func (s *Session) handle(m wire.Message) {
 		}
 	case wire.Transcript:
 		s.emit(&stream.Transcript{Text: m.Text, Final: m.Final})
+	case wire.AgentText:
+		s.rec.Event(timeline.AgentText, timeline.WithSession(s.id), timeline.WithAttr("text", m.Text), timeline.WithAttr("final", m.Final))
+		s.emit(&stream.Text{Role: stream.RoleAgent, Text: m.Text, Final: m.Final})
 	case wire.AudioEnd:
 		s.emit(&stream.Control{Op: stream.ControlEndOfAudio})
 	case wire.ToolCall:

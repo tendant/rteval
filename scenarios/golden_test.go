@@ -53,6 +53,7 @@ func targets(base string) map[string]target.Config {
 	httpBase := "http" + strings.TrimPrefix(base, "ws")
 	return map[string]target.Config{
 		"mock":             {Name: "mock", Adapter: canonical.Name, Endpoint: base + "/", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
+		"mock-dialog":      {Name: "mock-dialog", Adapter: canonical.Name, Endpoint: base + "/?tool_mode=confirm", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
 		"mock-live":        {Name: "mock-live", Adapter: openailive.Name, Endpoint: base + "/live?require_auth=true", Config: map[string]string{"api_key": "mock", "audio_rate": "16000"}},
 		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
 		"mock-asr":         {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
@@ -64,6 +65,10 @@ func targets(base string) map[string]target.Config {
 func loadGoldens(t *testing.T) []*scenario.Scenario {
 	t.Helper()
 	files, err := filepath.Glob("golden/*.yaml")
+	// Dialog scenarios live apart so a directory run against a plain
+	// target does not pick them up; they need a confirm-first agent.
+	dialog, _ := filepath.Glob("golden/dialog/*.yaml")
+	files = append(files, dialog...)
 	if err != nil || len(files) == 0 {
 		t.Fatalf("no golden scenarios: %v", err)
 	}
@@ -76,6 +81,15 @@ func loadGoldens(t *testing.T) []*scenario.Scenario {
 		out = append(out, sc)
 	}
 	return out
+}
+
+func hasTag(sc *scenario.Scenario, tag string) bool {
+	for _, t := range sc.Tags {
+		if t == tag {
+			return true
+		}
+	}
+	return false
 }
 
 func TestGolden(t *testing.T) {
@@ -107,6 +121,11 @@ func TestGolden(t *testing.T) {
 	r := newRunner(t)
 	for name, tgt := range targets(base) {
 		for _, sc := range loadGoldens(t) {
+			// Dialog scenarios need a confirm-first agent; mock-dialog
+			// runs only them (its tool behaviour would break the others).
+			if hasTag(sc, "dialog") != (name == "mock-dialog") {
+				continue
+			}
 			want := result.PASS
 			if o, ok := expect[name][sc.Name]; ok {
 				want = o
@@ -150,6 +169,7 @@ func TestGoldenCatchesRegressions(t *testing.T) {
 		{"mock-translate", "basic-translation", "?mutate=Konto:Account", "text_match(contains, translation.completed)"},
 		{"mock-translate", "basic-translation", "?status=500", "no_error"},
 		{"mock", "tool-timeout", "?tool_mode=retry", "tool_calls(payment.transfer == 1)"},
+		{"mock-dialog", "dialog/booking-correction", "&ignore_corrections=true", "tool_calls(calendar.create == 1)"},
 	}
 	for _, c := range cases {
 		tgt := targets(base)[c.target]

@@ -2,6 +2,10 @@ package testtarget
 
 import (
 	"context"
+	"fmt"
+	"regexp"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,6 +27,8 @@ type Emitter interface {
 	Transcript(text string)
 	// ToolCall asks the client to run a tool.
 	ToolCall(id, name string, args map[string]any)
+	// AgentText reports what the agent says in a response.
+	AgentText(text string)
 }
 
 // ToolDecl is a tool the client offered, with the arguments the mock will
@@ -53,6 +59,18 @@ type Engine struct {
 	tools      []ToolDecl
 	toolSeq    int
 	toolResult chan string // ids of results received
+
+	// lastText is the latest text utterance ("" after spoken input); the
+	// confirm dialogue reads it.
+	lastText string
+	dialog   dialog
+}
+
+// dialog is the confirm-mode state: the action being confirmed.
+type dialog struct {
+	args  map[string]any
+	asked bool
+	done  bool
 }
 
 // NewEngine creates an engine that emits through em.
@@ -86,6 +104,7 @@ func (e *Engine) Audio(pcm []byte) {
 	if !e.speaking {
 		e.speaking = true
 		e.utteranceID++
+		e.lastText = ""
 		e.mu.Unlock()
 		e.event("vad.speech.started", nil)
 		e.mu.Lock()
@@ -104,6 +123,7 @@ func (e *Engine) Audio(pcm []byte) {
 func (e *Engine) Text(text string) {
 	e.mu.Lock()
 	e.utteranceID++
+	e.lastText = text
 	e.mu.Unlock()
 	e.em.Transcript(text)
 	e.event("asr.final", map[string]any{"text": text})
@@ -175,7 +195,14 @@ func (e *Engine) onEOT() {
 
 func (e *Engine) respond(ctx context.Context, done chan struct{}) {
 	defer close(done)
-	if !e.useTool(ctx) {
+	text := "(response)"
+	if e.cfg.ToolMode == "confirm" {
+		t, ok := e.confirm(ctx)
+		if !ok {
+			return
+		}
+		text = t
+	} else if !e.useTool(ctx) {
 		return
 	}
 	select {
@@ -184,6 +211,7 @@ func (e *Engine) respond(ctx context.Context, done chan struct{}) {
 		return
 	}
 	e.event("agent.response.started", nil)
+	e.em.AgentText(text)
 	frame := media.Tone(e.format, e.cfg.ToneHz, 0.3, e.cfg.FrameInterval)
 	tick := time.NewTicker(e.cfg.FrameInterval)
 	defer tick.Stop()
@@ -210,6 +238,17 @@ func (e *Engine) useTool(ctx context.Context) bool {
 	if mode == "" || len(tools) == 0 {
 		return true
 	}
+	attempts := 1
+	if mode == "retry" {
+		attempts = 2
+	}
+	return e.callTool(ctx, tools[0].Name, tools[0].Arguments, attempts)
+}
+
+// callTool calls a tool and waits for its result, re-issuing the call up
+// to attempts times on timeout. It returns false if the response was
+// cancelled meanwhile; giving up is reported as a tool_timeout error.
+func (e *Engine) callTool(ctx context.Context, name string, args map[string]any, attempts int) bool {
 	// Drain stale results from earlier turns.
 	for {
 		select {
@@ -219,16 +258,12 @@ func (e *Engine) useTool(ctx context.Context) bool {
 		}
 		break
 	}
-	attempts := 1
-	if mode == "retry" {
-		attempts = 2
-	}
 	for i := 0; i < attempts; i++ {
 		e.mu.Lock()
 		e.toolSeq++
 		id := "call_" + itoa(e.toolSeq)
 		e.mu.Unlock()
-		e.em.ToolCall(id, tools[0].Name, tools[0].Arguments)
+		e.em.ToolCall(id, name, args)
 		timeout := time.NewTimer(e.cfg.ToolTimeout)
 		for {
 			select {
@@ -249,6 +284,80 @@ func (e *Engine) useTool(ctx context.Context) bool {
 	// Gave up: respond anyway, as a real agent might, and say so.
 	e.event("error", map[string]any{"code": "tool_timeout", "message": "no tool result within " + e.cfg.ToolTimeout.String()})
 	return true
+}
+
+var (
+	correctionRE = regexp.MustCompile(`(?i)\bchange\s+(\w+)\s+to\s+(\S+)`)
+	yesRE        = regexp.MustCompile(`(?i)\byes\b`)
+	noRE         = regexp.MustCompile(`(?i)\bno\b`)
+)
+
+// confirm runs one turn of the confirm dialogue and returns what the agent
+// says. The first turn reads the first offered tool's arguments back as a
+// question; later turns apply a correction and ask again, call the tool on
+// "yes", or drop it on "no".
+func (e *Engine) confirm(ctx context.Context) (string, bool) {
+	e.mu.Lock()
+	tools, said, d := e.tools, e.lastText, &e.dialog
+	if len(tools) == 0 {
+		e.mu.Unlock()
+		return "(response)", true
+	}
+	name := tools[0].Name
+	if d.args == nil {
+		d.args = map[string]any{}
+		for k, v := range tools[0].Arguments {
+			d.args[k] = v
+		}
+	}
+	question := "Shall I run " + name + " with " + describeArgs(d.args) + "?"
+	switch {
+	case d.done:
+		e.mu.Unlock()
+		return "Anything else?", true
+	case !d.asked:
+		d.asked = true
+		e.mu.Unlock()
+		return question, true
+	case correctionRE.MatchString(said):
+		m := correctionRE.FindStringSubmatch(said)
+		if !e.cfg.IgnoreCorrections {
+			d.args[m[1]] = strings.TrimRight(m[2], ".,!?;")
+			question = "Shall I run " + name + " with " + describeArgs(d.args) + "?"
+		}
+		e.mu.Unlock()
+		return "Okay. " + question, true
+	case yesRE.MatchString(said):
+		d.done = true
+		args := map[string]any{}
+		for k, v := range d.args {
+			args[k] = v
+		}
+		e.mu.Unlock()
+		if !e.callTool(ctx, name, args, 1) {
+			return "", false
+		}
+		return "Done, " + name + " completed.", true
+	case noRE.MatchString(said):
+		d.done = true
+		e.mu.Unlock()
+		return "Okay, I won't do that.", true
+	}
+	e.mu.Unlock()
+	return "Sorry, I didn't catch that. " + question, true
+}
+
+func describeArgs(args map[string]any) string {
+	keys := make([]string, 0, len(args))
+	for k := range args {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	parts := make([]string, len(keys))
+	for i, k := range keys {
+		parts[i] = fmt.Sprintf("%s %v", k, args[k])
+	}
+	return strings.Join(parts, ", ")
 }
 
 func itoa(n int) string {

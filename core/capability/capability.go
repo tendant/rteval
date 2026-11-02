@@ -37,6 +37,9 @@ const (
 	// supports barge-in, it just cannot be observed at that granularity.
 	ObserveVAD      Capability = "observe.vad"
 	ObserveResponse Capability = "observe.response"
+	// ObserveAgentText: the target reports what the agent says as text
+	// (agent.text). A simulated user (the converse step) reacts to it.
+	ObserveAgentText Capability = "observe.agent_text"
 
 	TransportHTTP      Capability = "transport.http"
 	TransportWebSocket Capability = "transport.websocket"
@@ -53,7 +56,7 @@ var Known = NewSet(
 	TTSBatch, TTSStreaming,
 	TranslationText, TranslationSpeech,
 	AgentRealtime, AgentInterruption, AgentTools,
-	ObserveVAD, ObserveResponse,
+	ObserveVAD, ObserveResponse, ObserveAgentText,
 	TransportHTTP, TransportWebSocket, TransportWebRTC, TransportGRPC,
 )
 

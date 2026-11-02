@@ -35,6 +35,10 @@ func TestOracles(t *testing.T) {
 		ev(timeline.VADEOT, 100, nil), ev(timeline.AgentAudioStarted, 400, nil),
 		ev(timeline.ToolRequested, 500, nil), ev(timeline.AgentAudioStopped, 900, nil),
 	}
+	replies := []timeline.Record{
+		ev(timeline.UserReply, 100, map[string]any{"id": "correct_time", "turn": 1}),
+		ev(timeline.UserReply, 200, map[string]any{"id": "confirm", "turn": 2}),
+	}
 	withErr := append(append([]timeline.Record{}, clean...), ev(timeline.Error, 950, map[string]any{"code": "boom", "message": "x"}))
 
 	cases := []struct {
@@ -51,6 +55,10 @@ func TestOracles(t *testing.T) {
 		{"count: {event: tool.requested, eq: 2}", clean, result.FAIL, "want == 2"},
 		{"count: {event: tool.requested, max: 0}", clean, result.FAIL, "want <= 0"},
 		{"count: {event: tool.requested, min: 1, max: 1}", clean, result.PASS, ""},
+		{"count: {event: user.reply, eq: 1, attrs: {id: correct_time}}", replies, result.PASS, ""},
+		{"count: {event: user.reply, eq: 1, attrs: {id: confirm, turn: 2}}", replies, result.PASS, ""},
+		{"count: {event: user.reply, eq: 1, attrs: {id: confirm, turn: 1}}", replies, result.FAIL, "user.reply{id=confirm,turn=1} occurred 0"},
+		{"event_exists: {event: user.reply, attrs: {id: bye}}", replies, result.FAIL, "occurred 0"},
 		{"event_order: {events: [vad.eot, agent.audio.started, agent.audio.stopped]}", clean, result.PASS, ""},
 		{"event_order: {events: [agent.audio.started, vad.eot]}", clean, result.FAIL, "did not occur after"},
 		{"event_order: {events: [tool.failed, vad.eot]}", clean, result.FAIL, "never occurred"},

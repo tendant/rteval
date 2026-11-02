@@ -23,6 +23,7 @@ const (
 	SessionStarted = "session.started"
 	Event          = "event"
 	Transcript     = "transcript"
+	AgentText      = "agent.text" // what the agent says, as text
 	AudioEnd       = "audio.end"
 	Error          = "error"
 	ToolCall       = "tool.call" // the agent asks the client to run a tool
@@ -63,7 +64,7 @@ type Message struct {
 	ID         string         `json:"id,omitempty"`
 	Attributes map[string]any `json:"attributes,omitempty"`
 
-	// input.text / transcript
+	// input.text / transcript / agent.text
 	Text  string `json:"text,omitempty"`
 	Final bool   `json:"final,omitempty"`
 

@@ -104,6 +104,46 @@ tools:
 	}
 }
 
+func TestUserParse(t *testing.T) {
+	s, err := Parse([]byte(`
+version: v1
+name: x
+user:
+  replies:
+    - id: fix
+      when: {agent_says: ["16:00"]}
+      say: {text: "change time to 15:00", audio: fix.wav}
+      max: 1
+    - id: other
+      end: true
+steps:
+  - converse: {quiet: 800ms, max_turns: 4, until: tool.completed, timeout: 30s}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := s.Steps[0].Converse
+	if s.User.Replies[0].Say.Audio != "fix.wav" || s.User.Replies[0].Max != 1 || !s.User.Replies[1].End ||
+		c.Quiet.D() != 800*time.Millisecond || c.MaxTurns != 4 || c.Until != "tool.completed" {
+		t.Errorf("%+v %+v", s.User, c)
+	}
+	head := "version: v1\nname: x\n"
+	conv := "steps:\n  - converse: {quiet: 1s, timeout: 5s}\n"
+	for doc, want := range map[string]string{
+		head + conv: "needs a user block",
+		head + "user:\n  replies:\n    - {id: a, end: true}\nsteps:\n  - sleep: 1s\n":                                       "no converse step",
+		head + "user:\n  replies:\n    - {id: a, end: true}\n    - {id: b, end: true}\n" + conv:                             "must be last",
+		head + "user:\n  replies:\n    - {id: a, when: {agent_says: [x]}}\n" + conv:                                         "say or end",
+		head + "user:\n  replies:\n    - {id: a, end: true, say: {}}\n" + conv:                                              "text and/or audio",
+		head + "user:\n  replies:\n    - {id: a, end: true}\nsteps:\n  - converse: {quiet: 1s, timeout: 5s, until: done}\n": "not a canonical event",
+		head + "user:\n  replies:\n    - {id: a, end: true}\nsteps:\n  - converse: {timeout: 5s}\n":                         "quiet is required",
+	} {
+		if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v, want %q", doc, err, want)
+		}
+	}
+}
+
 func TestFaultsParse(t *testing.T) {
 	s, err := Parse([]byte("version: v1\nname: x\nsteps:\n  - sleep: 1ms\nfaults:\n  - network: {latency: 150ms, jitter: 20ms}\n  - client: {disconnect_after: 2s}\n"))
 	if err != nil {

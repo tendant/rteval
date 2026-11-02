@@ -184,7 +184,8 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	obsCtx, obsCancel := context.WithCancel(ctx)
 	go obs.run(obsCtx, sess)
 
-	ex := &executor{rec: rec, sess: sess, sid: sid, dir: dir, opts: opts, obs: obs, base: filepath.Dir(sc.Path), cursor: rec.Len()}
+	ex := &executor{rec: rec, sess: sess, sid: sid, dir: dir, opts: opts, obs: obs, base: filepath.Dir(sc.Path), cursor: rec.Len(),
+		caps: ad.Capabilities(), user: sc.User}
 	stepErr := ex.runSteps(ctx, sc)
 
 	// Let the agent finish or go quiet so agent.audio.stopped is observed.
@@ -344,9 +345,18 @@ type executor struct {
 	obs  *observer
 	base string
 	nAud int
+	// caps are the target's capabilities; the converse step uses them to
+	// choose between a reply's audio and text forms.
+	caps capability.Set
+	// user is the scenario's simulated user, and fired counts its replies.
+	user  *scenario.User
+	fired map[string]int
 	// lastInputEnd is when the most recent input step finished; wait_quiet
 	// only counts agent audio received after it.
 	lastInputEnd time.Time
+	// inputIdx is the timeline index at which the most recent input step
+	// began; a converse turn's agent text is read from there.
+	inputIdx int
 	// cursor is the timeline index from which wait_for matches events. It
 	// advances to the start of each action step (send_audio, send_text,
 	// commit) and past each event a wait_for matched, so a wait_for sees
@@ -365,18 +375,14 @@ func (e *executor) runSteps(ctx context.Context, sc *scenario.Scenario) error {
 		switch st.Kind {
 		case scenario.StepSendAudio:
 			e.cursor = e.rec.Len()
+			e.inputIdx = e.cursor
 			err = e.sendAudio(ctx, st.SendAudio)
 			e.lastInputEnd = time.Now()
 		case scenario.StepSendText:
-			e.cursor = e.rec.Len()
-			e.lastInputEnd = time.Now()
-			e.rec.Event(timeline.UserTextSent, timeline.WithSession(e.sid), timeline.WithAttr("chars", len(st.SendText.Text)))
-			err = e.sess.Send(ctx, &stream.Text{Role: stream.RoleUser, Text: st.SendText.Text, Final: true})
-			if err != nil {
-				err = stepError{err}
-			}
+			err = e.sendText(ctx, st.SendText.Text)
 		case scenario.StepCommit:
 			e.cursor = e.rec.Len()
+			e.inputIdx = e.cursor
 			e.lastInputEnd = time.Now()
 			err = e.sess.Send(ctx, &stream.Control{Op: stream.ControlCommit})
 			if err != nil {
@@ -386,6 +392,8 @@ func (e *executor) runSteps(ctx context.Context, sc *scenario.Scenario) error {
 			err = e.waitFor(ctx, st.WaitFor)
 		case scenario.StepWaitQuiet:
 			err = e.waitQuiet(ctx, st.WaitQuiet)
+		case scenario.StepConverse:
+			err = e.converse(ctx, st.Converse)
 		case scenario.StepSleep:
 			select {
 			case <-time.After(st.Sleep.D()):
@@ -398,6 +406,18 @@ func (e *executor) runSteps(ctx context.Context, sc *scenario.Scenario) error {
 		if err != nil {
 			return fmt.Errorf("steps[%d] (%s): %w", i, st.Kind, err)
 		}
+	}
+	return nil
+}
+
+// sendText sends one user text item and records user.text.sent.
+func (e *executor) sendText(ctx context.Context, text string) error {
+	e.cursor = e.rec.Len()
+	e.inputIdx = e.cursor
+	e.lastInputEnd = time.Now()
+	e.rec.Event(timeline.UserTextSent, timeline.WithSession(e.sid), timeline.WithAttr("chars", len(text)))
+	if err := e.sess.Send(ctx, &stream.Text{Role: stream.RoleUser, Text: text, Final: true}); err != nil {
+		return stepError{err}
 	}
 	return nil
 }

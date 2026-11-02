@@ -369,3 +369,72 @@ faults:
 		t.Errorf("took %v; a vanished connection must fail fast, not wait out timeouts", d)
 	}
 }
+
+func TestConverseUnmatchedTurnIsFail(t *testing.T) {
+	dir := fixtures(t)
+	sc, err := scenario.Parse([]byte(`
+version: v1
+name: unexpected-agent
+user:
+  replies:
+    - id: confirm
+      when: {agent_says: ["shall i"]}
+      say: {text: "yes"}
+steps:
+  - send_text: {text: hi}
+  - converse: {quiet: 300ms, timeout: 10s}
+oracles: [no_error]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.Path = filepath.Join(dir, "x.yaml")
+	cfg := fastMock()
+	cfg.ResponseDuration = 300 * time.Millisecond
+	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, cfg)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.FAIL || !strings.Contains(res.Reason, `no reply matches the agent's turn "(response)"`) {
+		t.Errorf("%s %q", res.Outcome, res.Reason)
+	}
+}
+
+func TestConverseEndsOnEndReply(t *testing.T) {
+	dir := fixtures(t)
+	sc, err := scenario.Parse([]byte(`
+version: v1
+name: chat
+user:
+  replies:
+    - id: again
+      when: {agent_says: ["(response)"]}
+      say: {text: "tell me more"}
+      max: 2
+    - id: bye
+      end: true
+steps:
+  - send_text: {text: hi}
+  - converse: {quiet: 300ms, timeout: 20s}
+oracles:
+  - count: {event: user.reply, eq: 2, attrs: {id: again}}
+  - count: {event: user.reply, eq: 1, attrs: {id: bye, turn: 3}}
+  - count: {event: user.text.sent, eq: 3}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc.Path = filepath.Join(dir, "x.yaml")
+	cfg := fastMock()
+	cfg.ResponseDuration = 300 * time.Millisecond
+	res, err := newRunner(t, dir).Run(context.Background(), sc, target.Config{Name: "mock", Adapter: canonical.Name, Endpoint: mock(t, cfg)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.PASS {
+		for _, o := range res.Oracles {
+			t.Logf("%s %s %s", o.Outcome, o.Name, o.Reason)
+		}
+		t.Errorf("%s %q", res.Outcome, res.Reason)
+	}
+}

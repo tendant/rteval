@@ -4,11 +4,14 @@
 //   - no_error                                   # no `error` event recorded
 //   - event_exists: {event: asr.final}            # at least one
 //   - count: {event: tool.requested, eq: 1}       # eq | min | max
+//   - count: {event: user.reply, eq: 1, attrs: {id: correct_time}}
+//     (attrs restricts both to events whose attributes equal these)
 //   - event_order: {events: [vad.eot, agent.audio.started]}
 package assertion
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/tendant/rteval/core/oracle"
@@ -60,6 +63,43 @@ type countParams struct {
 	Eq    *int   `yaml:"eq"`
 	Min   *int   `yaml:"min"`
 	Max   *int   `yaml:"max"`
+	// Attrs restricts matching to events whose attributes equal these
+	// values (compared as text, so `turn: 2` matches an int or a string).
+	Attrs map[string]any `yaml:"attrs"`
+}
+
+func (p countParams) matching(recs []timeline.Record) int {
+	n := 0
+	for _, r := range timeline.Events(recs, p.Event) {
+		ok := true
+		for k, want := range p.Attrs {
+			got, present := r.Attributes[k]
+			if !present || fmt.Sprint(got) != fmt.Sprint(want) {
+				ok = false
+				break
+			}
+		}
+		if ok {
+			n++
+		}
+	}
+	return n
+}
+
+func (p countParams) subject() string {
+	if len(p.Attrs) == 0 {
+		return p.Event
+	}
+	keys := make([]string, 0, len(p.Attrs))
+	for k := range p.Attrs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var kv []string
+	for _, k := range keys {
+		kv = append(kv, fmt.Sprintf("%s=%v", k, p.Attrs[k]))
+	}
+	return p.Event + "{" + strings.Join(kv, ",") + "}"
 }
 
 type count struct {
@@ -107,12 +147,12 @@ func (c *count) Name() string {
 	if c.p.Max != nil {
 		parts = append(parts, fmt.Sprintf("<= %d", *c.p.Max))
 	}
-	return fmt.Sprintf("%s(%s %s)", c.kind, c.p.Event, strings.Join(parts, ", "))
+	return fmt.Sprintf("%s(%s %s)", c.kind, c.p.subject(), strings.Join(parts, ", "))
 }
 
 func (c *count) Evaluate(in oracle.Input) result.OracleResult {
 	recs := in.Records
-	n := len(timeline.Events(recs, c.p.Event))
+	n := c.p.matching(recs)
 	res := result.OracleResult{Name: c.Name(), Outcome: result.PASS, Measured: map[string]any{"count": n}}
 	var why []string
 	if c.p.Eq != nil && n != *c.p.Eq {
@@ -126,7 +166,7 @@ func (c *count) Evaluate(in oracle.Input) result.OracleResult {
 	}
 	if len(why) > 0 {
 		res.Outcome = result.FAIL
-		res.Reason = fmt.Sprintf("%s occurred %d time(s); %s", c.p.Event, n, strings.Join(why, ", "))
+		res.Reason = fmt.Sprintf("%s occurred %d time(s); %s", c.p.subject(), n, strings.Join(why, ", "))
 	}
 	return res
 }

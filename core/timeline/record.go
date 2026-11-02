@@ -19,8 +19,9 @@ const (
 
 // Canonical event names (design §14.2). Ownership: the runner records
 // session.*, user.*, agent.audio.* and, because it executes tools as the
-// world, tool.started/completed/failed; adapters record the rest,
-// including tool.requested.
+// world, tool.started/completed/failed, and, because it plays the user in
+// a conversation, user.reply; adapters record the rest, including
+// tool.requested and agent.text.
 const (
 	SessionCreated     = "session.created"
 	SessionConnected   = "session.connected"
@@ -30,6 +31,9 @@ const (
 	UserAudioStarted = "user.audio.started"
 	UserAudioEnded   = "user.audio.ended"
 	UserTextSent     = "user.text.sent"
+	// UserReply is the simulated user choosing a reply to an agent turn
+	// (design §8 converse): attrs id, turn, agent_text.
+	UserReply = "user.reply"
 
 	VADSpeechStarted = "vad.speech.started"
 	VADSpeechEnded   = "vad.speech.ended"
@@ -44,6 +48,9 @@ const (
 	AgentResponseStarted   = "agent.response.started"
 	AgentResponseCancelled = "agent.response.cancelled"
 	AgentResponseCompleted = "agent.response.completed"
+	// AgentText is text the agent produced: a transcript of its speech or
+	// its text output, as the target reports it (attrs text, final).
+	AgentText = "agent.text"
 
 	LLMStarted    = "llm.started"
 	LLMFirstToken = "llm.first_token"
@@ -144,11 +151,11 @@ func WithUnit(u string) Option { return func(r *Record) { r.Unit = u } }
 // into them.
 var KnownEvents = map[string]bool{
 	SessionCreated: true, SessionConnected: true, SessionReconnected: true, SessionClosed: true,
-	UserAudioStarted: true, UserAudioEnded: true, UserTextSent: true,
+	UserAudioStarted: true, UserAudioEnded: true, UserTextSent: true, UserReply: true,
 	VADSpeechStarted: true, VADSpeechEnded: true, VADEOT: true,
 	ASRPartial: true, ASRFinal: true,
 	TranslationStarted: true, TranslationCompleted: true,
-	AgentResponseStarted: true, AgentResponseCancelled: true, AgentResponseCompleted: true,
+	AgentResponseStarted: true, AgentResponseCancelled: true, AgentResponseCompleted: true, AgentText: true,
 	LLMStarted: true, LLMFirstToken: true, LLMCompleted: true,
 	ToolRequested: true, ToolStarted: true, ToolCompleted: true, ToolFailed: true,
 	TTSStarted: true, TTSFirstAudio: true, TTSCompleted: true,

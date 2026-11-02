@@ -210,9 +210,11 @@ versions/hashes) is recorded per run but not yet diffed.
 |---|---|---|
 | Tool assertions | done | scenario `tools:` (runner answers as the world, records tool.started/completed/failed); `tool_calls` oracle with count and argument subset |
 | Final-state oracle | done | target `state_url` snapshotted to `state.json`; `state` oracle with JSON pointer / subset / length |
-| Mock action agent | done | `tool_mode=call|retry`, per-session world at `/state`; goldens `tool-success`, `tool-timeout`; the retry mode reproduces the duplicate-action bug and fails all three checks |
+| Mock action agent | done | `tool_mode=call|retry|confirm`, per-session world at `/state`; goldens `tool-success`, `tool-timeout`; the retry mode reproduces the duplicate-action bug and fails all three checks |
 | GPT-Live delegation as tool.requested | done earlier | no `agent.tools` declared: delegation carries no name/arguments |
-| Multi-turn corrections, deterministic user simulators | pending | |
+| Deterministic user simulator | done | scenario `user:` reply table + `converse` step (design §8); canonical `agent.text` (adapter-reported; canonical and GPT-Live adapters) and `user.reply`; capability `observe.agent_text`; `attrs:` filter on `count`/`event_exists` |
+| Multi-turn corrections | done | mock `tool_mode=confirm` (reads arguments back, applies "change <key> to <value>", acts on "yes"; `ignore_corrections=true` is the bug); golden `dialog/booking-correction` against `mock-dialog`; text replies only on the mock |
+| Agent-audio transcription for targets without agent text; mid-turn (barge-in) replies | deferred | |
 | Model judges | pending | deliberately last |
 
 The load runner runs each session through the functional runner, so it

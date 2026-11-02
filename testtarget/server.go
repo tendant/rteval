@@ -265,6 +265,10 @@ func (s *session) AudioEnd() { s.send(wire.Message{Type: wire.AudioEnd}) }
 
 func (s *session) Transcript(string) {} // reported through the asr.final event
 
+func (s *session) AgentText(text string) {
+	s.send(wire.Message{Type: wire.AgentText, Text: text, Final: true})
+}
+
 func (s *session) ToolCall(id, name string, args map[string]any) {
 	s.world.Record(s.id, id, name, args)
 	s.send(wire.Message{Type: wire.ToolCall, CallID: id, Name: name, Arguments: args})

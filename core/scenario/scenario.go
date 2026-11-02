@@ -32,6 +32,10 @@ type Scenario struct {
 	// call (design §19). The runner plays the world: it records
 	// tool.started/completed/failed and returns the declared result.
 	Tools []Tool `yaml:"tools,omitempty" json:"tools,omitempty"`
+	// User is the simulated user a converse step plays (design §8): a
+	// first-match table of replies to agent turns. The runner plays the
+	// user as it plays the world for tools.
+	User *User `yaml:"user,omitempty" json:"user,omitempty"`
 
 	// Path is where the scenario was loaded from; used to resolve fixtures.
 	Path string `yaml:"-" json:"path,omitempty"`
@@ -49,6 +53,75 @@ type Tool struct {
 	Error string `yaml:"error,omitempty" json:"error,omitempty"`
 	// Delay simulates execution time before answering (tool-timeout tests).
 	Delay Duration `yaml:"delay,omitempty" json:"delay,omitempty"`
+}
+
+// User is a deterministic simulated user: for each agent turn the first
+// reply whose When matches the agent's text is sent. It is a lookup table,
+// not a script: no branching beyond first match, no loops beyond turns.
+type User struct {
+	Replies []Reply `yaml:"replies" json:"replies"`
+}
+
+// Reply is one entry in the user's table.
+type Reply struct {
+	// ID names the reply in user.reply events and oracles.
+	ID string `yaml:"id" json:"id"`
+	// When selects agent turns; nil matches any turn (only allowed last).
+	When *When `yaml:"when,omitempty" json:"when,omitempty"`
+	// Say is what the user answers. Optional when End is set.
+	Say *Say `yaml:"say,omitempty" json:"say,omitempty"`
+	// Max limits how many times this reply may fire (0 = unlimited).
+	Max int `yaml:"max,omitempty" json:"max,omitempty"`
+	// End finishes the conversation after saying Say (if any).
+	End bool `yaml:"end,omitempty" json:"end,omitempty"`
+}
+
+// When matches an agent turn.
+type When struct {
+	// AgentSays matches if the turn's text contains any of these phrases,
+	// case-insensitively, with whitespace collapsed.
+	AgentSays []string `yaml:"agent_says" json:"agent_says"`
+}
+
+// Say is a user utterance in one or both forms. The runner sends Audio
+// when the target takes audio input, otherwise Text when it takes text.
+type Say struct {
+	Text string `yaml:"text,omitempty" json:"text,omitempty"`
+	// Audio is a fixture path relative to the scenario file, sent in
+	// realtime.
+	Audio string `yaml:"audio,omitempty" json:"audio,omitempty"`
+}
+
+func (u *User) validate() error {
+	if len(u.Replies) == 0 {
+		return fmt.Errorf("at least one reply is required")
+	}
+	seen := map[string]bool{}
+	for i, r := range u.Replies {
+		if r.ID == "" {
+			return fmt.Errorf("replies[%d]: id is required", i)
+		}
+		if seen[r.ID] {
+			return fmt.Errorf("replies[%d]: duplicate id %q", i, r.ID)
+		}
+		seen[r.ID] = true
+		if r.When == nil && i != len(u.Replies)-1 {
+			return fmt.Errorf("replies[%d] (%s): a reply without when matches every turn and must be last", i, r.ID)
+		}
+		if r.When != nil && len(r.When.AgentSays) == 0 {
+			return fmt.Errorf("replies[%d] (%s): when.agent_says needs at least one phrase", i, r.ID)
+		}
+		if r.Say == nil && !r.End {
+			return fmt.Errorf("replies[%d] (%s): say or end is required", i, r.ID)
+		}
+		if r.Say != nil && r.Say.Text == "" && r.Say.Audio == "" {
+			return fmt.Errorf("replies[%d] (%s): say needs text and/or audio", i, r.ID)
+		}
+		if r.Max < 0 {
+			return fmt.Errorf("replies[%d] (%s): max must not be negative", i, r.ID)
+		}
+	}
+	return nil
 }
 
 // Fault is one injected fault; exactly one field is set.
@@ -100,6 +173,9 @@ const (
 	// duration: the scenario-level notion of "the agent has finished its
 	// turn", distinct from agent.audio.stopped, which fires on any pause.
 	StepWaitQuiet = "wait_quiet"
+	// StepConverse hands the turns to the scenario's simulated user until
+	// a reply ends the conversation, an event occurs, or turns run out.
+	StepConverse = "converse"
 )
 
 // Step is one scenario action. Exactly one of the pointer fields is set,
@@ -110,6 +186,7 @@ type Step struct {
 	SendText  *SendText  `json:"send_text,omitempty"`
 	WaitFor   *WaitFor   `json:"wait_for,omitempty"`
 	WaitQuiet *WaitQuiet `json:"wait_quiet,omitempty"`
+	Converse  *Converse  `json:"converse,omitempty"`
 	Sleep     *Duration  `json:"sleep,omitempty"`
 }
 
@@ -177,6 +254,23 @@ type WaitQuiet struct {
 	Timeout  Duration `yaml:"timeout" json:"timeout"`
 }
 
+// Converse runs the user simulator: after each agent turn (agent audio
+// quiet for Quiet), the first matching reply is sent.
+type Converse struct {
+	// Quiet is the silence that ends an agent turn.
+	Quiet Duration `yaml:"quiet" json:"quiet"`
+	// MaxTurns bounds the agent turns answered (default 10). Reaching it
+	// is a FAIL when Until is set and has not occurred.
+	MaxTurns int `yaml:"max_turns,omitempty" json:"max_turns,omitempty"`
+	// Until, when set, ends the conversation as soon as this event occurs.
+	Until string `yaml:"until,omitempty" json:"until,omitempty"`
+	// Timeout bounds the whole conversation.
+	Timeout Duration `yaml:"timeout" json:"timeout"`
+}
+
+// DefaultMaxTurns bounds a converse step without max_turns.
+const DefaultMaxTurns = 10
+
 // UnmarshalYAML decodes the `- kind: {...}` single-key mapping form, the
 // `- sleep: 500ms` scalar-value form, and the bare `- commit` form.
 func (s *Step) UnmarshalYAML(n *yaml.Node) error {
@@ -205,6 +299,9 @@ func (s *Step) UnmarshalYAML(n *yaml.Node) error {
 	case StepWaitQuiet:
 		s.WaitQuiet = &WaitQuiet{}
 		return val.Decode(s.WaitQuiet)
+	case StepConverse:
+		s.Converse = &Converse{}
+		return val.Decode(s.Converse)
 	case StepSleep:
 		s.Sleep = new(Duration)
 		return val.Decode(s.Sleep)
@@ -338,9 +435,21 @@ func (s *Scenario) Validate() error {
 	if len(s.Steps) == 0 {
 		return fmt.Errorf("at least one step is required")
 	}
+	converse := false
 	for i, st := range s.Steps {
 		if err := st.validate(); err != nil {
 			return fmt.Errorf("steps[%d] (%s): %w", i, st.Kind, err)
+		}
+		converse = converse || st.Kind == StepConverse
+	}
+	switch {
+	case s.User != nil && !converse:
+		return fmt.Errorf("user: declared but no converse step uses it")
+	case s.User == nil && converse:
+		return fmt.Errorf("converse step needs a user block")
+	case s.User != nil:
+		if err := s.User.validate(); err != nil {
+			return fmt.Errorf("user: %w", err)
 		}
 	}
 	for i, o := range s.Oracles {
@@ -404,6 +513,20 @@ func (st Step) validate() error {
 		}
 		if st.WaitQuiet.Timeout <= 0 {
 			return fmt.Errorf("timeout is required")
+		}
+	case StepConverse:
+		c := st.Converse
+		if c.Quiet <= 0 {
+			return fmt.Errorf("quiet is required")
+		}
+		if c.Timeout <= 0 {
+			return fmt.Errorf("timeout is required")
+		}
+		if c.MaxTurns < 0 {
+			return fmt.Errorf("max_turns must be positive")
+		}
+		if c.Until != "" && !timeline.KnownEvents[c.Until] {
+			return fmt.Errorf("until: %q is not a canonical event name", c.Until)
 		}
 	case StepSleep:
 		if *st.Sleep <= 0 {

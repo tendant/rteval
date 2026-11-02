@@ -26,6 +26,25 @@ targets:
     config:
       state_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}state?session={session}
 
+  # A confirm-first agent: reads the action back, takes "change <key> to
+  # <value>" corrections, acts on "yes". The target for dialog scenarios
+  # (scenarios/golden/dialog/).
+  mock-dialog:
+    adapter: canonical
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}?tool_mode=confirm
+    config:
+      state_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}state?session={session}
+
+  # The ignored-correction bug: acknowledges a correction, acts on the
+  # original arguments. Expected to FAIL booking-correction.
+  mock-dialog-ignores:
+    adapter: canonical
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}?tool_mode=confirm&ignore_corrections=true
+    config:
+      state_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}state?session={session}
+
   # Same server, tuned to interrupt slowly. Expected to FAIL barge-in-*.
   mock-slow-stop:
     adapter: canonical

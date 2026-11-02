@@ -3,6 +3,7 @@ package testtarget
 import (
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -38,8 +39,15 @@ type Config struct {
 	//             then respond (default; a no-op when no tools are offered)
 	//   "retry"   like call, but re-issue the call if no result arrives
 	//             within ToolTimeout (the duplicate-action bug)
+	//   "confirm" a dialogue: read the first offered tool's arguments back
+	//             as a question, apply "change <key> to <value>"
+	//             corrections, call the tool on "yes", drop it on "no".
+	//             Understands text input only.
 	//   ""        never call a tool ("none" in query parameters)
 	ToolMode string
+	// IgnoreCorrections makes confirm mode acknowledge corrections without
+	// applying them (the ignored-correction bug).
+	IgnoreCorrections bool
 	// ToolTimeout is how long the agent waits for a tool result before
 	// giving up (or retrying in "retry" mode).
 	ToolTimeout time.Duration
@@ -94,11 +102,18 @@ func (c Config) FromQuery(q url.Values) (Config, error) {
 	}
 	if v := q.Get("tool_mode"); v != "" {
 		switch v {
-		case "call", "retry", "none":
+		case "call", "retry", "confirm", "none":
 			c.ToolMode = strings.TrimSuffix(v, "none")
 		default:
-			return c, fmt.Errorf("tool_mode: unknown %q (call|retry|none)", v)
+			return c, fmt.Errorf("tool_mode: unknown %q (call|retry|confirm|none)", v)
 		}
+	}
+	if v := q.Get("ignore_corrections"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return c, fmt.Errorf("ignore_corrections: %w", err)
+		}
+		c.IgnoreCorrections = b
 	}
 	if v := q.Get("tone_hz"); v != "" {
 		if _, err := fmt.Sscanf(v, "%g", &c.ToneHz); err != nil {

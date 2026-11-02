@@ -297,6 +297,7 @@ agent.tools
 
 observe.vad          target reports vad.* events
 observe.response     target reports agent.response.* events
+observe.agent_text   target reports what the agent says (agent.text)
 
 transport.http
 transport.websocket
@@ -406,6 +407,54 @@ oracles:
     times out.
 -   `send_audio` with `realtime: true` paces frames on the runner clock
     and records per-frame scheduler lag (see §25).
+
+-   `converse: {quiet, max_turns, until, timeout}` hands the turns to
+    the scenario's simulated user (below).
+
+### Simulated user
+
+A scenario may declare a deterministic simulated user: a first-match
+table of replies to agent turns. The runner plays the user exactly as it
+plays the world for tools.
+
+``` yaml
+user:
+  replies:                         # first match wins, in order
+    - id: correct_time
+      when: {agent_says: ["16:00", "4 pm"]}
+      say:  {text: "Actually, change time to 15:00.", audio: fix-time.wav}
+      max: 1                       # fire at most once
+    - id: confirm
+      when: {agent_says: ["shall i", "is that right"]}
+      say:  {text: "Yes, please."}
+    - id: bye
+      end: true                    # no `when`: matches anything; must be last
+
+steps:
+  - send_audio: {file: book-thursday-4pm.wav, realtime: true}
+  - converse: {quiet: 800ms, max_turns: 6, until: tool.completed, timeout: 60s}
+```
+
+Semantics:
+
+-   An agent turn ends when agent audio has been quiet for `quiet` after
+    the last input (as `wait_quiet`). The turn's text is the `agent.text`
+    recorded since that input, joined; phrases match case-insensitively
+    as substrings with whitespace collapsed.
+-   The first reply whose `when` matches and whose `max` is not reached
+    fires: `user.reply {id, turn, agent_text}` is recorded and `say` is
+    sent, as audio (realtime) when the target has `audio.input` and the
+    reply has a fixture, otherwise as text when it has `text.input`.
+-   `converse` ends cleanly on an `end` reply, as soon as `until` occurs,
+    or after `max_turns` (default 10) when no `until` is set. An agent turn
+    that no reply matches is a FAIL that names the agent's text; reaching
+    `max_turns` without `until`, or the timeout, is a FAIL.
+-   Scenarios with a `user` block require `observe.agent_text`; targets
+    without it SKIP. Transcribing agent audio for such targets, and replies
+    that interrupt mid-turn, are deferred.
+
+This is a lookup table, not control flow: the DSL rule below still holds.
+Behaviour that needs more than first-match belongs in simulator code.
 
 ### DSL rule
 
@@ -689,6 +738,8 @@ session.closed
 
 user.audio.started
 user.audio.ended
+user.text.sent
+user.reply
 
 vad.speech.started
 vad.speech.ended
@@ -703,6 +754,7 @@ translation.completed
 agent.response.started
 agent.response.cancelled
 agent.response.completed
+agent.text
 
 llm.started
 llm.first_token
@@ -732,10 +784,11 @@ never double-emit:
 
   Recorded by   Events
   ------------- ---------------------------------------------------------
-  Runner        `session.*`, `user.audio.started/ended`,
-                `agent.audio.started/stopped`
+  Runner        `session.*`, `user.*` (including `user.reply`),
+                `agent.audio.started/stopped`,
+                `tool.started/completed/failed`
   Adapter       `vad.*`, `asr.*`, `translation.*`, `agent.response.*`,
-                `llm.*`, `tool.*`, `tts.*`, `error`
+                `agent.text`, `llm.*`, `tool.requested`, `tts.*`, `error`
 
 #### Definition of `agent.audio.started` / `agent.audio.stopped`
 
