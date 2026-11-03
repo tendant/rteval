@@ -186,7 +186,7 @@ targets:
       turn_quiet: 1500ms
       # Keep answers self-contained: in client-delegation mode a lookup
       # question makes the model say "let me check" and stop.
-      instructions: "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something."
+      instructions: "You are a test agent. Answer from your own knowledge in one or two short sentences. Never delegate and never say you will check something."
 
   # Zoom Voice Agent. Needs ZOOM_API_KEY (an AI Services API key or JWT
   # from Platform Studio > Credentials) and --paid; never run by CI.
@@ -203,8 +203,11 @@ targets:
       # delivery ends (2026-11-03): time agent audio by playback.
       playback: realtime
       # Same conversation settings as openai-live, so the two compare.
+      # Its instructions replace Zoom's default prompt; they are obeyed.
+      # "Three to five sentences" came out as ~80 words, ~38 s of speech,
+      # past basic-conversation's 30 s wait (2026-11-03).
       turn_quiet: 1500ms
-      instructions: "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something."
+      instructions: "You are a test agent. Answer from your own knowledge in one or two short sentences. Never delegate and never say you will check something."
 
   # A real judge. Needs OPENAI_API_KEY and --paid. Temperature 0 keeps
   # verdicts as repeatable as the model allows; the model name is recorded
