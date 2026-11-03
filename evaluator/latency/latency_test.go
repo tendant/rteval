@@ -84,3 +84,37 @@ func TestNewErrors(t *testing.T) {
 		}
 	}
 }
+
+// agent.audio.stopped is stamped with its last frame's arrival, so an
+// agent that stops within a frame of the interruption is recorded after it
+// but stamped just before; that is a stop at 0 ms, not a miss. A stop
+// stamped well before (the agent had already finished) still does not
+// match.
+func TestBackdatedStop(t *testing.T) {
+	o, err := New(decl(t, "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms, occurrence: latest}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	race := recsAt(
+		timeline.AgentAudioStarted, 400,
+		timeline.UserAudioStarted, 1000,
+		timeline.AgentAudioStopped, 998,
+		timeline.AgentAudioStarted, 1500,
+		timeline.AgentAudioStopped, 4000,
+	)
+	r := o.Evaluate(oracle.Input{Records: race})
+	if r.Outcome != result.PASS || r.Measured["value_ms"] != 0.0 {
+		t.Errorf("race: %v %v %s", r.Outcome, r.Measured["value_ms"], r.Reason)
+	}
+	early := recsAt(
+		timeline.AgentAudioStarted, 400,
+		timeline.UserAudioStarted, 1000,
+		timeline.AgentAudioStopped, 800, // silence gap noticed it late
+		timeline.AgentAudioStarted, 1500,
+		timeline.AgentAudioStopped, 4000,
+	)
+	r = o.Evaluate(oracle.Input{Records: early})
+	if r.Outcome != result.FAIL || r.Measured["value_ms"] != 3000.0 {
+		t.Errorf("early: %v %v", r.Outcome, r.Measured["value_ms"])
+	}
+}

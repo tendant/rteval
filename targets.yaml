@@ -100,6 +100,16 @@ targets:
       audio_rate: "16000"
       output_vad_threshold: "0.01"
 
+  # Zoom Voice Agent imitation: same engine, Zoom's protocol (server VAD,
+  # response lifecycle, client cancel on barge-in, function calls).
+  mock-zoom:
+    adapter: zoom-voice-agent
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}zoom?require_auth=true
+    config:
+      api_key: mock
+      state_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}state?session={session}
+
   # Batch ASR imitation (HTTP). Returns the reference transcript of
   # fixtures/transfer-request.wav; ?mutate=1,520:1,250 corrupts the amount.
   mock-asr:
@@ -173,6 +183,21 @@ targets:
       turn_quiet: 1500ms
       # Keep answers self-contained: in client-delegation mode a lookup
       # question makes the model say "let me check" and stop.
+      instructions: "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something."
+
+  # Zoom Voice Agent. Needs ZOOM_API_KEY (an AI Services API key or JWT
+  # from Platform Studio > Credentials) and --paid; never run by CI.
+  zoom-va:
+    adapter: zoom-voice-agent
+    transport: websocket
+    paid: true
+    endpoint: wss://api.zoom.us/v2/ws/aiservices/voice-agent/live
+    config:
+      api_key: ${ZOOM_API_KEY}
+      voice: ${ZOOM_VA_VOICE:-jenna}
+      audio_rate: "16000"
+      # Same conversation settings as openai-live, so the two compare.
+      turn_quiet: 1500ms
       instructions: "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something."
 
   # A real judge. Needs OPENAI_API_KEY and --paid. Temperature 0 keeps

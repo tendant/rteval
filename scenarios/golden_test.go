@@ -21,6 +21,7 @@ import (
 	"github.com/tendant/rteval/adapter/openailive"
 	"github.com/tendant/rteval/adapter/texthttp"
 	"github.com/tendant/rteval/adapter/ttshttp"
+	"github.com/tendant/rteval/adapter/zoomva"
 	"github.com/tendant/rteval/core/capability"
 	"github.com/tendant/rteval/core/result"
 	"github.com/tendant/rteval/core/scenario"
@@ -39,6 +40,7 @@ func newRunner(t *testing.T, judgeURL ...string) *functional.Runner {
 	ad.Register(canonical.Adapter{})
 	ad.Register(external.Adapter{})
 	ad.Register(openailive.Adapter{})
+	ad.Register(zoomva.Adapter{})
 	ad.Register(texthttp.Adapter{})
 	ad.Register(ttshttp.Adapter{})
 	r := &functional.Runner{Adapters: ad, Oracles: evaluator.DefaultRegistry(),
@@ -79,6 +81,7 @@ func targets(base string) map[string]target.Config {
 		"mock-dialog":      {Name: "mock-dialog", Adapter: canonical.Name, Endpoint: base + "/?tool_mode=confirm", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
 		"mock-live":        {Name: "mock-live", Adapter: openailive.Name, Endpoint: base + "/live?require_auth=true", Config: map[string]string{"api_key": "mock", "audio_rate": "16000"}},
 		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
+		"mock-zoom":        {Name: "mock-zoom", Adapter: zoomva.Name, Endpoint: base + "/zoom?require_auth=true", Config: map[string]string{"api_key": "mock", "state_url": httpBase + "/state?session={session}"}},
 		"mock-asr":         {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
 		"mock-tts":         {Name: "mock-tts", Adapter: ttshttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/tts"},
 		"mock-translate":   {Name: "mock-translate", Adapter: texthttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/translate", Config: map[string]string{"response_path": "translation"}},
@@ -178,9 +181,11 @@ func TestGolden(t *testing.T) {
 		// The Python example bridge: an agent with no tools.
 		"toy-agent":        skip(append(append(asr, tools...), "basic-translation")...),
 		"mock-live-duplex": skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
-		"mock-asr":         skip(append(append(agent, tools...), "basic-tts", "basic-translation")...),
-		"mock-tts":         skip(append(append(append(agent, tools...), asr...), "basic-translation")...),
-		"mock-translate":   skip(append(append(append(agent, tools...), asr...), "basic-tts")...),
+		// Zoom Voice Agent: full lifecycle and tools, but no text input.
+		"mock-zoom":      skip(append(asr, "basic-tts", "basic-translation")...),
+		"mock-asr":       skip(append(append(agent, tools...), "basic-tts", "basic-translation")...),
+		"mock-tts":       skip(append(append(append(agent, tools...), asr...), "basic-translation")...),
+		"mock-translate": skip(append(append(append(agent, tools...), asr...), "basic-tts")...),
 	}
 	base := mockBase(t)
 	r := newRunner(t, judgeURL(base, ""))

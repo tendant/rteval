@@ -159,6 +159,20 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
   portable goldens and SKIPs the lifecycle one; the same adapter targets
   `wss://api.openai.com/v1/live/sessions` with `OPENAI_API_KEY`.
 
+### Zoom Voice Agent adapter
+
+- `adapter/zoomva/` (wire types in `wire/`), `testtarget.ZoomServer` at
+  `/zoom` on the shared engine, targets `mock-zoom` and `zoom-va` (paid,
+  `ZOOM_API_KEY`). Built from the live-session docs, 2026-11; not yet run
+  against the real service (`go test -run TestRealEndpoint ./adapter/zoomva/`).
+- Server VAD and response events give the benchmark its end-of-turn /
+  generation split; `response.output_audio.done` ends agent audio without
+  the silence gap. Barge-in follows the client steps in Zoom's guide
+  (cancel + truncate on `speech_started`); `client_cancel: "false"` leaves
+  it to the service.
+- **Done:** `rteval run scenarios/golden --target mock-zoom` PASSes every
+  agent golden, the lifecycle and tool ones included.
+
 ## V1 — Speech evaluation
 
 | Item | State | Notes |

@@ -55,6 +55,8 @@ type DialOptions struct {
 	// ReadLimit caps the size of a received message; 0 uses 32 MiB, which
 	// comfortably fits any single audio chunk.
 	ReadLimit int64
+	// Subprotocols are offered in Sec-WebSocket-Protocol.
+	Subprotocols []string
 }
 
 // Dial connects to url. A fault.Spec carried by ctx (see package fault) is
@@ -64,7 +66,7 @@ func Dial(ctx context.Context, url string, opts *DialOptions) (*Conn, error) {
 	if opts == nil {
 		opts = &DialOptions{}
 	}
-	c, _, err := ws.Dial(ctx, url, &ws.DialOptions{HTTPHeader: opts.Header})
+	c, _, err := ws.Dial(ctx, url, &ws.DialOptions{HTTPHeader: opts.Header, Subprotocols: opts.Subprotocols})
 	if err != nil {
 		return nil, fmt.Errorf("websocket dial %s: %w", url, err)
 	}
@@ -78,7 +80,13 @@ func Dial(ctx context.Context, url string, opts *DialOptions) (*Conn, error) {
 // Accept upgrades an incoming HTTP request. Used by in-repo servers such as
 // the mock target so they share this package's framing.
 func Accept(w http.ResponseWriter, r *http.Request) (*Conn, error) {
-	c, err := ws.Accept(w, r, &ws.AcceptOptions{InsecureSkipVerify: true})
+	return AcceptProtocols(w, r)
+}
+
+// AcceptProtocols is Accept that selects one of subprotocols if the client
+// offers it.
+func AcceptProtocols(w http.ResponseWriter, r *http.Request, subprotocols ...string) (*Conn, error) {
+	c, err := ws.Accept(w, r, &ws.AcceptOptions{InsecureSkipVerify: true, Subprotocols: subprotocols})
 	if err != nil {
 		return nil, err
 	}
@@ -92,6 +100,9 @@ func wrap(c *ws.Conn, limit int64) *Conn {
 	c.SetReadLimit(limit)
 	return &Conn{c: c}
 }
+
+// Subprotocol returns the negotiated subprotocol, or "".
+func (c *Conn) Subprotocol() string { return c.c.Subprotocol() }
 
 // Send writes one frame.
 func (c *Conn) Send(ctx context.Context, f Frame) error {

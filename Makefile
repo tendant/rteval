@@ -36,6 +36,7 @@ help: ## list the commands
 	@echo
 	@echo "  e.g. make run SCENARIOS=scenarios/golden/barge-in-basic.yaml TARGET=mock-live REPEAT=5"
 	@echo "       make bench-paid                     (GPT-Live latency benchmark, billed)"
+	@echo "       make bench-paid PAID_TARGETS=openai-live,zoom-va   (GPT-Live vs Zoom)"
 
 build: ## build bin/rteval and the mock
 	$(GO) build -ldflags "-X main.version=$(VERSION)" -o bin/rteval ./cmd/rteval

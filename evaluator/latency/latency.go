@@ -9,12 +9,17 @@
 //	  metric: barge_in_latency_ms   # optional name for metrics.json
 //
 // The from occurrence(s) are selected, and for each the matching to is the
-// first to-event recorded after it.
+// first to-event recorded after it. A to-event may be stamped up to
+// BackdateGrace before its from: agent.audio.stopped carries the arrival
+// time of the last audio frame, so an agent that stops within a frame of
+// the interruption is recorded after it but stamped just before. Such a
+// latency counts as 0.
 package latency
 
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/tendant/rteval/core/oracle"
 	"github.com/tendant/rteval/core/result"
@@ -24,6 +29,10 @@ import (
 
 // Kind is the oracle kind.
 const Kind = "latency"
+
+// BackdateGrace is how far before its from-event a later-recorded
+// to-event may be stamped and still match it.
+const BackdateGrace = 50 * time.Millisecond
 
 // Register adds the oracle to r.
 func Register(r *oracle.Registry) { r.Register(Kind, New) }
@@ -111,6 +120,7 @@ func (o *Oracle) Evaluate(in oracle.Input) result.OracleResult {
 	thr, strict := o.threshold()
 	res := result.OracleResult{Name: o.Name(), Measured: map[string]any{"metric": o.p.Metric, "threshold_ms": thr}}
 	froms := timeline.Select(timeline.Events(recs, o.p.From), o.occ)
+	fromIdx := indexes(recs, froms)
 	if len(froms) == 0 {
 		res.Outcome = result.FAIL
 		res.Reason = "missing_from_event: no " + o.p.From + " matching occurrence " + o.occText()
@@ -118,14 +128,14 @@ func (o *Oracle) Evaluate(in oracle.Input) result.OracleResult {
 	}
 	var values []float64
 	worst := -1.0
-	for _, f := range froms {
-		to, ok := timeline.FirstAfter(recs, o.p.To, f.TNs)
+	for i, f := range froms {
+		to, ok := firstRecordedAfter(recs, o.p.To, fromIdx[i], f.TNs-BackdateGrace.Nanoseconds())
 		if !ok {
 			res.Outcome = result.FAIL
 			res.Reason = fmt.Sprintf("missing_to_event: no %s after %s at t=%dms", o.p.To, o.p.From, f.TNs/1e6)
 			return res
 		}
-		v := float64(to.TNs-f.TNs) / 1e6
+		v := max(0, float64(to.TNs-f.TNs)/1e6)
 		values = append(values, v)
 		if v > worst {
 			worst = v
@@ -151,4 +161,33 @@ func (o *Oracle) Evaluate(in oracle.Input) result.OracleResult {
 	}
 	res.Reason = fmt.Sprintf("%.1fms is not %s %.1fms", worst, op, thr)
 	return res
+}
+
+// indexes returns the position in recs of each selected record (selection
+// keeps recording order).
+func indexes(recs, sel []timeline.Record) []int {
+	out := make([]int, 0, len(sel))
+	j := 0
+	for i := range recs {
+		if j == len(sel) {
+			break
+		}
+		r := recs[i]
+		if r.Kind == sel[j].Kind && r.Name == sel[j].Name && r.TNs == sel[j].TNs {
+			out = append(out, i)
+			j++
+		}
+	}
+	return out
+}
+
+// firstRecordedAfter returns the first event named name recorded after
+// position idx and stamped strictly after notBefore.
+func firstRecordedAfter(recs []timeline.Record, name string, idx int, notBefore int64) (timeline.Record, bool) {
+	for _, r := range recs[idx+1:] {
+		if r.Kind == timeline.KindEvent && r.Name == name && r.TNs > notBefore {
+			return r, true
+		}
+	}
+	return timeline.Record{}, false
 }

@@ -165,3 +165,5 @@ the user thanked it and ended. 68 s of audio billed.
 | 2026-09-19 | openai-transcribe | asr-snr-5 | PASS | wer=0.000 | [20260919T203341.968Z-66d9dd](2026-09-19/openai-transcribe/20260919T203341.968Z-66d9dd/) |
 | 2026-09-19 | openai-transcribe | asr-snr0 | FAIL | wer=0.143 | [20260919T203342.503Z-70450b](2026-09-19/openai-transcribe/20260919T203342.503Z-70450b/) |
 | 2026-11-02 | openai-live | conversation-correction | PASS | response_latency_ms=1596ms | [20261102T025545.501Z-5164a4](2026-11-02/openai-live/20261102T025545.501Z-5164a4/) |
+| 2026-11-02 | openai-live | bench voice-agent-latency (132a47238a39) / basic-conversation | n=10 | response_latency_ms median 1272ms [1220, 1317] | [bench-voice-agent-latency-20261102T135102Z](2026-11-02/benchmarks/bench-voice-agent-latency-20261102T135102Z/) |
+| 2026-11-02 | openai-live | bench voice-agent-latency (132a47238a39) / barge-in-basic | n=10 | barge_in_latency_ms median 1965ms [1696, 2215] | [bench-voice-agent-latency-20261102T135102Z](2026-11-02/benchmarks/bench-voice-agent-latency-20261102T135102Z/) |

@@ -15,6 +15,7 @@ make run SCENARIOS=scenarios/golden/barge-in-basic.yaml TARGET=mock-live REPEAT=
 make matrix TARGETS=mock,mock-live,mock-slow-stop          # + HTML report
 make bench                 # smoke benchmark, mock vs mock-slow, + HTML report
 make bench-paid            # billed: GPT-Live latency benchmark, archived to results/, + report
+make bench-paid PAID_TARGETS=openai-live,zoom-va   # GPT-Live vs Zoom Voice Agent (needs ZOOM_API_KEY)
 make report                # HTML report of the newest result (or IN=path)
 ```
 
@@ -136,7 +137,7 @@ side by side, run a benchmark file:
 
 ```bash
 bin/rteval bench benchmarks/smoke.yaml --targets mock,mock-slow,toy-agent
-bin/rteval bench benchmarks/voice-agent-latency.yaml --targets openai-live,my-agent --paid
+bin/rteval bench benchmarks/voice-agent-latency.yaml --targets openai-live,zoom-va --paid
 ```
 
 The file fixes the scenarios, repeats, warmup sessions, the order
@@ -240,7 +241,8 @@ Targets live in `targets.yaml`; credentials come from the environment.
 
 **A realtime agent** — one of four routes:
 
-1. It speaks GPT-Live's protocol: use `adapter: openai-live` with your endpoint.
+1. It speaks GPT-Live's or Zoom Voice Agent's protocol: use `adapter: openai-live`
+   or `adapter: zoom-voice-agent` with your endpoint.
 2. It can speak the reference protocol (`adapter/canonical/wire`: JSON
    control + binary PCM over a WebSocket, ~10 message types): use
    `adapter: canonical`. This is the smallest thing a service can implement
@@ -287,8 +289,9 @@ Runs are free by default. A target marked `paid: true` is refused unless
 you pass `--paid`, and nothing in CI can reach one:
 
 ```bash
-set -a; . ./.env; set +a                                    # OPENAI_API_KEY
+set -a; . ./.env; set +a                                    # OPENAI_API_KEY, ZOOM_API_KEY
 bin/rteval run scenarios/golden --target openai-live --paid
+bin/rteval run scenarios/golden --target zoom-va --paid     # Zoom Voice Agent
 scripts/save-results.sh                                     # archive into results/<date>/
 ```
 

@@ -30,6 +30,7 @@ bin/rteval run my-samples/ --target openai-live --paid
 bin/rteval targets
 bin/rteval run scenarios/golden --target mock              # reference protocol
 bin/rteval run scenarios/golden --target mock-live         # GPT-Live-shaped protocol; lifecycle scenario SKIPs
+bin/rteval run scenarios/golden --target mock-zoom         # Zoom Voice Agent protocol; full lifecycle and tools
 bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-slow-stop   # exit 1: FAIL
 bin/rteval replay runs/<id>                                                    # offline re-evaluation
 bin/rteval run scenarios/golden --target mock --repeat 10                      # percentiles across runs
@@ -117,8 +118,8 @@ is snapshotted into the artifact as `state.json` after the run.
 |---|---|
 | `core/` | canonical model: capability, scenario, stream, session, timeline, oracle, result, target. Imports nothing below this line (enforced by `core/deps_test.go`). |
 | `transport/` | WebSocket (typed frames) and HTTP (request/response). No semantics. |
-| `adapter/` | one package per target protocol: `canonical` (reference protocol) and `openai-live` (OpenAI GPT-Live WebSocket). |
-| `testtarget/` | mock live agent: one behaviour engine (VAD, paced response, cancel-on-speech, fault knobs via query params) behind two wire protocols, `/` and `/live`. |
+| `adapter/` | one package per target protocol: `canonical` (reference protocol), `openai-live` (OpenAI GPT-Live WebSocket), `zoom-voice-agent` (Zoom Voice Agent WebSocket), HTTP batch adapters and `external` bridges. |
+| `testtarget/` | mock live agent: one behaviour engine (VAD, paced response, cancel-on-speech, fault knobs via query params) behind three wire protocols: `/` (reference), `/live` (GPT-Live), `/zoom` (Zoom Voice Agent). |
 | `runner/functional/` | executes steps, records client-observed events, writes artifacts. |
 | `runner/load/`, `profiles/` | virtual users with ramp, mix and think time; per-scenario percentiles, session failure rate, generator self-validation (§25). |
 | `evaluator/` | Go oracles: `latency`, structural assertions, `wer`/`cer`/`entities`. |
@@ -140,6 +141,7 @@ with WER 0. Save new runs with `scripts/save-results.sh`.
 |---|---|---|
 | `canonical` | in-repo reference: JSON control + binary PCM, full lifecycle events | `agent.tools` (V4) |
 | `openai-live` | OpenAI GPT-Live: all JSON, base64 PCM, transcript deltas, **no** VAD / response / cancel / audio-done events | `text.input`, `observe.vad`, `observe.response` — the protocol has no such events. Scenarios that need them SKIP. |
+| `zoom-voice-agent` | Zoom Voice Agent: JSON envelopes, base64 PCM16, server VAD and turn events, response lifecycle, function calls; the client cancels and truncates on barge-in (`client_cancel`) | `text.input` — the docs define no text-message item. |
 | `generic-asr-http` | batch speech-to-text over HTTP: multipart `file` + optional `model`, JSON `text` (OpenAI `/audio/transcriptions` shape and most self-hosted recognisers) | everything realtime; `commit` triggers the request |
 | `generic-tts-http` | batch text-to-speech over HTTP: JSON `input`/`model`/`voice`, WAV or raw PCM back (OpenAI `/audio/speech` shape) | everything realtime; each `send_text` is one request |
 | `generic-text-http` | text in, text out over HTTP: simple JSON or a `body_template` (chat-completions etc.), output at a dotted `response_path` | everything audio; used for translation |
@@ -161,6 +163,9 @@ does), set `output_vad_threshold` in the target config (or `--output-vad`)
 so `agent.audio.started/stopped` are derived from energy rather than frame
 presence. `agent.audio.stopped` fires after a 300 ms gap (`silence_gap`),
 i.e. at any pause; use the `wait_quiet` step for "the reply is over".
+A gap longer than the target's pause between an interrupted reply and the
+next merges the two: `benchmarks/voice-agent-latency.yaml` uses 200 ms,
+which on GPT-Live separates them without splitting replies at word gaps.
 
 ## Testing
 

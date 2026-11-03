@@ -1,6 +1,6 @@
 # Voice agent latency, comparable across targets (design §36.1).
 #
-#   rteval bench benchmarks/voice-agent-latency.yaml --targets openai-live,toy-agent --paid
+#   rteval bench benchmarks/voice-agent-latency.yaml --targets openai-live,zoom-va --paid
 #
 # The first target is the reference the others are compared against. Every
 # edit to this file, a scenario or a fixture changes the benchmark's hash,
@@ -25,3 +25,9 @@ measure:
   # near-silence between replies, and agent audio has to be measured the
   # same way everywhere.
   output_vad: 0.01
+  # Agent audio counts as stopped after 200 ms without speech. On GPT-Live
+  # (2026-11-02, 20 sessions) pauses between words were almost all under
+  # 160 ms, while an interrupted reply could switch to the new one after a
+  # 200 ms pause: the 300 ms default merged the two and read a 3.0 s
+  # barge-in as 7.8 s. Gaps of 100-250 ms gave identical barge-in figures.
+  silence_gap: 200ms

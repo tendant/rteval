@@ -33,6 +33,7 @@ type observer struct {
 	mu          sync.Mutex
 	active      bool
 	lastAudioAt time.Time
+	lastOffset  int // capture length after the last speech frame
 	firstFormat *media.Format
 	fatal       *stream.Error
 	fatalSeen   chan struct{} // closed when the first fatal error arrives
@@ -129,10 +130,13 @@ func (o *observer) onAudio(a *stream.Audio) bool {
 			timeline.WithAttr("offset_bytes", o.capture.Len()-len(a.Payload)))
 	}
 	o.lastAudioAt = now
+	o.lastOffset = o.capture.Len()
 	return true
 }
 
-// stop records agent.audio.stopped if audio was active.
+// stop records agent.audio.stopped if audio was active. Its time and
+// offset are those of the end of the last speech frame, not of the moment
+// the silence gap ran out.
 func (o *observer) stop() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -141,7 +145,7 @@ func (o *observer) stop() {
 	}
 	o.active = false
 	o.rec.EventAt(o.lastAudioAt, timeline.AgentAudioStopped, timeline.WithSession(o.sessionID),
-		timeline.WithAttr("offset_bytes", o.capture.Len()))
+		timeline.WithAttr("offset_bytes", o.lastOffset))
 }
 
 // audioActive reports whether agent audio is currently flowing.

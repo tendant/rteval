@@ -18,6 +18,7 @@ import (
 	"github.com/tendant/rteval/adapter/openailive"
 	"github.com/tendant/rteval/adapter/texthttp"
 	"github.com/tendant/rteval/adapter/ttshttp"
+	"github.com/tendant/rteval/adapter/zoomva"
 	"github.com/tendant/rteval/artifact"
 	"github.com/tendant/rteval/core/benchmark"
 	"github.com/tendant/rteval/core/capability"
@@ -43,6 +44,7 @@ func adapters() *session.Registry {
 	r.Register(canonical.Adapter{})
 	r.Register(external.Adapter{})
 	r.Register(openailive.Adapter{})
+	r.Register(zoomva.Adapter{})
 	r.Register(texthttp.Adapter{})
 	r.Register(ttshttp.Adapter{})
 	return r
