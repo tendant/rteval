@@ -100,6 +100,11 @@ func TestRealEndpoint(t *testing.T) {
 			t.Errorf("no %s: the protocol may differ from the docs", name)
 		}
 	}
+	for _, r := range timeline.Events(recs, timeline.Error) {
+		if r.Attributes["code"] == "unknown_event" {
+			t.Errorf("unknown event %v: map it, or add it to wire.Acks", r.Adapter["raw_event_type"])
+		}
+	}
 	if capture.Len() == 0 {
 		t.Error("no agent audio received")
 	}

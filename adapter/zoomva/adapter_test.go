@@ -188,9 +188,16 @@ func TestEndOfAudioControl(t *testing.T) {
 		select {
 		case it := <-c.items:
 			if ctl, ok := it.(*stream.Control); ok && ctl.Op == stream.ControlEndOfAudio {
+				// response.done follows output_audio.done.
+				for i := 0; i < 50 && len(timeline.Events(rec.Records(), timeline.AgentResponseCompleted)) == 0; i++ {
+					time.Sleep(10 * time.Millisecond)
+				}
 				sess.Close()
 				if n := len(timeline.Events(rec.Records(), timeline.AgentResponseCompleted)); n != 1 {
 					t.Errorf("%d response.completed", n)
+				}
+				if errs := timeline.Events(rec.Records(), timeline.Error); len(errs) != 0 {
+					t.Errorf("errors (unmapped acks?): %v", errs)
 				}
 				return
 			}

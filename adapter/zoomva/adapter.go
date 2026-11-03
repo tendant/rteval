@@ -480,6 +480,9 @@ func (s *Session) handle(ev wire.Event) {
 	case wire.SessionCreated, wire.SessionUpdated:
 		// Acknowledgements.
 	default:
+		if wire.Acks[ev.Type] {
+			return
+		}
 		s.rec.Event(timeline.Error, timeline.WithSession(s.id), timeline.WithAttr("code", "unknown_event"),
 			timeline.WithAdapter("raw_event_type", ev.Type), timeline.WithAdapter("raw_event_id", ev.EventID))
 	}

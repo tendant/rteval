@@ -213,6 +213,7 @@ func (s *zoomSession) Event(name string, attrs map[string]any) {
 		s.send(wire.Event{Type: wire.SpeechStarted})
 	case "vad.speech.ended":
 		s.send(wire.Event{Type: wire.SpeechStopped})
+		s.send(wire.Event{Type: "input_audio_buffer.committed"}) // as the real service does
 		s.send(wire.Event{Type: wire.InputTranscript, Transcript: fmt.Sprintf("(utterance %v)", attrs["utterance"])})
 	case "agent.response.started":
 		id := s.nextID("resp")
@@ -229,9 +230,10 @@ func (s *zoomSession) Event(name string, attrs map[string]any) {
 			status = wire.StatusCancelled
 		}
 		s.mu.Lock()
-		id := s.response
+		id, item := s.response, s.item
 		s.response, s.item = "", ""
 		s.mu.Unlock()
+		s.send(wire.Event{Type: "response.output_item.done", ResponseID: id, Item: &wire.Item{ID: item}})
 		s.send(wire.Event{Type: wire.ResponseDone, Response: &wire.Response{ID: id, Status: status}})
 	}
 }

@@ -52,6 +52,18 @@ const (
 	Error                 = "error"
 )
 
+// Acknowledgements the service sends that carry nothing canonical. Not in
+// the docs; seen on the real service, 2026-11-03.
+var Acks = map[string]bool{
+	"input_audio_buffer.committed":          true,
+	"conversation.item.added":               true,
+	"conversation.item.done":                true,
+	"response.content_part.added":           true,
+	"response.content_part.done":            true,
+	"response.output_audio_transcript.done": true,
+	"response.output_item.done":             true,
+}
+
 // Response statuses carried by response.done.
 const (
 	StatusCompleted  = "completed"

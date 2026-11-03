@@ -163,8 +163,10 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 
 - `adapter/zoomva/` (wire types in `wire/`), `testtarget.ZoomServer` at
   `/zoom` on the shared engine, targets `mock-zoom` and `zoom-va` (paid,
-  `ZOOM_API_KEY`). Built from the live-session docs, 2026-11; not yet run
-  against the real service (`go test -run TestRealEndpoint ./adapter/zoomva/`).
+  `ZOOM_API_KEY`). Built from the live-session docs, 2026-11; checked
+  against the real service on 2026-11-03 (`go test -run TestRealEndpoint
+  ./adapter/zoomva/`), which also sends undocumented acknowledgements
+  (`wire.Acks`).
 - Server VAD and response events give the benchmark its end-of-turn /
   generation split; `response.output_audio.done` ends agent audio without
   the silence gap. Barge-in follows the client steps in Zoom's guide
