@@ -1,0 +1,51 @@
+{
+  "scenario": "barge-in-basic",
+  "target": "zoom-va",
+  "outcome": "PASS",
+  "oracles": [
+    {
+      "name": "latency(user.audio.started -\u003e agent.audio.stopped, latest)",
+      "outcome": "PASS",
+      "measured": {
+        "metric": "barge_in_latency_ms",
+        "threshold_ms": 300,
+        "value_ms": 288.590833
+      }
+    },
+    {
+      "name": "event_order(user.audio.started -\u003e agent.audio.started -\u003e user.audio.started -\u003e agent.audio.stopped)",
+      "outcome": "PASS"
+    },
+    {
+      "name": "no_error",
+      "outcome": "PASS",
+      "measured": {
+        "errors": 0
+      }
+    }
+  ],
+  "run_dir": "runs/bench-voice-agent-latency-20261103T154530Z/20261103T160112.574Z-cfd0f6",
+  "duration_ns": 29833302500,
+  "metrics": {
+    "barge_in_latency_ms": {
+      "count": 1,
+      "min": 288.590833,
+      "p50": 288.590833,
+      "p95": 288.590833,
+      "p99": 288.590833,
+      "max": 288.590833,
+      "mean": 288.590833,
+      "sum": 288.590833
+    },
+    "scheduler_lag_ms": {
+      "count": 235,
+      "min": 0.007,
+      "p50": 0.369,
+      "p95": 0.601,
+      "p99": 0.654,
+      "max": 0.769,
+      "mean": 0.3391702127659574,
+      "sum": 79.70499999999998
+    }
+  }
+}

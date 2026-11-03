@@ -1,0 +1,944 @@
+{
+  "benchmark": {
+    "name": "voice-agent-latency",
+    "sha256": "a30f8e8139d8d462a04543a079fcd4970286fd8fc1e413e3a01c5feeb16098a1",
+    "file": "benchmarks/voice-agent-latency.yaml",
+    "scenarios": {
+      "barge-in-basic": "076c34270c7bb16789c9ba90dc2c3899412025b70f1c77cb93f4c85016130495",
+      "basic-conversation": "dd4c60d23cff3b5635bd1d1318c8f319a6f99e6e1551d238884e67e277805354"
+    },
+    "fixtures": {
+      "../fixtures/actually-new-york.txt": "7f494fc6cad0604ce0101a74e497f3a3bbc11450e27a8ae71e696ef9e23f21be",
+      "../fixtures/actually-new-york.wav": "ecf87a67b4d7facf397a26379039bc934c4036407ce2dfc619bb100f9485d3e5",
+      "../fixtures/history-sf.txt": "06c75a4a7e1fcccceb1d59b8b4f26f3d808b4322f9f8a2a82df9cf0befd1c69d",
+      "../fixtures/history-sf.wav": "9d0e982c86e8c947f930179d28f47ef622c739d8bf70a122ece40ec2f8758fea"
+    }
+  },
+  "settings": {
+    "repeat": 10,
+    "warmup": 1,
+    "order": "interleaved",
+    "seed": 7,
+    "measure": {
+      "output_vad": 0.01,
+      "silence_gap": "200ms",
+      "playback": "realtime"
+    },
+    "min_effect_ms": 20,
+    "run_order": [
+      "zoom-va/basic-conversation",
+      "openai-live/basic-conversation",
+      "zoom-va/barge-in-basic",
+      "openai-live/barge-in-basic",
+      "openai-live/basic-conversation",
+      "zoom-va/basic-conversation",
+      "openai-live/barge-in-basic",
+      "zoom-va/barge-in-basic",
+      "zoom-va/basic-conversation",
+      "openai-live/basic-conversation",
+      "zoom-va/barge-in-basic",
+      "openai-live/barge-in-basic",
+      "zoom-va/basic-conversation",
+      "openai-live/basic-conversation",
+      "zoom-va/barge-in-basic",
+      "openai-live/barge-in-basic",
+      "openai-live/basic-conversation",
+      "zoom-va/basic-conversation",
+      "zoom-va/barge-in-basic",
+      "openai-live/barge-in-basic",
+      "zoom-va/basic-conversation",
+      "openai-live/basic-conversation",
+      "zoom-va/barge-in-basic",
+      "openai-live/barge-in-basic",
+      "openai-live/basic-conversation",
+      "zoom-va/basic-conversation",
+      "zoom-va/barge-in-basic",
+      "openai-live/barge-in-basic",
+      "zoom-va/basic-conversation",
+      "openai-live/basic-conversation",
+      "openai-live/barge-in-basic",
+      "zoom-va/barge-in-basic",
+      "openai-live/basic-conversation",
+      "zoom-va/basic-conversation",
+      "openai-live/barge-in-basic",
+      "zoom-va/barge-in-basic",
+      "zoom-va/basic-conversation",
+      "openai-live/basic-conversation",
+      "openai-live/barge-in-basic",
+      "zoom-va/barge-in-basic"
+    ]
+  },
+  "client": {
+    "rteval": "4e16628",
+    "host": "Ls-MBP.local",
+    "platform": "darwin/arm64"
+  },
+  "started": "2026-11-03T07:45:30.179558-08:00",
+  "finished": "2026-11-03T08:01:42.411174-08:00",
+  "targets": [
+    {
+      "name": "openai-live",
+      "adapter": "openai-live",
+      "endpoint": "wss://api.openai.com/v1/live/sessions",
+      "config": {
+        "api_key": "\u003credacted\u003e",
+        "audio_rate": "16000",
+        "instructions": "You are a test agent. Answer from your own knowledge in one or two short sentences. Never delegate and never say you will check something.",
+        "model": "gpt-live-1",
+        "output_vad_threshold": "0.01",
+        "playback": "realtime",
+        "silence_gap": "200ms",
+        "turn_quiet": "1500ms",
+        "voice": "marin"
+      },
+      "measure": {
+        "output_vad_threshold": "0.01",
+        "playback": "realtime",
+        "silence_gap": "200ms"
+      },
+      "connect_probe_ms": {
+        "count": 5,
+        "min": 16.1,
+        "p50": 17.963,
+        "p95": 41.66,
+        "p99": 41.66,
+        "max": 41.66,
+        "mean": 22.212600000000002,
+        "sum": 111.063
+      }
+    },
+    {
+      "name": "zoom-va",
+      "adapter": "zoom-voice-agent",
+      "endpoint": "wss://api.zoom.us/v2/ws/aiservices/voice-agent/live",
+      "config": {
+        "api_key": "\u003credacted\u003e",
+        "audio_rate": "16000",
+        "instructions": "You are a test agent. Answer from your own knowledge in one or two short sentences. Never delegate and never say you will check something.",
+        "output_vad_threshold": "0.01",
+        "playback": "realtime",
+        "silence_gap": "200ms",
+        "turn_quiet": "1500ms",
+        "voice": "jenna"
+      },
+      "measure": {
+        "output_vad_threshold": "0.01",
+        "playback": "realtime",
+        "silence_gap": "200ms"
+      },
+      "connect_probe_ms": {
+        "count": 5,
+        "min": 16.352,
+        "p50": 16.915,
+        "p95": 62.834,
+        "p99": 62.834,
+        "max": 62.834,
+        "mean": 26.4406,
+        "sum": 132.203
+      }
+    }
+  ],
+  "aggregates": [
+    {
+      "scenario": "basic-conversation",
+      "target": "zoom-va",
+      "runs": 10,
+      "outcomes": {
+        "FAIL": 3,
+        "PASS": 7
+      },
+      "outcome": "FAIL",
+      "metrics": {
+        "connect_ms": {
+          "count": 10,
+          "min": 1154.326708,
+          "p50": 1290.458333,
+          "p95": 1508.324,
+          "p99": 1508.324,
+          "max": 1508.324,
+          "mean": 1313.7186831000001,
+          "sum": 13137.186831
+        },
+        "eot_detection_ms": {
+          "count": 10,
+          "min": 553.591333,
+          "p50": 567.329959,
+          "p95": 2089.282875,
+          "p99": 2089.282875,
+          "max": 2089.282875,
+          "mean": 727.9334792,
+          "sum": 7279.334792
+        },
+        "first_text_ms": {
+          "count": 10,
+          "min": 1002.570292,
+          "p50": 1195.70675,
+          "p95": 2615.536375,
+          "p99": 2615.536375,
+          "max": 2615.536375,
+          "mean": 1388.9924834,
+          "sum": 13889.924834000001
+        },
+        "generation_ms": {
+          "count": 10,
+          "min": 1040.622042,
+          "p50": 1166.380458,
+          "p95": 3618.97925,
+          "p99": 3618.97925,
+          "max": 3618.97925,
+          "mean": 1447.5146457,
+          "sum": 14475.146457
+        },
+        "response_latency_ms": {
+          "count": 10,
+          "min": 1604.849625,
+          "p50": 1802.289792,
+          "p95": 4172.570583,
+          "p99": 4172.570583,
+          "max": 4172.570583,
+          "mean": 2175.4481249,
+          "sum": 21754.481249
+        }
+      },
+      "run_dirs": [
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154620.236Z-b27ae2",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154804.085Z-132b62",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154905.954Z-761b69",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155043.381Z-9bacb8",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155227.282Z-cf5393",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155340.071Z-9e7618",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155537.508Z-22e71f",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155649.353Z-3a9828",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155849.452Z-06bd6d",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T160001.573Z-54f44d"
+      ],
+      "values": {
+        "connect_ms": [
+          1290.458333,
+          1370.885791,
+          1217.001584,
+          1258.578458,
+          1458.391125,
+          1303.51775,
+          1368.142291,
+          1508.324,
+          1207.560791,
+          1154.326708
+        ],
+        "eot_detection_ms": [
+          564.227583,
+          582.024375,
+          555.98875,
+          570.087583,
+          599.669,
+          561.224,
+          567.329959,
+          2089.282875,
+          553.591333,
+          635.909334
+        ],
+        "first_text_ms": [
+          1046.098125,
+          1465.502583,
+          1002.570292,
+          1169.56925,
+          1543.818375,
+          1272.831334,
+          1195.70675,
+          2615.536375,
+          1464.296625,
+          1113.995125
+        ],
+        "generation_ms": [
+          1040.622042,
+          1391.736083,
+          1247.611,
+          1085.508125,
+          1571.83225,
+          1226.712667,
+          1073.545291,
+          1052.219291,
+          3618.97925,
+          1166.380458
+        ],
+        "response_latency_ms": [
+          1604.849625,
+          1973.760458,
+          1803.59975,
+          1655.595708,
+          2171.50125,
+          1787.936667,
+          1640.87525,
+          3141.502166,
+          4172.570583,
+          1802.289792
+        ]
+      }
+    },
+    {
+      "scenario": "basic-conversation",
+      "target": "openai-live",
+      "runs": 10,
+      "outcomes": {
+        "FAIL": 1,
+        "PASS": 9
+      },
+      "outcome": "FAIL",
+      "metrics": {
+        "connect_ms": {
+          "count": 10,
+          "min": 471.435375,
+          "p50": 631.585417,
+          "p95": 724.236,
+          "p99": 724.236,
+          "max": 724.236,
+          "mean": 595.0593874,
+          "sum": 5950.593874
+        },
+        "first_text_ms": {
+          "count": 9,
+          "min": 733.015625,
+          "p50": 1097.901,
+          "p95": 1454.163041,
+          "p99": 1454.163041,
+          "max": 1454.163041,
+          "mean": 1100.5092546666665,
+          "sum": 9904.583292
+        },
+        "response_latency_ms": {
+          "count": 9,
+          "min": 1004.033125,
+          "p50": 1320.59225,
+          "p95": 1659.979125,
+          "p99": 1659.979125,
+          "max": 1659.979125,
+          "mean": 1345.0105694444444,
+          "sum": 12105.095125
+        },
+        "usage_audio_seconds": {
+          "count": 10,
+          "min": 1,
+          "p50": 18,
+          "p95": 19,
+          "p99": 19,
+          "max": 19,
+          "mean": 16.4,
+          "sum": 164
+        }
+      },
+      "run_dirs": [
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154644.347Z-bd256f",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154742.901Z-6eac37",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154931.334Z-a45d8e",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155107.256Z-b69c3f",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155208.168Z-74aa33",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155402.364Z-c5299c",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155516.750Z-2fcd0e",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155716.109Z-ce9c45",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155827.812Z-4edb59",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T160028.063Z-45aba1"
+      ],
+      "reasons": [
+        "steps[1] (wait_for): timeout after 6s waiting for agent.audio.started"
+      ],
+      "values": {
+        "connect_ms": [
+          693.3185,
+          471.435375,
+          633.252708,
+          632.609708,
+          479.870166,
+          505.316917,
+          517.360667,
+          724.236,
+          661.608416,
+          631.585417
+        ],
+        "first_text_ms": [
+          1202.495792,
+          911.050209,
+          1012.277875,
+          1097.901,
+          1288.847333,
+          1081.988792,
+          1454.163041,
+          733.015625,
+          1122.843625
+        ],
+        "response_latency_ms": [
+          1432.194083,
+          1173.086917,
+          1206.14575,
+          1320.59225,
+          1619.852583,
+          1279.547625,
+          1659.979125,
+          1004.033125,
+          1409.663667
+        ],
+        "usage_audio_seconds": [
+          18,
+          19,
+          16,
+          1,
+          17,
+          19,
+          19,
+          19,
+          19,
+          17
+        ]
+      }
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "zoom-va",
+      "runs": 10,
+      "outcomes": {
+        "FAIL": 5,
+        "PASS": 5
+      },
+      "outcome": "FAIL",
+      "metrics": {
+        "barge_in_latency_ms": {
+          "count": 10,
+          "min": 275.422,
+          "p50": 299.498417,
+          "p95": 439.46375,
+          "p99": 439.46375,
+          "max": 439.46375,
+          "mean": 320.8051833,
+          "sum": 3208.051833
+        },
+        "connect_ms": {
+          "count": 10,
+          "min": 1219.05975,
+          "p50": 1326.073666,
+          "p95": 1492.259334,
+          "p99": 1492.259334,
+          "max": 1492.259334,
+          "mean": 1356.2506374999998,
+          "sum": 13562.506374999999
+        },
+        "eot_detection_ms": {
+          "count": 10,
+          "min": 556.683875,
+          "p50": 583.188584,
+          "p95": 628.46275,
+          "p99": 628.46275,
+          "max": 628.46275,
+          "mean": 589.2194125999999,
+          "sum": 5892.194125999999
+        },
+        "first_text_ms": {
+          "count": 10,
+          "min": 989.301125,
+          "p50": 1109.149,
+          "p95": 1934.992833,
+          "p99": 1934.992833,
+          "max": 1934.992833,
+          "mean": 1241.5932543,
+          "sum": 12415.932542999999
+        },
+        "generation_ms": {
+          "count": 10,
+          "min": 968.982042,
+          "p50": 1292.577708,
+          "p95": 2535.291083,
+          "p99": 2535.291083,
+          "max": 2535.291083,
+          "mean": 1413.3393208999998,
+          "sum": 14133.393208999998
+        }
+      },
+      "run_dirs": [
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154704.824Z-551f1c",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154837.013Z-e1d39c",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154949.613Z-86175c",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155116.913Z-894de5",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155251.718Z-91aae9",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155423.079Z-b376e0",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155601.379Z-bbead5",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155759.130Z-e1c9a9",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155934.327Z-62766c",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T160112.574Z-cfd0f6"
+      ],
+      "values": {
+        "barge_in_latency_ms": [
+          308.647208,
+          340.217084,
+          275.422,
+          439.46375,
+          319.264458,
+          296.442958,
+          298.841584,
+          341.663541,
+          299.498417,
+          288.590833
+        ],
+        "connect_ms": [
+          1490.6755,
+          1426.128875,
+          1326.073666,
+          1278.052334,
+          1396.244,
+          1236.588167,
+          1225.830458,
+          1492.259334,
+          1219.05975,
+          1471.594291
+        ],
+        "eot_detection_ms": [
+          583.188584,
+          628.46275,
+          589.887417,
+          559.581167,
+          570.562542,
+          559.155583,
+          625.141834,
+          600.626666,
+          556.683875,
+          618.903708
+        ],
+        "first_text_ms": [
+          1005.038834,
+          1157.025083,
+          1322.514042,
+          989.301125,
+          1032.765709,
+          1109.149,
+          1368.081792,
+          1411.1575,
+          1085.906625,
+          1934.992833
+        ],
+        "generation_ms": [
+          1292.577708,
+          968.982042,
+          1211.133583,
+          2535.291083,
+          1164.611208,
+          1196.657125,
+          1324.00225,
+          1523.904209,
+          1294.224417,
+          1622.009584
+        ]
+      }
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "openai-live",
+      "runs": 10,
+      "outcomes": {
+        "FAIL": 10
+      },
+      "outcome": "FAIL",
+      "metrics": {
+        "barge_in_latency_ms": {
+          "count": 10,
+          "min": 1068.096792,
+          "p50": 1474.334208,
+          "p95": 3417.120958,
+          "p99": 3417.120958,
+          "max": 3417.120958,
+          "mean": 1788.8115543,
+          "sum": 17888.115543
+        },
+        "connect_ms": {
+          "count": 10,
+          "min": 485.092833,
+          "p50": 560.102417,
+          "p95": 720.229,
+          "p99": 720.229,
+          "max": 720.229,
+          "mean": 583.6618208000001,
+          "sum": 5836.618208000001
+        },
+        "first_text_ms": {
+          "count": 10,
+          "min": 1247.2625,
+          "p50": 1317.454292,
+          "p95": 1476.05625,
+          "p99": 1476.05625,
+          "max": 1476.05625,
+          "mean": 1354.4554585,
+          "sum": 13544.554585
+        },
+        "usage_audio_seconds": {
+          "count": 10,
+          "min": 7,
+          "p50": 19,
+          "p95": 23,
+          "p99": 23,
+          "max": 23,
+          "mean": 17.4,
+          "sum": 174
+        }
+      },
+      "run_dirs": [
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154732.803Z-854d44",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T154827.980Z-cba913",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155019.619Z-4e607e",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155147.264Z-5c312f",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155319.297Z-3fcfc7",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155452.490Z-006121",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155629.616Z-589859",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155737.440Z-56087c",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T155915.265Z-1d857f",
+        "runs/bench-voice-agent-latency-20261103T154530Z/20261103T160047.644Z-31b2e7"
+      ],
+      "values": {
+        "barge_in_latency_ms": [
+          3417.120958,
+          1474.334208,
+          1068.096792,
+          1461.456084,
+          2597.709375,
+          1655.729667,
+          1420.881,
+          1961.759334,
+          1532.933333,
+          1298.094792
+        ],
+        "connect_ms": [
+          488.987875,
+          560.102417,
+          485.092833,
+          720.229,
+          538.709916,
+          697.453667,
+          609.12175,
+          548.422125,
+          619.568167,
+          568.930458
+        ],
+        "first_text_ms": [
+          1292.381667,
+          1247.2625,
+          1303.106875,
+          1462.703125,
+          1310.918792,
+          1317.454292,
+          1331.044209,
+          1476.05625,
+          1474.346,
+          1329.280875
+        ],
+        "usage_audio_seconds": [
+          8,
+          7,
+          21,
+          19,
+          19,
+          22,
+          18,
+          20,
+          17,
+          23
+        ]
+      }
+    }
+  ],
+  "stats": [
+    {
+      "scenario": "basic-conversation",
+      "target": "openai-live",
+      "metric": "response_latency_ms",
+      "n": 9,
+      "median": {
+        "value": 1320.59225,
+        "lo": 1173.086917,
+        "hi": 1619.852583
+      },
+      "p95": 1659.979125,
+      "min": 1004.033125,
+      "max": 1659.979125
+    },
+    {
+      "scenario": "basic-conversation",
+      "target": "zoom-va",
+      "metric": "response_latency_ms",
+      "n": 10,
+      "median": {
+        "value": 1802.944771,
+        "lo": 1655.595708,
+        "hi": 2472.5509580000003
+      },
+      "p95": 4172.570583,
+      "min": 1604.849625,
+      "max": 4172.570583
+    },
+    {
+      "scenario": "basic-conversation",
+      "target": "zoom-va",
+      "metric": "eot_detection_ms",
+      "n": 10,
+      "median": {
+        "value": 568.7087710000001,
+        "lo": 561.224,
+        "hi": 608.9668545
+      },
+      "p95": 2089.282875,
+      "min": 553.591333,
+      "max": 2089.282875
+    },
+    {
+      "scenario": "basic-conversation",
+      "target": "zoom-va",
+      "metric": "generation_ms",
+      "n": 10,
+      "median": {
+        "value": 1196.5465625000002,
+        "lo": 1068.863708,
+        "hi": 1409.7216250000001
+      },
+      "p95": 3618.97925,
+      "min": 1040.622042,
+      "max": 3618.97925
+    },
+    {
+      "scenario": "basic-conversation",
+      "target": "openai-live",
+      "metric": "first_text_ms",
+      "n": 9,
+      "median": {
+        "value": 1097.901,
+        "lo": 911.050209,
+        "hi": 1288.847333
+      },
+      "p95": 1454.163041,
+      "min": 733.015625,
+      "max": 1454.163041
+    },
+    {
+      "scenario": "basic-conversation",
+      "target": "zoom-va",
+      "metric": "first_text_ms",
+      "n": 10,
+      "median": {
+        "value": 1234.269042,
+        "lo": 1113.995125,
+        "hi": 1504.0575
+      },
+      "p95": 2615.536375,
+      "min": 1002.570292,
+      "max": 2615.536375
+    },
+    {
+      "scenario": "basic-conversation",
+      "target": "openai-live",
+      "metric": "connect_ms",
+      "n": 10,
+      "median": {
+        "value": 632.0975625,
+        "lo": 498.61541650000004,
+        "hi": 662.9641039999999
+      },
+      "p95": 724.236,
+      "min": 471.435375,
+      "max": 724.236
+    },
+    {
+      "scenario": "basic-conversation",
+      "target": "zoom-va",
+      "metric": "connect_ms",
+      "n": 10,
+      "median": {
+        "value": 1296.9880415,
+        "lo": 1217.001584,
+        "hi": 1413.266708
+      },
+      "p95": 1508.324,
+      "min": 1154.326708,
+      "max": 1508.324
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "openai-live",
+      "metric": "barge_in_latency_ms",
+      "n": 10,
+      "median": {
+        "value": 1503.6337705,
+        "lo": 1386.2145,
+        "hi": 2065.3213539999997
+      },
+      "p95": 3417.120958,
+      "min": 1068.096792,
+      "max": 3417.120958
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "zoom-va",
+      "metric": "barge_in_latency_ms",
+      "n": 10,
+      "median": {
+        "value": 304.0728125,
+        "lo": 293.7162085,
+        "hi": 340.217084
+      },
+      "p95": 439.46375,
+      "min": 275.422,
+      "max": 439.46375
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "zoom-va",
+      "metric": "eot_detection_ms",
+      "n": 10,
+      "median": {
+        "value": 586.5380005,
+        "lo": 559.581167,
+        "hi": 618.903708
+      },
+      "p95": 628.46275,
+      "min": 556.683875,
+      "max": 628.46275
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "zoom-va",
+      "metric": "generation_ms",
+      "n": 10,
+      "median": {
+        "value": 1293.4010625,
+        "lo": 1196.657125,
+        "hi": 1523.904209
+      },
+      "p95": 2535.291083,
+      "min": 968.982042,
+      "max": 2535.291083
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "openai-live",
+      "metric": "first_text_ms",
+      "n": 10,
+      "median": {
+        "value": 1323.3675835,
+        "lo": 1301.6502295,
+        "hi": 1462.703125
+      },
+      "p95": 1476.05625,
+      "min": 1247.2625,
+      "max": 1476.05625
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "zoom-va",
+      "metric": "first_text_ms",
+      "n": 10,
+      "median": {
+        "value": 1133.0870415,
+        "lo": 1032.765709,
+        "hi": 1368.081792
+      },
+      "p95": 1934.992833,
+      "min": 989.301125,
+      "max": 1934.992833
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "openai-live",
+      "metric": "connect_ms",
+      "n": 10,
+      "median": {
+        "value": 564.5164374999999,
+        "lo": 518.705,
+        "hi": 628.7780419999999
+      },
+      "p95": 720.229,
+      "min": 485.092833,
+      "max": 720.229
+    },
+    {
+      "scenario": "barge-in-basic",
+      "target": "zoom-va",
+      "metric": "connect_ms",
+      "n": 10,
+      "median": {
+        "value": 1361.158833,
+        "lo": 1236.588167,
+        "hi": 1471.594291
+      },
+      "p95": 1492.259334,
+      "min": 1219.05975,
+      "max": 1492.259334
+    }
+  ],
+  "comparisons": [
+    {
+      "scenario": "basic-conversation",
+      "metric": "response_latency_ms",
+      "reference": "openai-live",
+      "target": "zoom-va",
+      "diff": {
+        "value": 482.352521,
+        "lo": 245.93204100000003,
+        "hi": 1224.3076249999997
+      },
+      "verdict": "slower"
+    },
+    {
+      "scenario": "basic-conversation",
+      "metric": "first_text_ms",
+      "reference": "openai-live",
+      "target": "zoom-va",
+      "diff": {
+        "value": 136.36804199999983,
+        "lo": -60.713604499999974,
+        "hi": 445.917375
+      },
+      "verdict": "not distinguishable"
+    },
+    {
+      "scenario": "basic-conversation",
+      "metric": "connect_ms",
+      "reference": "openai-live",
+      "target": "zoom-va",
+      "diff": {
+        "value": 664.890479,
+        "lo": 584.0703760000001,
+        "hi": 858.1752489999999
+      },
+      "verdict": "slower"
+    },
+    {
+      "scenario": "barge-in-basic",
+      "metric": "barge_in_latency_ms",
+      "reference": "openai-live",
+      "target": "zoom-va",
+      "diff": {
+        "value": -1199.560958,
+        "lo": -1767.3506664999998,
+        "hi": -1080.663916
+      },
+      "verdict": "faster"
+    },
+    {
+      "scenario": "barge-in-basic",
+      "metric": "first_text_ms",
+      "reference": "openai-live",
+      "target": "zoom-va",
+      "diff": {
+        "value": -190.28054199999997,
+        "lo": -337.5374999999999,
+        "hi": 50.627500000000055
+      },
+      "verdict": "not distinguishable"
+    },
+    {
+      "scenario": "barge-in-basic",
+      "metric": "connect_ms",
+      "reference": "openai-live",
+      "target": "zoom-va",
+      "diff": {
+        "value": 796.6423955,
+        "lo": 646.7528750000001,
+        "hi": 912.9179995000001
+      },
+      "verdict": "slower"
+    }
+  ],
+  "exit_code": 0
+}

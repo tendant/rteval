@@ -1,0 +1,97 @@
+{
+  "id": "20261103T155537.508Z-22e71f",
+  "scenario": {
+    "version": "v1",
+    "name": "basic-conversation",
+    "tags": [
+      "agent",
+      "streaming"
+    ],
+    "requires": {
+      "all": [
+        "audio.input",
+        "audio.output",
+        "agent.realtime"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "send_audio",
+        "send_audio": {
+          "file": "../../fixtures/history-sf.wav",
+          "realtime": true
+        }
+      },
+      {
+        "kind": "wait_for",
+        "wait_for": {
+          "event": "agent.audio.started",
+          "timeout": "6s"
+        }
+      },
+      {
+        "kind": "wait_quiet",
+        "wait_quiet": {
+          "duration": "1s",
+          "timeout": "30s"
+        }
+      }
+    ],
+    "oracles": [
+      {
+        "kind": "latency",
+        "params": {
+          "from": "user.audio.ended",
+          "lt": "2000ms",
+          "metric": "response_latency_ms",
+          "to": "agent.audio.started"
+        }
+      },
+      {
+        "kind": "event_order",
+        "params": {
+          "events": [
+            "user.audio.started",
+            "user.audio.ended",
+            "agent.audio.started",
+            "agent.audio.stopped"
+          ]
+        }
+      },
+      {
+        "kind": "event_exists",
+        "params": {
+          "event": "agent.audio.started"
+        }
+      },
+      {
+        "kind": "no_error"
+      }
+    ],
+    "path": "scenarios/golden/basic-conversation.yaml"
+  },
+  "target": {
+    "name": "zoom-va",
+    "adapter": "zoom-voice-agent",
+    "transport": "websocket",
+    "endpoint": "wss://api.zoom.us/v2/ws/aiservices/voice-agent/live",
+    "config": {
+      "api_key": "\u003credacted\u003e",
+      "audio_rate": "16000",
+      "instructions": "You are a test agent. Answer from your own knowledge in one or two short sentences. Never delegate and never say you will check something.",
+      "output_vad_threshold": "0.01",
+      "playback": "realtime",
+      "silence_gap": "200ms",
+      "turn_quiet": "1500ms",
+      "voice": "jenna"
+    },
+    "paid": true
+  },
+  "t0": "2026-11-03T07:55:37.508396-08:00",
+  "finished": "2026-11-03T07:56:01.376868-08:00",
+  "versions": {
+    "rteval": "4e16628"
+  },
+  "outcome": "PASS",
+  "session_id": "ZOAPc51833b4fe704703a304fb4519d0b56f"
+}

@@ -1,0 +1,105 @@
+{
+  "id": "20261103T155934.327Z-62766c",
+  "scenario": {
+    "version": "v1",
+    "name": "barge-in-basic",
+    "tags": [
+      "agent",
+      "streaming",
+      "barge-in"
+    ],
+    "requires": {
+      "all": [
+        "audio.input",
+        "audio.output",
+        "agent.realtime",
+        "agent.interruption"
+      ]
+    },
+    "steps": [
+      {
+        "kind": "send_audio",
+        "send_audio": {
+          "file": "../../fixtures/history-sf.wav",
+          "realtime": true
+        }
+      },
+      {
+        "kind": "wait_for",
+        "wait_for": {
+          "event": "agent.audio.started",
+          "timeout": "6s"
+        }
+      },
+      {
+        "kind": "sleep",
+        "sleep": "500ms"
+      },
+      {
+        "kind": "send_audio",
+        "send_audio": {
+          "file": "../../fixtures/actually-new-york.wav",
+          "realtime": true
+        }
+      },
+      {
+        "kind": "wait_quiet",
+        "wait_quiet": {
+          "duration": "1s",
+          "timeout": "30s"
+        }
+      }
+    ],
+    "oracles": [
+      {
+        "kind": "latency",
+        "params": {
+          "from": "user.audio.started",
+          "lt": "300ms",
+          "metric": "barge_in_latency_ms",
+          "occurrence": "latest",
+          "to": "agent.audio.stopped"
+        }
+      },
+      {
+        "kind": "event_order",
+        "params": {
+          "events": [
+            "user.audio.started",
+            "agent.audio.started",
+            "user.audio.started",
+            "agent.audio.stopped"
+          ]
+        }
+      },
+      {
+        "kind": "no_error"
+      }
+    ],
+    "path": "scenarios/golden/barge-in-basic.yaml"
+  },
+  "target": {
+    "name": "zoom-va",
+    "adapter": "zoom-voice-agent",
+    "transport": "websocket",
+    "endpoint": "wss://api.zoom.us/v2/ws/aiservices/voice-agent/live",
+    "config": {
+      "api_key": "\u003credacted\u003e",
+      "audio_rate": "16000",
+      "instructions": "You are a test agent. Answer from your own knowledge in one or two short sentences. Never delegate and never say you will check something.",
+      "output_vad_threshold": "0.01",
+      "playback": "realtime",
+      "silence_gap": "200ms",
+      "turn_quiet": "1500ms",
+      "voice": "jenna"
+    },
+    "paid": true
+  },
+  "t0": "2026-11-03T07:59:34.327668-08:00",
+  "finished": "2026-11-03T08:00:01.571264-08:00",
+  "versions": {
+    "rteval": "4e16628"
+  },
+  "outcome": "PASS",
+  "session_id": "ZOAP9e289b928e0740eeac6b06852f0fcf56"
+}
