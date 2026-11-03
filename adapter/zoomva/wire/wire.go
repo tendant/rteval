@@ -62,6 +62,7 @@ var Acks = map[string]bool{
 	"response.content_part.done":            true,
 	"response.output_audio_transcript.done": true,
 	"response.output_item.done":             true,
+	"conversation.item.truncated":           true,
 }
 
 // Response statuses carried by response.done.

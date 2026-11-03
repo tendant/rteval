@@ -51,6 +51,9 @@ type Config struct {
 	// ToolTimeout is how long the agent waits for a tool result before
 	// giving up (or retrying in "retry" mode).
 	ToolTimeout time.Duration
+	// Burst > 1 sends agent audio that many times faster than real time,
+	// as services that leave playback to the client do (query "burst").
+	Burst float64
 }
 
 // DefaultConfig is a well-behaved live agent.
@@ -114,6 +117,11 @@ func (c Config) FromQuery(q url.Values) (Config, error) {
 			return c, fmt.Errorf("ignore_corrections: %w", err)
 		}
 		c.IgnoreCorrections = b
+	}
+	if v := q.Get("burst"); v != "" {
+		if _, err := fmt.Sscanf(v, "%g", &c.Burst); err != nil || c.Burst < 0 {
+			return c, fmt.Errorf("burst: want a factor >= 1, got %q", v)
+		}
 	}
 	if v := q.Get("tone_hz"); v != "" {
 		if _, err := fmt.Sscanf(v, "%g", &c.ToneHz); err != nil {

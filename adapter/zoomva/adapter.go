@@ -12,7 +12,14 @@
 // Barge-in follows Zoom's guide for clients: when the user starts speaking
 // during a response, the adapter sends response.cancel and truncates the
 // item to the audio received so far. Set client_cancel: "false" to leave
-// interruption entirely to the service.
+// interruption entirely to the service. The service sends audio faster
+// than real time, so its targets use playback: realtime and the cancel
+// also flushes the runner's playback (stream.ControlFlush).
+//
+// The service wants continuous input audio ("including silence"): its
+// turn detection only ends a turn while audio keeps arriving. Scenarios
+// send utterances, not a microphone, so between them the adapter sends
+// silence (send_silence: "false" turns that off).
 //
 // Target configuration (targets file):
 //
@@ -29,6 +36,7 @@
 //	    reasoning_effort: low          # optional
 //	    audio_rate: "16000"            # input rate; output is always 16000
 //	    client_cancel: "true"          # default
+//	    send_silence: "true"           # default: keep the mic open between utterances
 //
 // The same adapter runs against testtarget.ZoomServer, which imitates the
 // protocol without credentials.
@@ -43,7 +51,9 @@ import (
 	"net/http"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/tendant/rteval/adapter/zoomva/wire"
@@ -98,6 +108,14 @@ func (Adapter) Open(ctx context.Context, cfg target.Config, rec *timeline.Record
 			return nil, fmt.Errorf("zoom-voice-agent: client_cancel must be true or false, got %q", v)
 		}
 		clientCancel = b
+	}
+	sendSilence := true
+	if v := cfg.Config["send_silence"]; v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("zoom-voice-agent: send_silence must be true or false, got %q", v)
+		}
+		sendSilence = b
 	}
 	think := &wire.Think{Instructions: cfg.Config["instructions"]}
 	if p, m := cfg.Config["provider"], cfg.Config["model"]; p != "" || m != "" {
@@ -187,8 +205,40 @@ func (Adapter) Open(ctx context.Context, cfg target.Config, rec *timeline.Record
 	}
 	s.readCtx, s.readCancel = context.WithCancel(context.Background())
 	s.readDone = make(chan struct{})
+	s.lastInput.Store(time.Now().UnixNano())
 	go s.readLoop()
+	if sendSilence {
+		go s.silence()
+	}
 	return s, nil
+}
+
+// SilenceFrame is the silence the adapter sends per tick while the runner
+// sends nothing; SilenceIdle is how long the runner must be quiet first,
+// above its 20 ms pacing, so silence never lands inside an utterance.
+const (
+	SilenceFrame = 20 * time.Millisecond
+	SilenceIdle  = 40 * time.Millisecond
+)
+
+// silence keeps input audio flowing between utterances.
+func (s *Session) silence() {
+	frame := base64.StdEncoding.EncodeToString(media.Silence(media.Format{SampleRate: s.inRate, Channels: 1}, SilenceFrame))
+	tick := time.NewTicker(SilenceFrame)
+	defer tick.Stop()
+	for {
+		select {
+		case <-s.readCtx.Done():
+			return
+		case <-tick.C:
+			if time.Since(time.Unix(0, s.lastInput.Load())) < SilenceIdle {
+				continue
+			}
+			if err := s.send(s.readCtx, wire.Event{Type: wire.InputAudioAppend, Audio: frame}); err != nil {
+				return
+			}
+		}
+	}
 }
 
 func receive(ctx context.Context, conn *websocket.Conn) (wire.Event, error) {
@@ -251,6 +301,10 @@ type Session struct {
 	itemID     string // current output item
 	itemBytes  int    // agent audio received for itemID
 	wantReply  bool   // a tool result awaits response.create
+	dropping   bool   // discard audio of a response the client cancelled
+
+	lastInput atomic.Int64 // unix ns of the runner's last audio
+	cancelAt  atomic.Int64 // unix ns of our last response.cancel
 
 	readCtx    context.Context
 	readCancel context.CancelFunc
@@ -278,6 +332,7 @@ func (s *Session) Send(ctx context.Context, item stream.Item) error {
 		if len(it.Payload)%2 != 0 {
 			return fmt.Errorf("zoom-voice-agent: PCM16 payload must have an even byte length")
 		}
+		s.lastInput.Store(time.Now().UnixNano())
 		return s.send(ctx, wire.Event{Type: wire.InputAudioAppend, Audio: base64.StdEncoding.EncodeToString(it.Payload)})
 	case *stream.ToolResult:
 		out := it.Result
@@ -331,6 +386,7 @@ func (s *Session) cancel(ctx context.Context) string {
 	if resp == "" {
 		return ""
 	}
+	s.cancelAt.Store(time.Now().UnixNano())
 	_ = s.send(ctx, wire.Event{Type: wire.ResponseCancel, EventID: "rteval_cancel", ResponseID: resp})
 	if item != "" {
 		zero, ms := 0, int(s.outFormat.Duration(n).Milliseconds())
@@ -383,11 +439,17 @@ func (s *Session) handle(ev wire.Event) {
 			return
 		}
 		s.mu.Lock()
-		if ev.ItemID != "" && ev.ItemID != s.itemID {
-			s.itemID, s.itemBytes = ev.ItemID, 0
+		drop := s.dropping
+		if !drop {
+			if ev.ItemID != "" && ev.ItemID != s.itemID {
+				s.itemID, s.itemBytes = ev.ItemID, 0
+			}
+			s.itemBytes += len(pcm)
 		}
-		s.itemBytes += len(pcm)
 		s.mu.Unlock()
+		if drop {
+			return // the client cancelled this response: never played
+		}
 		s.emit(&stream.Audio{
 			Codec: stream.CodecPCM16, SampleRate: s.outFormat.SampleRate, Channels: 1,
 			Payload: pcm, Duration: s.outFormat.Duration(len(pcm)),
@@ -402,7 +464,15 @@ func (s *Session) handle(ev wire.Event) {
 		if s.clientCancel {
 			if resp := s.cancel(s.readCtx); resp != "" {
 				opts = append(opts, timeline.WithAdapter("client_cancel", resp))
+				// Audio still in flight for it is not played.
+				s.mu.Lock()
+				s.dropping = true
+				s.mu.Unlock()
 			}
+			// The client stops its own playback. The service finishes
+			// sending long before the audio has played, so this matters
+			// even when no response is active any more.
+			s.emit(&stream.Control{Meta: stream.Meta{Adapter: meta()}, Op: stream.ControlFlush})
 		}
 		s.rec.Event(timeline.VADSpeechStarted, opts...)
 	case wire.SpeechStopped:
@@ -422,6 +492,7 @@ func (s *Session) handle(ev wire.Event) {
 		}
 		s.mu.Lock()
 		s.responseID = id
+		s.dropping = false
 		s.mu.Unlock()
 		s.rec.Event(timeline.AgentResponseStarted, append(base(), timeline.WithAdapter("response_id", id))...)
 	case wire.OutputItemAdded:
@@ -471,6 +542,12 @@ func (s *Session) handle(ev wire.Event) {
 			_ = s.send(s.readCtx, wire.Event{Type: wire.ResponseCreate, EventID: "rteval_reply"})
 		}
 	case wire.Error:
+		if s.redundantCancel(ev.Error) {
+			// The service cancels on barge-in itself, often just before
+			// our cancel arrives (2026-11-03). Harmless; kept as a sample.
+			s.rec.Sample("redundant_cancel", 1, append(base(), timeline.WithAdapter("message", ev.Error.Message))...)
+			return
+		}
 		fatal := ev.Error != nil && ev.Error.Type == "server_error"
 		code := "error"
 		if ev.Error != nil && ev.Error.Code != "" {
@@ -486,6 +563,14 @@ func (s *Session) handle(ev wire.Event) {
 		s.rec.Event(timeline.Error, timeline.WithSession(s.id), timeline.WithAttr("code", "unknown_event"),
 			timeline.WithAdapter("raw_event_type", ev.Type), timeline.WithAdapter("raw_event_id", ev.EventID))
 	}
+}
+
+// redundantCancel reports whether e is the service rejecting our own
+// response.cancel because the response had already ended.
+func (s *Session) redundantCancel(e *wire.ErrorBody) bool {
+	at := s.cancelAt.Load()
+	return e != nil && e.Type == "invalid_request_error" && strings.Contains(e.Message, "No active response") &&
+		at != 0 && time.Since(time.Unix(0, at)) < 2*time.Second
 }
 
 func (s *Session) recordError(code, msg string, fatal bool, adapter map[string]any) {

@@ -109,8 +109,11 @@ func TestBargeInClientCancel(t *testing.T) {
 		maxStop      time.Duration
 		minStop      time.Duration
 	}{
+		// The service cancels on barge-in by itself, so both stop at once;
+		// client_cancel adds the guide's cancel + truncate (and, with
+		// playback, the flush), which the service may find redundant.
 		{"true", 100 * time.Millisecond, 0},
-		{"false", 700 * time.Millisecond, 200 * time.Millisecond},
+		{"false", 100 * time.Millisecond, 0},
 	} {
 		t.Run("client_cancel="+tc.clientCancel, func(t *testing.T) {
 			cfg := fastConfig()
@@ -161,6 +164,11 @@ func TestBargeInClientCancel(t *testing.T) {
 			}
 			if cancelled != (tc.clientCancel == "true") {
 				t.Errorf("client cancel recorded: %v", cancelled)
+			}
+			// The mock, like the service, has already cancelled: our cancel
+			// is answered "No active response", which is not an error.
+			if redundant := len(timeline.Samples(recs, "redundant_cancel")) > 0; redundant != cancelled {
+				t.Errorf("redundant_cancel sample: %v", redundant)
 			}
 			if errs := timeline.Events(recs, timeline.Error); len(errs) != 0 {
 				t.Errorf("errors: %v", errs)
@@ -306,5 +314,39 @@ func TestInjectedErrorIsFatal(t *testing.T) {
 	}
 	if !fatal {
 		t.Error("expected a fatal error item")
+	}
+}
+
+// The service ends a turn only while input audio keeps arriving, and
+// scenarios send utterances, not a microphone: without the adapter's
+// silence the turn never ends and the agent never answers (seen on the
+// real service, 2026-11-03; the imitation behaves the same way).
+func TestSilenceEndsTurn(t *testing.T) {
+	for _, send := range []string{"true", "false"} {
+		t.Run("send_silence="+send, func(t *testing.T) {
+			url := startMock(t, fastConfig())
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			rec := timeline.NewRecorder(time.Now())
+			sess, err := Adapter{}.Open(ctx, target.Config{Endpoint: url, Config: map[string]string{"send_silence": send}}, rec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer sess.Close()
+			c := newCollect(sess.Receive())
+			speak(t, ctx, sess, 300*time.Millisecond)
+			answered := false
+			select {
+			case <-c.audio:
+				answered = true
+			case <-time.After(1500 * time.Millisecond):
+			}
+			if answered != (send == "true") {
+				t.Errorf("answered=%v", answered)
+			}
+			if eot := len(timeline.Events(rec.Records(), timeline.VADEOT)); (eot > 0) != (send == "true") {
+				t.Errorf("%d vad.eot", eot)
+			}
+		})
 	}
 }

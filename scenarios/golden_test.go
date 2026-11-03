@@ -81,10 +81,12 @@ func targets(base string) map[string]target.Config {
 		"mock-dialog":      {Name: "mock-dialog", Adapter: canonical.Name, Endpoint: base + "/?tool_mode=confirm", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
 		"mock-live":        {Name: "mock-live", Adapter: openailive.Name, Endpoint: base + "/live?require_auth=true", Config: map[string]string{"api_key": "mock", "audio_rate": "16000"}},
 		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
-		"mock-zoom":        {Name: "mock-zoom", Adapter: zoomva.Name, Endpoint: base + "/zoom?require_auth=true", Config: map[string]string{"api_key": "mock", "state_url": httpBase + "/state?session={session}"}},
-		"mock-asr":         {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
-		"mock-tts":         {Name: "mock-tts", Adapter: ttshttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/tts"},
-		"mock-translate":   {Name: "mock-translate", Adapter: texthttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/translate", Config: map[string]string{"response_path": "translation"}},
+		// burst=2: the L1 mock's 1.5 s reply is still being delivered when
+		// barge-in-lifecycle interrupts it, so it is cancelled, not done.
+		"mock-zoom":      {Name: "mock-zoom", Adapter: zoomva.Name, Endpoint: base + "/zoom?require_auth=true&burst=2", Config: map[string]string{"api_key": "mock", "playback": "realtime", "state_url": httpBase + "/state?session={session}"}},
+		"mock-asr":       {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
+		"mock-tts":       {Name: "mock-tts", Adapter: ttshttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/tts"},
+		"mock-translate": {Name: "mock-translate", Adapter: texthttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/translate", Config: map[string]string{"response_path": "translation"}},
 	}
 }
 

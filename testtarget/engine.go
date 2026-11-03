@@ -56,6 +56,12 @@ type Engine struct {
 	utteranceID int
 	closed      bool
 
+	// audioClock: EOT after VADSilence of received non-speech audio, not
+	// wall time; a client that stops sending never ends its turn.
+	audioClock bool
+	inFormat   media.Format  // input format, timing received silence
+	quiet      time.Duration // non-speech audio received since the last speech
+
 	tools      []ToolDecl
 	toolSeq    int
 	toolResult chan string // ids of results received
@@ -78,6 +84,15 @@ func NewEngine(cfg Config, format media.Format, em Emitter) *Engine {
 	return &Engine{cfg: cfg, format: format, em: em, toolResult: make(chan string, 16)}
 }
 
+// UseAudioClock makes end of turn need VADSilence of received silence,
+// as services whose turn detection runs on the input stream do.
+func (e *Engine) UseAudioClock(in media.Format) {
+	e.mu.Lock()
+	e.audioClock = true
+	e.inFormat = in
+	e.mu.Unlock()
+}
+
 // SetTools records the tools the client offered.
 func (e *Engine) SetTools(tools []ToolDecl) {
 	e.mu.Lock()
@@ -97,10 +112,23 @@ func (e *Engine) ToolResult(id string) {
 func (e *Engine) Audio(pcm []byte) {
 	isSpeech := media.RMS(pcm) >= e.cfg.VADThreshold
 	e.mu.Lock()
-	if e.closed || !isSpeech {
+	if e.closed {
 		e.mu.Unlock()
 		return
 	}
+	if !isSpeech {
+		end := false
+		if e.audioClock && e.speaking {
+			e.quiet += e.inFormat.Duration(len(pcm))
+			end = e.quiet >= e.cfg.VADSilence
+		}
+		e.mu.Unlock()
+		if end {
+			e.endSpeech()
+		}
+		return
+	}
+	e.quiet = 0
 	if !e.speaking {
 		e.speaking = true
 		e.utteranceID++
@@ -112,7 +140,9 @@ func (e *Engine) Audio(pcm []byte) {
 	if e.eotTimer != nil {
 		e.eotTimer.Stop()
 	}
-	e.eotTimer = time.AfterFunc(e.cfg.VADSilence, e.endSpeech)
+	if !e.audioClock {
+		e.eotTimer = time.AfterFunc(e.cfg.VADSilence, e.endSpeech)
+	}
 	if e.responding && e.stopTimer == nil {
 		e.stopTimer = time.AfterFunc(e.cfg.StopLatency, func() { e.CancelResponse("barge_in") })
 	}
@@ -213,9 +243,14 @@ func (e *Engine) respond(ctx context.Context, done chan struct{}) {
 	e.event("agent.response.started", nil)
 	e.em.AgentText(text)
 	frame := media.Tone(e.format, e.cfg.ToneHz, 0.3, e.cfg.FrameInterval)
-	tick := time.NewTicker(e.cfg.FrameInterval)
+	pace, total := e.cfg.FrameInterval, e.cfg.ResponseDuration
+	if e.cfg.Burst > 1 {
+		pace = time.Duration(float64(pace) / e.cfg.Burst)
+		total = time.Duration(float64(total) / e.cfg.Burst)
+	}
+	tick := time.NewTicker(pace)
 	defer tick.Stop()
-	deadline := time.Now().Add(e.cfg.ResponseDuration)
+	deadline := time.Now().Add(total)
 	for time.Now().Before(deadline) {
 		select {
 		case <-ctx.Done():

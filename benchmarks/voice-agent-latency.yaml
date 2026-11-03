@@ -31,3 +31,8 @@ measure:
   # 200 ms pause: the 300 ms default merged the two and read a 3.0 s
   # barge-in as 7.8 s. Gaps of 100-250 ms gave identical barge-in figures.
   silence_gap: 200ms
+  # Time agent audio by when a client would play it. Zoom sends audio about
+  # 3x faster than real time; by arrival its "agent stopped" would be the
+  # last delivery, seconds before the user stops hearing it. For a target
+  # that streams at real time this changes nothing.
+  playback: realtime

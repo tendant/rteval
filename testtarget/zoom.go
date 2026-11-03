@@ -120,6 +120,9 @@ func (s *zoomSession) run(ctx context.Context) {
 	// The engine paces output at the input format; the service always
 	// speaks at 16 kHz, so the mock answers at 16 kHz too.
 	s.engine = NewEngine(s.cfg, media.Format{SampleRate: wire.OutputRate, Channels: 1}, s)
+	// Like the service, end a turn only on received silence: a client
+	// that stops sending audio never gets an answer.
+	s.engine.UseAudioClock(in)
 	defer s.engine.Close()
 	if th := upd.Session.Think; th != nil {
 		var decls []ToolDecl
@@ -172,9 +175,13 @@ func (s *zoomSession) run(ctx context.Context) {
 			}
 			s.engine.Audio(pcm)
 		case wire.ResponseCancel:
+			if !s.engine.Responding() {
+				s.sendError("invalid_request_error", "No active response to cancel")
+				continue
+			}
 			s.engine.CancelResponse("client_cancel")
 		case wire.ItemTruncate:
-			// History alignment: nothing to imitate.
+			s.send(wire.Event{Type: "conversation.item.truncated", ItemID: ev.ItemID})
 		case wire.ConversationCreate:
 			if ev.Item != nil && ev.Item.Type == "function_call_output" {
 				s.engine.ToolResult(ev.Item.CallID)
@@ -211,6 +218,9 @@ func (s *zoomSession) Event(name string, attrs map[string]any) {
 	switch name {
 	case "vad.speech.started":
 		s.send(wire.Event{Type: wire.SpeechStarted})
+		// Barge-in is built in: the service cancels the response itself,
+		// right after speech_started (seen 2026-11-03).
+		s.engine.CancelResponse("barge_in")
 	case "vad.speech.ended":
 		s.send(wire.Event{Type: wire.SpeechStopped})
 		s.send(wire.Event{Type: "input_audio_buffer.committed"}) // as the real service does

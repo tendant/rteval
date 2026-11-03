@@ -188,6 +188,16 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 		}
 		gap = d
 	}
+	var play *playout
+	switch v := tgt.Config["playback"]; v {
+	case "", PlaybackArrival:
+	case PlaybackRealtime:
+		play = &playout{}
+	default:
+		sess.Close()
+		dir.Close(result.ERROR)
+		return fail(result.ERROR, fmt.Errorf("target %s: playback must be %s or %s, got %q", tgt.Name, PlaybackArrival, PlaybackRealtime, v))
+	}
 	turnQuiet := opts.TurnQuiet
 	if v := tgt.Config["turn_quiet"]; v != "" {
 		d, err := time.ParseDuration(v)
@@ -200,6 +210,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	}
 	capture := media.NewWriter(media.Default)
 	obs := newObserver(rec, sid, gap, vad, capture)
+	obs.play = play
 	world := &world{rec: rec, sess: sess, sid: sid, tools: sc.Tools}
 	obs.onToolCall = func(call *stream.ToolCall) { world.answer(ctx, call) }
 	obsCtx, obsCancel := context.WithCancel(ctx)

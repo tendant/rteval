@@ -23,12 +23,17 @@ import (
 // count as audio for started/stopped purposes (they are still captured).
 // This is for full-duplex targets that stream silence continuously and
 // provide no output VAD of their own.
+//
+// With playback (see PlaybackRealtime) all of this runs on a playback
+// clock instead of arrival times, and a flush control from the target
+// discards audio not yet played.
 type observer struct {
 	rec          *timeline.Recorder
 	sessionID    string
 	silenceGap   time.Duration
 	vadThreshold float64
 	capture      *media.Writer
+	play         *playout // nil: time audio by arrival
 
 	mu          sync.Mutex
 	active      bool
@@ -65,27 +70,50 @@ func (o *observer) run(ctx context.Context, sess session.Session) {
 	gap := time.NewTimer(time.Hour)
 	gap.Stop()
 	defer gap.Stop()
+	var tick <-chan time.Time
+	if o.play != nil {
+		t := time.NewTicker(PlayoutTick)
+		defer t.Stop()
+		tick = t.C
+	}
+	// finish ends agent audio at session end: what has played so far.
+	finish := func() {
+		if o.play != nil {
+			o.advance(time.Now())
+		}
+		o.stop()
+	}
 	for {
 		select {
 		case <-ctx.Done():
-			o.stop()
+			finish()
 			return
 		case <-gap.C:
 			o.stop()
+		case now := <-tick:
+			o.advance(now)
 		case it, ok := <-items:
 			if !ok {
-				o.stop()
+				finish()
 				return
 			}
 			switch v := it.(type) {
 			case *stream.Audio:
-				if o.onAudio(v) {
+				if o.play != nil {
+					o.enqueue(v, time.Now())
+					o.advance(time.Now())
+				} else if o.onAudio(v) {
 					gap.Reset(o.silenceGap)
 				}
 			case *stream.Control:
-				if v.Op == stream.ControlEndOfAudio {
+				switch {
+				case v.Op == stream.ControlEndOfAudio && o.play != nil:
+					o.endOfAudio()
+				case v.Op == stream.ControlEndOfAudio:
 					gap.Stop()
 					o.stop()
+				case v.Op == stream.ControlFlush && o.play != nil:
+					o.flush(time.Now())
 				}
 			case *stream.Error:
 				if v.Fatal {

@@ -75,6 +75,9 @@ type Measure struct {
 	// SilenceGap is the agent audio inactivity that ends agent audio
 	// (target config key silence_gap).
 	SilenceGap scenario.Duration `yaml:"silence_gap,omitempty" json:"silence_gap,omitempty"`
+	// Playback times agent audio by arrival ("arrival") or by when a
+	// client would play it ("realtime") (target config key playback).
+	Playback string `yaml:"playback,omitempty" json:"playback,omitempty"`
 }
 
 // Overrides returns the target config keys the measure settings pin.
@@ -86,11 +89,14 @@ func (m Measure) Overrides() map[string]string {
 	if m.SilenceGap > 0 {
 		out["silence_gap"] = m.SilenceGap.D().String()
 	}
+	if m.Playback != "" {
+		out["playback"] = m.Playback
+	}
 	return out
 }
 
 // MeasureKeys are the target config keys that change what is measured.
-var MeasureKeys = []string{"output_vad_threshold", "silence_gap"}
+var MeasureKeys = []string{"output_vad_threshold", "silence_gap", "playback"}
 
 // Load reads and validates a benchmark file.
 func Load(path string) (*Benchmark, error) {
@@ -158,6 +164,9 @@ func (b *Benchmark) Validate() error {
 	}
 	if b.Measure.SilenceGap < 0 {
 		return fmt.Errorf("measure.silence_gap must not be negative")
+	}
+	if p := b.Measure.Playback; p != "" && p != "arrival" && p != "realtime" {
+		return fmt.Errorf("measure.playback must be arrival or realtime, got %q", p)
 	}
 	return nil
 }

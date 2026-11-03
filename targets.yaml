@@ -101,13 +101,16 @@ targets:
       output_vad_threshold: "0.01"
 
   # Zoom Voice Agent imitation: same engine, Zoom's protocol (server VAD,
-  # response lifecycle, client cancel on barge-in, function calls).
+  # response lifecycle, client cancel on barge-in, function calls). Like
+  # the service it sends audio 3x faster than real time, so agent audio is
+  # timed by playback.
   mock-zoom:
     adapter: zoom-voice-agent
     transport: websocket
-    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}zoom?require_auth=true
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}zoom?require_auth=true&burst=3
     config:
       api_key: mock
+      playback: realtime
       state_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}state?session={session}
 
   # Batch ASR imitation (HTTP). Returns the reference transcript of
@@ -196,6 +199,9 @@ targets:
       api_key: ${ZOOM_API_KEY}
       voice: ${ZOOM_VA_VOICE:-jenna}
       audio_rate: "16000"
+      # It sends ~1.5 s of audio every ~0.5 s and says response.done when
+      # delivery ends (2026-11-03): time agent audio by playback.
+      playback: realtime
       # Same conversation settings as openai-live, so the two compare.
       turn_quiet: 1500ms
       instructions: "You are a test agent. Answer from your own knowledge in three to five sentences. Never delegate and never say you will check something."

@@ -143,6 +143,9 @@ const (
 	ControlCancel     ControlOp = "cancel"
 	ControlClose      ControlOp = "close"
 	ControlEndOfAudio ControlOp = "end_of_audio" // target -> runner: agent audio finished
+	// ControlFlush (target -> runner): discard agent audio not yet played,
+	// as a client does on barge-in. Only matters with playback: realtime.
+	ControlFlush ControlOp = "flush"
 )
 
 // Control is a lifecycle signal in either direction.
