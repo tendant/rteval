@@ -33,6 +33,10 @@ type Aggregate struct {
 	// Values are the raw observations behind Metrics, kept by benchmarks
 	// so intervals and significance can be computed later (compare).
 	Values map[string][]float64 `json:"values,omitempty"`
+	// Censored are the lower bounds among Values: measurements whose end
+	// event never came, counted as at least the time the session watched
+	// for it (result.AtLeastKey). Benchmarks only.
+	Censored map[string][]float64 `json:"censored,omitempty"`
 }
 
 // Build groups results by (scenario, target) in first-seen order and

@@ -59,3 +59,41 @@ func TestNiceTicks(t *testing.T) {
 		t.Errorf("%v", ts)
 	}
 }
+
+// Censored values count in n and mark the figures they can bias as lower
+// bounds: the median only when a bound falls at or below it.
+func TestBenchCensored(t *testing.T) {
+	b := &Bench{
+		Settings: BenchSettings{Repeat: 5, Seed: 1, MinEffectMs: 20},
+		Targets:  []BenchTarget{{Name: "a", Measure: map[string]string{}}, {Name: "b", Measure: map[string]string{}}},
+		Aggregates: []Aggregate{
+			{Scenario: "s", Target: "a", Runs: 5, Values: map[string][]float64{"response_latency_ms": {100, 110, 120, 130, 6000}},
+				Censored: map[string][]float64{"response_latency_ms": {6000}}},
+			{Scenario: "s", Target: "b", Runs: 5, Values: map[string][]float64{"response_latency_ms": {100, 110, 120, 115, 105}},
+				Censored: map[string][]float64{"response_latency_ms": {115, 105}}},
+		},
+	}
+	b.Analyze()
+	a, bb := b.Stats[0], b.Stats[1]
+	if a.N != 5 || a.Censored != 1 || a.MedianAtLeast || a.Median.Value != 120 {
+		t.Errorf("a: %+v", a)
+	}
+	if bb.Censored != 2 || !bb.MedianAtLeast {
+		t.Errorf("b: %+v", bb)
+	}
+	var buf bytes.Buffer
+	WriteBench(&buf, b)
+	if s := buf.String(); !strings.Contains(s, "5*") || !strings.Contains(s, ">=110") || !strings.Contains(s, ">=6000") {
+		t.Errorf("text:\n%s", s)
+	}
+	buf.Reset()
+	if err := WriteHTML(&buf, HTMLInput{Bench: b}); err != nil {
+		t.Fatal(err)
+	}
+	if s := buf.String(); !strings.Contains(s, "(1 ≥)") || !strings.Contains(s, "≥ 110") {
+		t.Errorf("html lacks lower-bound marks")
+	}
+	if w := BenchWarnings(b, &Bench{}); len(w) == 0 || !strings.Contains(strings.Join(w, ";"), "baseline has 3 value(s)") {
+		t.Errorf("compare warnings: %v", w)
+	}
+}

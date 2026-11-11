@@ -52,6 +52,45 @@ type ScenarioResult struct {
 	Metrics metrics.Set `json:"metrics,omitempty"`
 }
 
+// AtLeastKey is the Measured key of a censored measurement: the event
+// that ends it never came, so the value is at least this many ms (how
+// long the session went on watching for it).
+const AtLeastKey = "at_least_ms"
+
+// CensoredValues returns, per metric, the lower bounds of measurements
+// that never completed (Measured[AtLeastKey]).
+func (r ScenarioResult) CensoredValues() map[string][]float64 {
+	out := map[string][]float64{}
+	for _, o := range r.Oracles {
+		name, _ := o.Measured["metric"].(string)
+		if v, ok := o.Measured[AtLeastKey].(float64); ok && name != "" {
+			out[name] = append(out[name], v)
+		}
+	}
+	return out
+}
+
+// UnmeasuredMetrics returns the metrics an oracle declared but produced
+// neither a value nor a lower bound for (e.g. its start event never
+// happened).
+func (r ScenarioResult) UnmeasuredMetrics() []string {
+	var out []string
+	for _, o := range r.Oracles {
+		name, _ := o.Measured["metric"].(string)
+		if name == "" {
+			continue
+		}
+		_, v := o.Measured["value_ms"]
+		_, vs := o.Measured["values_ms"]
+		_, v2 := o.Measured["value"]
+		_, lb := o.Measured[AtLeastKey]
+		if !v && !vs && !v2 && !lb {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
 // MetricValues extracts the raw observations oracles reported, keyed by
 // metric name. Oracles report Measured["metric"] with "value_ms",
 // "values_ms" (several pairs) or "value" (a rate).

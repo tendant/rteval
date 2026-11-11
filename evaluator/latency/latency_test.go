@@ -118,3 +118,33 @@ func TestBackdatedStop(t *testing.T) {
 		t.Errorf("early: %v %v", r.Outcome, r.Measured["value_ms"])
 	}
 }
+
+// A missing to-event leaves a lower bound: the time from the from-event
+// to the end of the recording. A missing from-event leaves nothing.
+func TestCensored(t *testing.T) {
+	recs := recsAt(
+		timeline.UserAudioEnded, 3000,
+		timeline.SessionClosed, 9650,
+	)
+	o, err := New(decl(t, "latency: {from: user.audio.ended, to: agent.audio.started, lt: 2s, metric: response_latency_ms}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := o.Evaluate(oracle.Input{Records: recs})
+	if r.Outcome != result.FAIL || r.Measured[result.AtLeastKey] != 6650.0 || r.Measured["value_ms"] != nil {
+		t.Errorf("censored: %v %v", r.Outcome, r.Measured)
+	}
+	sr := result.ScenarioResult{Oracles: []result.OracleResult{r}}
+	if c := sr.CensoredValues()["response_latency_ms"]; len(c) != 1 || c[0] != 6650 {
+		t.Errorf("CensoredValues: %v", c)
+	}
+	if len(sr.MetricValues()) != 0 || len(sr.UnmeasuredMetrics()) != 0 {
+		t.Errorf("values %v unmeasured %v", sr.MetricValues(), sr.UnmeasuredMetrics())
+	}
+
+	o, _ = New(decl(t, "latency: {from: vad.eot, to: agent.audio.started, lt: 1s, metric: x_ms}"))
+	sr = result.ScenarioResult{Oracles: []result.OracleResult{o.Evaluate(oracle.Input{Records: recs})}}
+	if u := sr.UnmeasuredMetrics(); len(u) != 1 || u[0] != "x_ms" {
+		t.Errorf("unmeasured: %v", u)
+	}
+}

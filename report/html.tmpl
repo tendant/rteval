@@ -98,7 +98,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 <table>
 {{if $.Bench}}
 <tr><th>Target</th><th>n</th><th>Median</th><th>95% interval</th><th>p95</th><th>Min</th><th>Max</th><th>Difference</th><th>Verdict</th></tr>
-{{range .Rows}}<tr><td>{{.Target}}</td><td class="num">{{.N}}</td><td class="num"><b>{{.Median}}</b></td><td class="num">{{.Interval}}</td><td class="num">{{.P95}}</td><td class="num">{{.Min}}</td><td class="num">{{.Max}}</td>
+{{range .Rows}}<tr><td>{{.Target}}</td><td class="num">{{.N}}{{if .Censored}} <span class="muted" title="sessions that never produced the end event, counted as at least the time they watched for it">({{.Censored}} ≥)</span>{{end}}</td><td class="num"><b>{{.Median}}</b></td><td class="num">{{.Interval}}</td><td class="num">{{.P95}}</td><td class="num">{{.Min}}</td><td class="num">{{.Max}}</td>
 <td class="mono">{{if .Reference}}<span class="muted">reference</span>{{else}}{{.Versus}}{{end}}</td><td>{{if .Verdict}}<span class="badge {{.VerdictClass}}">{{.Verdict}}</span>{{end}}</td></tr>
 {{end}}
 {{else}}

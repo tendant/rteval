@@ -113,6 +113,7 @@ type htmlMetric struct {
 type htmlRow struct {
 	Target                        string
 	N                             int
+	Censored                      int // of N, lower bounds (bench)
 	Median, Interval, P50, P95    string
 	Min, Max                      string
 	Versus, Verdict, VerdictClass string
@@ -214,7 +215,13 @@ func benchSections(b *Bench) []htmlSection {
 		}
 		row := htmlRow{Target: st.Target, N: st.N, Median: num(round1(st.Median.Value)),
 			Interval: fmt.Sprintf("%s – %s", num(round1(st.Median.Lo)), num(round1(st.Median.Hi))),
-			P95:      num(round1(st.P95)), Min: num(round1(st.Min)), Max: num(round1(st.Max)), Reference: true}
+			P95:      num(round1(st.P95)), Min: num(round1(st.Min)), Max: num(round1(st.Max)), Reference: true, Censored: st.Censored}
+		if st.MedianAtLeast {
+			row.Median = "≥ " + row.Median
+		}
+		if st.Censored > 0 {
+			row.P95, row.Max = "≥ "+row.P95, "≥ "+row.Max
+		}
 		for _, c := range b.Comparisons {
 			if c.Scenario == st.Scenario && c.Metric == st.Metric && c.Target == st.Target {
 				row.Reference = false
@@ -254,7 +261,7 @@ func aggregateSections(aggs []Aggregate, scenarios, targets []string) []htmlSect
 		names := map[string]bool{}
 		for _, t := range targets {
 			for n := range cell[s+"\x00"+t].Metrics {
-				if benchMetric(n) {
+				if BenchMetric(n) {
 					names[n] = true
 				}
 			}

@@ -163,6 +163,13 @@ func Run(ctx context.Context, bm *benchmark.Benchmark, targets []target.Config, 
 	var results []result.ScenarioResult
 	var extra []map[string][]float64
 	lagged := 0
+	// A session whose end event never came still measured something:
+	// the latency was at least as long as it watched. Dropping it would
+	// flatter the target, so its lower bound joins the values and is
+	// remembered as censored. A metric with not even a bound (its start
+	// event never happened) leaves a hole the figures cannot account for.
+	censored := map[string]map[string][]float64{}
+	censoredRuns, unmeasured := 0, 0
 	for n, j := range jobs {
 		res, err := r.Run(ctx, j.sc, j.tgt)
 		if err != nil {
@@ -184,6 +191,28 @@ func Run(ctx context.Context, bm *benchmark.Benchmark, targets []target.Config, 
 			// oracle metrics (if any) are dropped too.
 			res.Oracles = nil
 		}
+		cens := false
+		for name, vs := range res.CensoredValues() {
+			if !report.BenchMetric(name) {
+				continue
+			}
+			key := res.Scenario + "\x00" + res.Target
+			if censored[key] == nil {
+				censored[key] = map[string][]float64{}
+			}
+			censored[key][name] = append(censored[key][name], vs...)
+			x[name] = append(x[name], vs...)
+			cens = true
+		}
+		if cens {
+			censoredRuns++
+		}
+		for _, name := range res.UnmeasuredMetrics() {
+			if report.BenchMetric(name) {
+				unmeasured++
+				break
+			}
+		}
 		results = append(results, res)
 		extra = append(extra, x)
 		if ctx.Err() != nil {
@@ -192,6 +221,10 @@ func Run(ctx context.Context, bm *benchmark.Benchmark, targets []target.Config, 
 	}
 	out.Finished = time.Now()
 	out.Aggregates = report.BuildValues(results, extra)
+	for i := range out.Aggregates {
+		a := &out.Aggregates[i]
+		a.Censored = censored[a.Scenario+"\x00"+a.Target]
+	}
 	out.Analyze()
 	errors := 0
 	for _, res := range results {
@@ -202,6 +235,13 @@ func Run(ctx context.Context, bm *benchmark.Benchmark, targets []target.Config, 
 	out.ExitCode = result.ExitOK
 	if errors > 0 {
 		out.Warnings = append(out.Warnings, fmt.Sprintf("%d session(s) ended in ERROR and are excluded from the figures", errors))
+		out.ExitCode = result.ExitError
+	}
+	if censoredRuns > 0 {
+		out.Warnings = append(out.Warnings, fmt.Sprintf("%d session(s) never produced a measurement's end event; each counts as at least the time it watched, so figures marked >= are lower bounds", censoredRuns))
+	}
+	if unmeasured > 0 {
+		out.Warnings = append(out.Warnings, fmt.Sprintf("%d session(s) produced no value for a measured metric (not even a lower bound) and are missing from its figures", unmeasured))
 		out.ExitCode = result.ExitError
 	}
 	if lagged > 0 {

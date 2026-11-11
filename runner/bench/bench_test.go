@@ -41,6 +41,11 @@ oracles:
 
 func setup(t *testing.T, benchDoc string) *benchmark.Benchmark {
 	t.Helper()
+	return setupScenario(t, scenarioDoc, benchDoc)
+}
+
+func setupScenario(t *testing.T, scenarioDoc, benchDoc string) *benchmark.Benchmark {
+	t.Helper()
 	dir := t.TempDir()
 	wav, err := os.ReadFile("../../fixtures/utterance-300ms.wav")
 	if err != nil {
@@ -199,5 +204,39 @@ func TestMeasureDifferenceIsWarned(t *testing.T) {
 	}
 	if got := cmp(b, "b", "response_latency_ms"); got != report.TooFewRuns {
 		t.Errorf("%q", got)
+	}
+}
+
+// A target that answers after the scenario stopped waiting is not
+// dropped from the figures: each session counts as at least the time it
+// watched, the figures say they are lower bounds, and the run stays
+// valid (exit 0) because a slow target is a result, not a broken run.
+func TestBenchCountsTimeouts(t *testing.T) {
+	doc := strings.Replace(scenarioDoc, "timeout: 5s", "timeout: 1500ms", 1)
+	bm := setupScenario(t, doc, "version: v1\nname: t\nscenarios: [quick-turn.yaml]\nrepeat: 3\nwarmup: 0\nseed: 3\n")
+	base := mock(t)
+	targets := []target.Config{
+		{Name: "fast", Adapter: canonical.Name, Endpoint: base + "/"},
+		{Name: "mute", Adapter: canonical.Name, Endpoint: base + "/?response_delay=3s"},
+	}
+	b, err := Run(context.Background(), bm, targets, Options{Runner: runner(t), Dir: filepath.Join(t.TempDir(), "bench"), Version: "test", Logf: t.Logf})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	report.WriteBench(&buf, b)
+	t.Log("\n" + buf.String())
+	if b.ExitCode != 0 {
+		t.Errorf("exit %d: %v", b.ExitCode, b.Warnings)
+	}
+	s := stat(b, "mute", "response_latency_ms")
+	if s.N != 3 || s.Censored != 3 || !s.MedianAtLeast || s.Median.Value < 1500 {
+		t.Errorf("mute: %+v", s)
+	}
+	if f := stat(b, "fast", "response_latency_ms"); f.N != 3 || f.Censored != 0 {
+		t.Errorf("fast: %+v", f)
+	}
+	if !strings.Contains(strings.Join(b.Warnings, ";"), "3 session(s) never produced") {
+		t.Errorf("warnings: %v", b.Warnings)
 	}
 }

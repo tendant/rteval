@@ -14,6 +14,11 @@
 // time of the last audio frame, so an agent that stops within a frame of
 // the interruption is recorded after it but stamped just before. Such a
 // latency counts as 0.
+//
+// When no to-event follows a from-event, the latency is censored: it is
+// at least the time from that from-event to the end of the recording,
+// reported as measured at_least_ms, so a benchmark can count a target
+// that never answered instead of dropping it.
 package latency
 
 import (
@@ -133,6 +138,7 @@ func (o *Oracle) Evaluate(in oracle.Input) result.OracleResult {
 		if !ok {
 			res.Outcome = result.FAIL
 			res.Reason = fmt.Sprintf("missing_to_event: no %s after %s at t=%dms", o.p.To, o.p.From, f.TNs/1e6)
+			res.Measured[result.AtLeastKey] = max(0, float64(lastTNs(recs)-f.TNs)/1e6)
 			return res
 		}
 		v := max(0, float64(to.TNs-f.TNs)/1e6)
@@ -161,6 +167,15 @@ func (o *Oracle) Evaluate(in oracle.Input) result.OracleResult {
 	}
 	res.Reason = fmt.Sprintf("%.1fms is not %s %.1fms", worst, op, thr)
 	return res
+}
+
+// lastTNs is the latest timestamp in the recording: how long it watched.
+func lastTNs(recs []timeline.Record) int64 {
+	var t int64
+	for _, r := range recs {
+		t = max(t, r.TNs)
+	}
+	return t
 }
 
 // indexes returns the position in recs of each selected record (selection

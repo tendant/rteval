@@ -99,6 +99,12 @@ type BenchStat struct {
 	P95      float64          `json:"p95"`
 	Min      float64          `json:"min"`
 	Max      float64          `json:"max"`
+	// Censored is how many of the N values are lower bounds (a session
+	// that never produced the end event). The median is then a lower
+	// bound too unless every censored value lies above it; p95 and max
+	// are lower bounds whenever Censored > 0.
+	Censored      int  `json:"censored,omitempty"`
+	MedianAtLeast bool `json:"median_at_least,omitempty"`
 }
 
 // BenchComparison is one target against the reference target (the first
@@ -154,7 +160,7 @@ func (b *Bench) Analyze() {
 	for _, sc := range scenarios {
 		group := byScenario[sc]
 		for _, name := range metricNames(group) {
-			if !benchMetric(name) {
+			if !BenchMetric(name) {
 				continue
 			}
 			var ref *Aggregate
@@ -165,8 +171,15 @@ func (b *Bench) Analyze() {
 					continue
 				}
 				m := metrics.Summarize(vs)
-				b.Stats = append(b.Stats, BenchStat{Scenario: sc, Target: a.Target, Metric: name, N: len(vs),
-					Median: metrics.MedianCI(vs, statSeed(b.Settings.Seed, sc, a.Target, name)), P95: m.P95, Min: m.Min, Max: m.Max})
+				st := BenchStat{Scenario: sc, Target: a.Target, Metric: name, N: len(vs),
+					Median: metrics.MedianCI(vs, statSeed(b.Settings.Seed, sc, a.Target, name)), P95: m.P95, Min: m.Min, Max: m.Max}
+				for _, c := range a.Censored[name] {
+					st.Censored++
+					if c <= st.Median.Value {
+						st.MedianAtLeast = true
+					}
+				}
+				b.Stats = append(b.Stats, st)
 				if ref == nil {
 					ref = a
 					continue
@@ -182,10 +195,10 @@ func (b *Bench) Analyze() {
 	b.Warnings = append(b.Warnings, measureWarnings(b.Targets)...)
 }
 
-// benchMetric selects what a benchmark reports: latencies, not billing
+// BenchMetric selects what a benchmark reports: latencies, not billing
 // or the generator's own pacing lag (scheduler lag is checked, not
 // compared).
-func benchMetric(name string) bool {
+func BenchMetric(name string) bool {
 	return strings.HasSuffix(name, "_ms") && name != "scheduler_lag_ms"
 }
 
@@ -343,6 +356,18 @@ func BenchWarnings(base, cand *Bench) []string {
 			}
 		}
 	}
+	for _, side := range []struct {
+		name string
+		b    *Bench
+	}{{"baseline", base}, {"candidate", cand}} {
+		n := 0
+		for _, st := range side.b.Stats {
+			n += st.Censored
+		}
+		if n > 0 {
+			out = append(out, fmt.Sprintf("%s has %d value(s) that are lower bounds (sessions that never produced the end event): differences involving them understate the gap", side.name, n))
+		}
+	}
 	if base.Client.Host != cand.Client.Host {
 		out = append(out, fmt.Sprintf("measured from different clients (%s vs %s): network paths differ", base.Client.Host, cand.Client.Host))
 	}
@@ -402,13 +427,27 @@ func WriteBench(w io.Writer, b *Bench) {
 			fmt.Fprintf(w, "  outcomes: %s\n", strings.Join(oc, ", "))
 			fmt.Fprintf(w, "  %-*s  %-*s  %4s  %8s  %-20s %8s\n", mw, "metric", tw, "target", "n", "median", "95% interval", "p95")
 		}
-		fmt.Fprintf(w, "  %-*s  %-*s  %4d  %8s  %-20s %8s\n", mw, st.Metric, tw, st.Target, st.N,
-			num(round1(st.Median.Value)), fmt.Sprintf("[%s, %s]", num(round1(st.Median.Lo)), num(round1(st.Median.Hi))), num(round1(st.P95)))
+		median, p95, n := num(round1(st.Median.Value)), num(round1(st.P95)), fmt.Sprint(st.N)
+		if st.MedianAtLeast {
+			median = ">=" + median
+		}
+		if st.Censored > 0 {
+			p95 = ">=" + p95
+			n = fmt.Sprintf("%d*", st.N)
+		}
+		fmt.Fprintf(w, "  %-*s  %-*s  %4s  %8s  %-20s %8s\n", mw, st.Metric, tw, st.Target, n,
+			median, fmt.Sprintf("[%s, %s]", num(round1(st.Median.Lo)), num(round1(st.Median.Hi))), p95)
 		for _, c := range b.Comparisons {
 			if c.Scenario == st.Scenario && c.Metric == st.Metric && c.Target == st.Target {
 				fmt.Fprintf(w, "  %-*s  %-*s  vs %s: %sms [%s, %s] %s\n", mw, "", tw, "", c.Reference,
 					signed(c.Diff.Value), signed(c.Diff.Lo), signed(c.Diff.Hi), c.Verdict)
 			}
+		}
+	}
+	for _, st := range b.Stats {
+		if st.Censored > 0 {
+			fmt.Fprintf(w, "\n* n includes sessions that never produced the end event, counted as at least the time they watched for it; >= marks a lower bound\n")
+			break
 		}
 	}
 	for _, s := range b.Skipped {
