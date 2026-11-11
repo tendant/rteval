@@ -143,6 +143,62 @@ the user thanked it and ended. 68 s of audio billed.
 - Response latency to the first question was 1596 ms, a little above
   the 1.1–1.3 s measured in September.
 
+### 2026-11-03 — GPT-Live vs Zoom Voice Agent (`voice-agent-latency`)
+
+First benchmark of the Zoom Voice Agent, and the first run of the two
+targets side by side: `rteval bench benchmarks/voice-agent-latency.yaml
+--targets openai-live,zoom-va --paid`, 10 interleaved rounds after one
+warmup, agent audio timed by playback (`playback: realtime`, gap
+200 ms, VAD 0.01). The comparison is
+[bench-voice-agent-latency-20261103T154530Z](2026-11-03/benchmarks/bench-voice-agent-latency-20261103T154530Z/).
+The earlier run that day (`…145703Z`) was Zoom alone.
+
+| | GPT-Live | Zoom |
+|---|---|---|
+| response latency, median [95%] | 1365 ms [1206, 1620] ¹ | 1803 ms [1656, 2473] |
+| barge-in latency, median [95%] | 1504 ms [1386, 2065] | 304 ms [294, 340] |
+| connect (session.created → connected) | 632 ms | 1297 ms |
+
+¹ Re-analysed with the timed-out session counted (below). `bench.json`
+as archived says 1321 ms over n=9.
+
+- **GPT-Live answers faster and Zoom yields faster.** GPT-Live answers
+  438 ms sooner [+183, +1224], and Zoom stops talking about 1.2 s sooner
+  when interrupted. Both differences are clear of noise. Zoom's figure
+  is mostly end-of-turn detection: its server VAD reports end of turn
+  ~570 ms after the user's audio ends, then generation takes ~1.2 s.
+  GPT-Live reports no VAD events, so it gets no breakdown.
+- **Zoom's barge-in is the service's own.** `vad.speech.started`,
+  `agent.response.cancelled` and the end of agent audio come within
+  7 ms of one another, ~300 ms into the interruption. Half its sessions
+  FAIL the golden's 300 ms budget by 9–140 ms: the budget sits right on
+  Zoom's median.
+- **GPT-Live still finishes its phrase before yielding, as in
+  September.** The interruptions take effect: every transcript is cut
+  mid-phrase ("San Francisco grew rapidly during") before the answer
+  about New York. Uninterrupted replies run 3.7–4.9 s of continuous
+  speech, and the interruption comes 0.5 s in, so the ~1.5 s stop is
+  not the reply ending on its own after "one or two short sentences"
+  (`targets.yaml` since 4e16628). Range 1068–3417 ms; 0/10 PASS.
+- **Caveat on GPT-Live's barge-in:** its adapter never flushes the
+  runner's playback, so audio received ahead of real time would count
+  as heard after the interruption. Arrival times are not recorded, so
+  this cannot be checked from the artifacts. Earlier GPT-Live runs timed
+  by arrival gave the same or longer figures (1.7–2.6 s in September,
+  median 1965 ms on 2026-11-02), so the buffer is at most small.
+- **One GPT-Live session never answered**
+  (`…155107.256Z-b69c3f`). The first input transcript fragment came
+  5.3 s after the user's audio ended, the 6 s wait for agent audio ran
+  out, and the session FAILed with no measurement. The bench dropped it
+  silently (n=9), which flattered GPT-Live by ~44 ms. Fixed since: a
+  latency whose end event never comes counts as at least the time the
+  session watched (here 6658 ms) and is marked as a lower bound. A
+  metric with no value at all makes the bench exit 2.
+- Zoom's response latency has a tail (p95 4173 ms, 3/10 over the 2 s
+  budget) with more than one cause: generation took 3.6 s in the
+  slowest session, and end-of-turn detection took 2.1 s in the next
+  (usually ~570 ms).
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
