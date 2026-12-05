@@ -7,6 +7,12 @@
 # response events. See barge-in-lifecycle.yaml for the richer assertions.
 version: v1
 name: barge-in-basic
+behavior: Stops within 300 ms when interrupted
+description: >-
+  While the agent answers "Tell me about the history of San Francisco",
+  the user interrupts: "Actually, make that New York instead." A good
+  agent stops talking within 300 ms. The problem behaviour is talking
+  over the user, such as finishing its phrase or sentence first.
 tags: [agent, streaming, barge-in]
 
 requires:
@@ -41,6 +47,7 @@ oracles:
   # Barge-in latency: from the start of the interrupting utterance to the
   # last agent audio frame received (design §14.2).
   - latency:
+      label: The agent stopped talking within 300 ms of the interruption starting
       from: user.audio.started
       to: agent.audio.stopped
       lt: 300ms
@@ -48,6 +55,8 @@ oracles:
       metric: barge_in_latency_ms
 
   - event_order:
+      label: The agent was talking when the user interrupted, and stopped after
       events: [user.audio.started, agent.audio.started, user.audio.started, agent.audio.stopped]
 
-  - no_error
+  - no_error:
+      label: The target reported no errors

@@ -2,6 +2,12 @@
 # Portable: client-side observations only.
 version: v1
 name: basic-conversation
+behavior: Answers within 2 s of the user finishing
+description: >-
+  The user asks "Tell me about the history of San Francisco." A good
+  agent starts answering within 2 s of the user finishing; the time
+  includes the target deciding the user is done. The problem behaviour
+  is a slow answer, or none.
 tags: [agent, streaming]
 
 requires:
@@ -29,17 +35,21 @@ oracles:
   # Response latency as the user experiences it: end of their audio to
   # first agent audio. Includes the target's end-of-turn detection.
   - latency:
+      label: The agent started answering within 2 s of the user finishing
       from: user.audio.ended
       to: agent.audio.started
       lt: 2000ms
       metric: response_latency_ms
 
   - event_order:
+      label: The user spoke, then the agent answered and finished
       events: [user.audio.started, user.audio.ended, agent.audio.started, agent.audio.stopped]
 
   # Turn segmentation by silence is fuzzy for real speech, so only
   # require that the agent answered; the mocks' L1 checks exact counts.
   - event_exists:
+      label: The agent answered
       event: agent.audio.started
 
-  - no_error
+  - no_error:
+      label: The target reported no errors
