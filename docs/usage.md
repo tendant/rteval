@@ -137,6 +137,7 @@ side by side, run a benchmark file:
 
 ```bash
 bin/rteval bench benchmarks/smoke.yaml --targets mock,mock-slow,toy-agent
+bin/rteval bench benchmarks/voice-agent-smoke.yaml --targets zoom-va --paid      # one session per scenario
 bin/rteval bench benchmarks/voice-agent-latency.yaml --targets openai-live,zoom-va --paid
 ```
 

@@ -136,7 +136,7 @@ capabilities, audio transforms.
 **B1 — Smoke level.** `benchmarks/voice-agent-smoke.yaml`:
 `basic-conversation` and `barge-in-basic`, `repeat: 1`, `warmup: 0`, the
 same `measure` settings as the latency bench. *Done:* one command checks
-a new target end to end.
+a new target end to end. **Done 2026-12-04.**
 
 **B2 — Cutting the user off.** Fixture `pause-in-turn.wav`: "I'd like to
 book a table" + 1 s silence + "for four people at seven." Scenario
