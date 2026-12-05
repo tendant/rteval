@@ -231,6 +231,7 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
 | Compare over time | done | `bench.json` keeps raw values; `compare` tests medians when both sides have them, warns on a changed benchmark hash, measurement setting or client host |
 | HTML report | done | `rteval report`: self-contained page (inline CSS/SVG, no scripts) for a bench result (strip chart of sessions, median interval, verdicts) or any aggregates (summary, matrix, load, runs) |
 | Identical network conditions per target; server-side timing | pending | network shaping pairs with WebRTC |
+| Voice agent suite: smoke / latency / full levels, turn-taking, task success, hearing (B1–B7) | planned | [benchmark-priorities.md](benchmark-priorities.md) |
 
 ## Baselines and regression (§37)
 
