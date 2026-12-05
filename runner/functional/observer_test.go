@@ -135,3 +135,56 @@ func TestPlaybackGapIsInTheAudio(t *testing.T) {
 		t.Errorf("second start at %v, want ~600ms", at)
 	}
 }
+
+// With playback, agent.audio.stopped says how long its last frame waited
+// between arrival and playback, and each delivery samples how much audio
+// is queued: a burst queues its whole length, real-time streaming
+// almost nothing.
+func TestPlaybackQueued(t *testing.T) {
+	queued := func(st timeline.Record) float64 { return st.Attributes[AttrQueued].(float64) }
+
+	t0 := time.Now()
+	rec := timeline.NewRecorder(t0)
+	o := newObserver(rec, "s", 200*time.Millisecond, 0.01, media.NewWriter(media.Default))
+	o.play = &playout{}
+	o.enqueue(frame(8000, 16000), t0) // 1 s in one delivery
+	o.endOfAudio()
+	o.advance(t0.Add(1001 * time.Millisecond))
+	st := events(rec, timeline.AgentAudioStopped)
+	if len(st) != 1 || queued(st[0]) != 980 {
+		t.Fatalf("burst: stopped %v", st)
+	}
+	if ss := timeline.Samples(rec.Records(), SamplePlaybackQueue); len(ss) != 1 || *ss[0].Value != 1000 {
+		t.Errorf("burst samples %v", ss)
+	}
+
+	rec = timeline.NewRecorder(t0)
+	o = newObserver(rec, "s", 200*time.Millisecond, 0.01, media.NewWriter(media.Default))
+	o.play = &playout{}
+	for i := 0; i < 50; i++ { // 20 ms frames arriving every 20 ms
+		at := t0.Add(time.Duration(i) * 20 * time.Millisecond)
+		o.enqueue(frame(8000, 320), at)
+		o.advance(at)
+	}
+	o.advance(t0.Add(2 * time.Second))
+	st = events(rec, timeline.AgentAudioStopped)
+	if len(st) != 1 || queued(st[0]) != 0 {
+		t.Fatalf("streamed: stopped %v", st)
+	}
+	for _, s := range timeline.Samples(rec.Records(), SamplePlaybackQueue) {
+		if *s.Value > 20 {
+			t.Errorf("streamed: queue sample %v ms", *s.Value)
+		}
+	}
+}
+
+// Arrival timing, the default, leaves the stop without a queue figure.
+func TestArrivalHasNoQueued(t *testing.T) {
+	rec := timeline.NewRecorder(time.Now())
+	o := newObserver(rec, "s", 200*time.Millisecond, 0.01, media.NewWriter(media.Default))
+	o.onAudio(frame(8000, 320))
+	o.stop()
+	if st := events(rec, timeline.AgentAudioStopped); len(st) != 1 || st[0].Attributes[AttrQueued] != nil {
+		t.Errorf("stopped %v", st)
+	}
+}

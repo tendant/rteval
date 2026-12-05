@@ -172,6 +172,16 @@ Each milestone is a PR-sized unit with its own tests. Dependencies are kept to
   the silence gap. Barge-in follows the client steps in Zoom's guide
   (cancel + truncate on `speech_started`); `client_cancel: "false"` leaves
   it to the service.
+- Zoom delivers audio ~3× faster than real time, so its targets set
+  `playback: realtime`: the runner times agent audio by when a client
+  would play it, and the adapter's flush on `speech_started` discards
+  what was not played. With playback, each delivery records a
+  `playback_queue_ms` sample (audio waiting to be played; in each run's
+  metrics, not in bench figures), and `agent.audio.stopped` carries
+  `queued_ms`, how long its last frame waited between arrival and
+  playback. A large `queued_ms` at a barge-in stop on a target whose
+  adapter does not flush means a real client would have gone quiet
+  sooner than recorded.
 - **Done:** `rteval run scenarios/golden --target mock-zoom` PASSes every
   agent golden, the lifecycle and tool ones included.
 

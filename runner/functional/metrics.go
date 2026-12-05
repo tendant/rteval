@@ -11,7 +11,7 @@ import (
 // contribute every value.
 var (
 	cumulativeSamples = []string{"usage_audio_seconds"}
-	seriesSamples     = []string{"scheduler_lag_ms"}
+	seriesSamples     = []string{"scheduler_lag_ms", SamplePlaybackQueue}
 )
 
 // Metrics digests a run: oracle measurements (design §32), billed usage

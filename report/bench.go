@@ -195,11 +195,12 @@ func (b *Bench) Analyze() {
 	b.Warnings = append(b.Warnings, measureWarnings(b.Targets)...)
 }
 
-// BenchMetric selects what a benchmark reports: latencies, not billing
-// or the generator's own pacing lag (scheduler lag is checked, not
-// compared).
+// BenchMetric selects what a benchmark reports: latencies, not billing,
+// the generator's own pacing lag (checked, not compared) or how far a
+// target's audio runs ahead of playback (a delivery pattern, kept in
+// each run's metrics).
 func BenchMetric(name string) bool {
-	return strings.HasSuffix(name, "_ms") && name != "scheduler_lag_ms"
+	return strings.HasSuffix(name, "_ms") && name != "scheduler_lag_ms" && name != "playback_queue_ms"
 }
 
 // verdict calls a difference only when its interval excludes zero and

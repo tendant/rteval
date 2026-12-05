@@ -38,7 +38,8 @@ type observer struct {
 	mu          sync.Mutex
 	active      bool
 	lastAudioAt time.Time
-	lastOffset  int // capture length after the last speech frame
+	lastOffset  int           // capture length after the last speech frame
+	lastQueued  time.Duration // with playback: arrival to playback of the last speech frame
 	firstFormat *media.Format
 	fatal       *stream.Error
 	fatalSeen   chan struct{} // closed when the first fatal error arrives
@@ -172,8 +173,11 @@ func (o *observer) stop() {
 		return
 	}
 	o.active = false
-	o.rec.EventAt(o.lastAudioAt, timeline.AgentAudioStopped, timeline.WithSession(o.sessionID),
-		timeline.WithAttr("offset_bytes", o.lastOffset))
+	opts := []timeline.Option{timeline.WithSession(o.sessionID), timeline.WithAttr("offset_bytes", o.lastOffset)}
+	if o.play != nil {
+		opts = append(opts, timeline.WithAttr(AttrQueued, float64(o.lastQueued.Microseconds())/1000))
+	}
+	o.rec.EventAt(o.lastAudioAt, timeline.AgentAudioStopped, opts...)
 }
 
 // audioActive reports whether agent audio is currently flowing.

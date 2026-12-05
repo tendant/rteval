@@ -21,12 +21,27 @@ const (
 	PlaybackRealtime = "realtime"
 )
 
+// SamplePlaybackQueue is the timeline sample recorded at each delivery
+// of agent audio with playback: how much audio, in ms, is now waiting to
+// be played. Near zero for a target that streams at real time; seconds
+// for one that delivers in bursts.
+const SamplePlaybackQueue = "playback_queue_ms"
+
+// AttrQueued is the agent.audio.stopped attribute, with playback, giving
+// how long the last frame heard waited between its arrival and its
+// playback, in ms. Timed by arrival, the stop would have been that much
+// earlier: a large value means a client that drops unplayed audio on
+// barge-in would have gone quiet sooner than recorded, unless the
+// target's adapter flushes.
+const AttrQueued = "queued_ms"
+
 // PlayoutTick is how often the playback clock is advanced.
 const PlayoutTick = 5 * time.Millisecond
 
 // playFrame is 20 ms (or less) of agent audio scheduled for playback.
 type playFrame struct {
 	start, end time.Time
+	arrived    time.Time
 	speech     bool
 	offEnd     int // capture length after this frame
 	bytes      int
@@ -64,9 +79,10 @@ func (o *observer) enqueue(a *stream.Audio, now time.Time) {
 		}
 		end := start.Add(f.Duration(len(chunk)))
 		p.playEnd = end
-		p.queue = append(p.queue, playFrame{start: start, end: end, offEnd: o.capture.Len(), bytes: len(chunk),
+		p.queue = append(p.queue, playFrame{start: start, end: end, arrived: now, offEnd: o.capture.Len(), bytes: len(chunk),
 			speech: o.vadThreshold <= 0 || media.RMS(chunk) >= o.vadThreshold})
 	}
+	o.rec.Sample(SamplePlaybackQueue, max(0, float64(p.playEnd.Sub(now).Microseconds())/1000), timeline.WithSession(o.sessionID))
 }
 
 // advance plays every frame due by now and ends agent audio after the
@@ -88,6 +104,7 @@ func (o *observer) advance(now time.Time) {
 		}
 		o.lastAudioAt = fr.end
 		o.lastOffset = fr.offEnd
+		o.lastQueued = max(0, fr.start.Sub(fr.arrived))
 	}
 	quiet := o.active && now.Sub(o.lastAudioAt) >= o.silenceGap
 	over := o.active && p.ended && len(p.queue) == 0 && !now.Before(p.playEnd)
