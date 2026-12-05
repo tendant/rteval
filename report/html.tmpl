@@ -59,6 +59,18 @@ svg .mid { stroke: var(--text); stroke-width: 2; }
 svg .p95 { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 2 2; }
 svg .s0 { fill: var(--s0); } svg .s1 { fill: var(--s1); } svg .s2 { fill: var(--s2); }
 svg .s3 { fill: var(--s3); } svg .s4 { fill: var(--s4); } svg .s5 { fill: var(--s5); }
+svg .bar { opacity: 0.85; }
+svg .eot { stroke: var(--s3); stroke-width: 1.5; stroke-dasharray: 4 3; }
+svg .mark { stroke: var(--panel); stroke-width: 1; }
+svg .markx { fill: none; stroke-width: 2.5; }
+svg .markx.s1 { stroke: var(--s1); } svg .markx.s4 { stroke: var(--s4); }
+svg.chart-inline { vertical-align: -2px; }
+.legend { color: var(--muted); font-size: 12px; margin: 0 0 4px; }
+details { margin: 8px 0; }
+summary { cursor: pointer; font-weight: 600; }
+.session { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
+.session:first-of-type { border-top: none; }
+.reasons { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; white-space: normal; }
 footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 </style>
 </head>
@@ -90,6 +102,14 @@ footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 
 {{range .Sections}}
 <h2>{{.Scenario}}</h2>
+{{if .Checks}}
+<h3>checks</h3>
+<p class="note">What the scenario checks, and in how many sessions each check passed. A session passes only when every non-advisory check does.</p>
+<div class="panel"><table>
+<tr><th>Check</th>{{range .Checks.Targets}}<th>{{.}}</th>{{end}}</tr>
+{{range .Checks.Rows}}<tr><td class="mono" style="white-space:normal">{{.Name}}{{if .Advisory}} <span class="muted">(advisory)</span>{{end}}{{if .Reasons}}<ul class="reasons">{{range .Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}</td>{{range .Cells}}<td><span class="badge {{.Class}}">{{.Text}}</span></td>{{end}}</tr>
+{{end}}</table></div>
+{{end}}
 {{range .Metrics}}
 <h3>{{.Name}}</h3>
 {{if .Note}}<p class="note">{{.Note}}</p>{{end}}
@@ -108,6 +128,19 @@ footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 {{end}}
 </table>
 </div>
+{{end}}
+{{if .Groups}}
+<h3>sessions</h3>
+<p class="note">Each session over time: what the runner sent, what the target reported hearing, and the agent audio as a listener would hear it, with the target's own events below. Hover for times.</p>
+{{range .Groups}}
+<details class="panel"{{if .Open}} open{{end}}><summary>{{.Target}} ({{len .Sessions}} sessions)</summary>
+{{range .Sessions}}<div class="session">
+<p class="note"><span class="badge {{.Class}}">{{.Outcome}}</span> <span class="mono">{{.Dir}}</span></p>
+{{if .Failed}}<ul class="reasons">{{range .Failed}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{.Chart}}
+</div>{{end}}
+</details>
+{{end}}
 {{end}}
 {{end}}
 

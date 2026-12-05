@@ -25,7 +25,10 @@ type HTMLInput struct {
 	Source string
 	Bench  *Bench
 	Aggs   []Aggregate
-	Now    time.Time
+	// Sessions, when given, add each scenario's checks and a timeline
+	// per session (LoadSessions reads them from the run directories).
+	Sessions []Session
+	Now      time.Time
 }
 
 // WriteHTML renders a self-contained HTML page (inline CSS and SVG, no
@@ -61,6 +64,9 @@ func WriteHTML(w io.Writer, in HTMLInput) error {
 		page.Sections = benchSections(in.Bench)
 	} else {
 		page.Sections = aggregateSections(aggs, page.Scenarios, page.Targets)
+	}
+	if len(in.Sessions) > 0 {
+		page.Sections = withSessions(page.Sections, in.Sessions, page.Scenarios, page.Targets)
 	}
 	for _, a := range aggs {
 		for _, r := range a.Reasons {
@@ -100,7 +106,29 @@ type htmlReason struct{ Scenario, Target, Reason string }
 
 type htmlSection struct {
 	Scenario string
+	Checks   *htmlChecks
 	Metrics  []htmlMetric
+	Groups   []htmlSessionGroup
+}
+
+// withSessions gives every scenario a section, in page order, with its
+// checks and session timelines next to its metrics.
+func withSessions(secs []htmlSection, sessions []Session, scenarios, targets []string) []htmlSection {
+	by := map[string]htmlSection{}
+	for _, s := range secs {
+		by[s.Scenario] = s
+	}
+	var out []htmlSection
+	for _, sc := range scenarios {
+		s := by[sc]
+		s.Scenario = sc
+		s.Checks = checkTable(sessions, sc, targets)
+		s.Groups = sessionGroups(sessions, sc, targets)
+		if s.Checks != nil || len(s.Metrics) > 0 || len(s.Groups) > 0 {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 type htmlMetric struct {

@@ -420,6 +420,11 @@ func cmdReport(_ context.Context, args []string) int {
 			return usageErr(err)
 		}
 	}
+	aggs := in.Aggs
+	if in.Bench != nil {
+		aggs = in.Bench.Aggregates
+	}
+	in.Sessions = report.LoadSessions(src, aggs)
 	path := *out
 	if path == "" {
 		if st, err := os.Stat(src); err == nil && st.IsDir() {
