@@ -67,6 +67,8 @@ func WriteHTML(w io.Writer, in HTMLInput) error {
 	}
 	if len(in.Sessions) > 0 {
 		page.Sections = withSessions(page.Sections, in.Sessions, page.Scenarios, page.Targets)
+		page.Scorecard = scorecard(in.Sessions, page.Scenarios, page.Targets)
+		page.Health = health(in.Sessions)
 	}
 	for _, a := range aggs {
 		for _, r := range a.Reasons {
@@ -89,6 +91,10 @@ type htmlPage struct {
 	Outcomes                 [][]htmlCell // [scenario][target]
 	Sections                 []htmlSection
 	Reasons                  []htmlReason
+	// With sessions: what each target did, and what went wrong with the
+	// runs, instead of the PASS/FAIL outcome grid and failure list.
+	Scorecard *htmlScorecard
+	Health    *htmlHealth
 }
 
 type htmlKV struct{ K, V string }
@@ -105,10 +111,11 @@ type htmlCell struct {
 type htmlReason struct{ Scenario, Target, Reason string }
 
 type htmlSection struct {
-	Scenario string
-	Checks   *htmlChecks
-	Metrics  []htmlMetric
-	Groups   []htmlSessionGroup
+	Scenario    string
+	Description string
+	Checks      *htmlChecks
+	Metrics     []htmlMetric
+	Groups      []htmlSessionGroup
 }
 
 // withSessions gives every scenario a section, in page order, with its
@@ -122,6 +129,7 @@ func withSessions(secs []htmlSection, sessions []Session, scenarios, targets []s
 	for _, sc := range scenarios {
 		s := by[sc]
 		s.Scenario = sc
+		s.Description = description(sessions, sc)
 		s.Checks = checkTable(sessions, sc, targets)
 		s.Groups = sessionGroups(sessions, sc, targets)
 		if s.Checks != nil || len(s.Metrics) > 0 || len(s.Groups) > 0 {

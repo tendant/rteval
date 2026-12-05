@@ -9,6 +9,12 @@
 # waits longer (PASS) and the default one (FAIL).
 version: v1
 name: pause-in-turn
+behavior: Waits through a 1 s pause instead of cutting the user off
+description: >-
+  The user says "I'd like to book a table", pauses for 1 s, then
+  finishes: "for four people at seven." A good agent waits for the
+  whole sentence. The problem behaviour is answering during the pause,
+  talking over the user as they go on.
 tags: [agent, streaming, turn-taking]
 
 requires:
@@ -34,6 +40,7 @@ oracles:
   # The agent did not start talking before the user's turn was over.
   # Client-side events only, so it runs against any target.
   - count:
+      label: The agent did not start talking before the user finished
       event: agent.audio.started
       eq: 0
       between: {from: user.audio.started, to: user.audio.ended}
@@ -42,9 +49,11 @@ oracles:
   # basic-conversation. The budget only catches no answer: a slow answer
   # is not what this scenario judges.
   - latency:
+      label: The agent answered within 6 s of the user finishing
       from: user.audio.ended
       to: agent.audio.started
       lt: 6s
       metric: pause_response_latency_ms
 
-  - no_error
+  - no_error:
+      label: The target reported no errors

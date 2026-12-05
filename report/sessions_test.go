@@ -53,26 +53,44 @@ func TestHTMLSessions(t *testing.T) {
 		Oracles: []result.OracleResult{{Name: cutIn, Outcome: result.PASS}, {Name: "no_error", Outcome: result.PASS}}}, recs)
 	writeRun(t, filepath.Join(archive, "run-b"), result.ScenarioResult{Scenario: "pause-in-turn", Target: "zoom", Outcome: result.FAIL,
 		Oracles: []result.OracleResult{{Name: cutIn, Outcome: result.FAIL, Reason: "occurred 1 time(s)"}, {Name: "no_error", Outcome: result.PASS}}}, recs)
-	aggs := []Aggregate{{Scenario: "pause-in-turn", Target: "zoom", Runs: 2, Outcome: result.FAIL,
-		Outcomes: map[result.Outcome]int{result.PASS: 1, result.FAIL: 1},
-		RunDirs:  []string{"runs/bench-x/run-a", "runs/bench-x/run-b", "runs/bench-x/gone"}}}
+	// A run that broke: an ERROR measures nothing about the target.
+	writeRun(t, filepath.Join(archive, "run-c"), result.ScenarioResult{Scenario: "pause-in-turn", Target: "zoom", Outcome: result.ERROR,
+		Reason: "open session: 401"}, nil)
+	run := `{"scenario":{"behavior":"Waits through a pause","description":"The user pauses mid-sentence.","oracles":[{"kind":"count","params":{"label":"Agent waited for the user to finish"}},{"kind":"no_error"}]}}`
+	for _, d := range []string{"run-a", "run-b"} {
+		if err := os.WriteFile(filepath.Join(archive, d, "run.json"), []byte(run), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aggs := []Aggregate{{Scenario: "pause-in-turn", Target: "zoom", Runs: 3, Outcome: result.ERROR,
+		Outcomes: map[result.Outcome]int{result.PASS: 1, result.FAIL: 1, result.ERROR: 1},
+		RunDirs:  []string{"runs/bench-x/run-a", "runs/bench-x/run-b", "runs/bench-x/run-c", "runs/bench-x/gone"}}}
 
 	sessions := LoadSessions(filepath.Join(archive, "bench.json"), aggs)
-	if len(sessions) != 2 {
-		t.Fatalf("loaded %d sessions, want 2 (the missing one skipped)", len(sessions))
+	if len(sessions) != 3 {
+		t.Fatalf("loaded %d sessions, want 3 (the missing one skipped)", len(sessions))
 	}
 	var buf bytes.Buffer
 	if err := WriteHTML(&buf, HTMLInput{Aggs: aggs, Sessions: sessions, Source: "x"}); err != nil {
 		t.Fatal(err)
 	}
 	page := buf.String()
-	for _, want := range []string{"1/2 pass", "zoom: occurred 1 time(s)", "zoom (2 sessions)", "user audio sent",
+	for _, want := range []string{
+		// Scorecard: the behaviour, 1 of 2 measured sessions, the ERROR
+		// left out and listed under run health.
+		"<h2>Scorecard</h2>", "Waits through a pause", "1/2", "1 not measured", "<h2>Run health</h2>", "open session: 401",
+		// Scenario text and the check's expectation in plain words.
+		"The user pauses mid-sentence.", "Agent waited for the user to finish",
+		"showed the behaviour", "did not", "not measured", "<b>Expected:</b> Agent waited for the user to finish. <b>Got:</b> occurred 1 time(s)",
+		"zoom: occurred 1 time(s)", "zoom (3 sessions)", "user audio sent",
 		"target hears speech", "agent audio heard", `class="eot"`, "reply cancelled at 2.70 s"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}
 	}
-	if strings.Contains(page, "<script") {
-		t.Error("page has a script")
+	for _, bad := range []string{"<script", "FAIL", "<h2>Outcomes</h2>", "<h2>Failures</h2>"} {
+		if strings.Contains(page, bad) {
+			t.Errorf("page contains %q", bad)
+		}
 	}
 }

@@ -19,12 +19,19 @@ const Version = "v1"
 
 // Scenario is one logical interaction and how to judge it.
 type Scenario struct {
-	Version  string                 `yaml:"version" json:"version"`
-	Name     string                 `yaml:"name" json:"name"`
-	Tags     []string               `yaml:"tags,omitempty" json:"tags,omitempty"`
-	Requires capability.Requirement `yaml:"requires" json:"requires"`
-	Steps    []Step                 `yaml:"steps" json:"steps"`
-	Oracles  []Oracle               `yaml:"oracles,omitempty" json:"oracles,omitempty"`
+	Version string `yaml:"version" json:"version"`
+	Name    string `yaml:"name" json:"name"`
+	// Behavior names, in a few words, the good behaviour the scenario
+	// looks for ("Keeps talking through \"uh-huh\""); Description says
+	// what it tests and what the good and the problem behaviour look
+	// like. Reports show both. Each oracle may also carry a `label:`
+	// parameter, its expectation in plain words.
+	Behavior    string                 `yaml:"behavior,omitempty" json:"behavior,omitempty"`
+	Description string                 `yaml:"description,omitempty" json:"description,omitempty"`
+	Tags        []string               `yaml:"tags,omitempty" json:"tags,omitempty"`
+	Requires    capability.Requirement `yaml:"requires" json:"requires"`
+	Steps       []Step                 `yaml:"steps" json:"steps"`
+	Oracles     []Oracle               `yaml:"oracles,omitempty" json:"oracles,omitempty"`
 	// Faults are injected on the runner side for the whole session
 	// (design §26): network latency/jitter, client disconnect, slow reads.
 	Faults []Fault `yaml:"faults,omitempty" json:"faults,omitempty"`

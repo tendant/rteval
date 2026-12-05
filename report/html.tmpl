@@ -71,6 +71,11 @@ details { margin: 8px 0; }
 summary { cursor: pointer; font-weight: 600; }
 .session { border-top: 1px solid var(--line); padding-top: 8px; margin-top: 8px; }
 .session:first-of-type { border-top: none; }
+.about { background: var(--panel); border-left: 3px solid var(--s0); border-radius: 6px; padding: 10px 14px; margin: 8px 0 4px; white-space: pre-line; }
+.small { font-size: 12px; }
+.rate-hi { color: var(--pass); background: var(--pass-bg); }
+.rate-mid { color: var(--error); background: var(--error-bg); }
+.rate-lo { color: var(--fail); background: var(--fail-bg); }
 .reasons { margin: 4px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; white-space: normal; }
 footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 </style>
@@ -94,21 +99,40 @@ footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 {{end}}</table></div>
 {{end}}
 
+{{if .Scorecard}}
+<h2>Scorecard</h2>
+<p class="note">Each row is a behaviour a good voice agent shows; each cell is in how many measured sessions this target showed it, shaded from rarely (red) to usually (green). "Did not" is a finding about the target, not a broken test: runs that went wrong are listed under Run health and left out of the counts.</p>
+<div class="panel"><table>
+<tr><th>Behaviour</th>{{range .Scorecard.Targets}}<th>{{.}}</th>{{end}}</tr>
+{{range .Scorecard.Rows}}<tr><td style="white-space:normal">{{if .Behavior}}{{.Behavior}}<div class="mono muted small">{{.Scenario}}</div>{{else}}<span class="mono">{{.Scenario}}</span>{{end}}</td>{{range .Cells}}<td><span class="badge {{.Class}}">{{.Text}}</span>{{if .Metric}}<div class="small">{{.Metric}}</div>{{end}}{{if .Note}}<div class="muted small mono">{{.Note}}</div>{{end}}</td>{{end}}</tr>
+{{end}}</table></div>
+
+<h2>Run health</h2>
+{{if .Health.Problems}}
+<p class="note">Runs that went wrong (an error, a dropped session, a stimulus that never happened). They measure nothing about the target and are not in the scorecard.</p>
+<div class="panel"><table>
+<tr><th>Scenario</th><th>Target</th><th>Problem</th><th>Run</th></tr>
+{{range .Health.Problems}}<tr><td class="mono">{{.Scenario}}</td><td>{{.Target}}</td><td style="white-space:normal">{{.Reason}}</td><td class="mono small">{{.Dir}}</td></tr>
+{{end}}</table></div>
+{{else}}<p class="note">All {{.Health.Sessions}} sessions ran cleanly: every figure below is a measurement.</p>{{end}}
+{{else}}
 <h2>Outcomes</h2>
 <div class="panel"><table>
 <tr><th>Scenario</th>{{range .Targets}}<th>{{.}}</th>{{end}}</tr>
 {{range $i, $s := .Scenarios}}<tr><td class="mono">{{$s}}</td>{{range index $.Outcomes $i}}<td><span class="badge {{.Class}}">{{.Text}}</span></td>{{end}}</tr>
 {{end}}</table></div>
 {{if .Bench}}<p class="note">Outcomes are the scenarios' own checks. A FAIL is still a valid measurement: a barge-in that misses its budget has a latency.</p>{{end}}
+{{end}}
 
 {{range .Sections}}
 <h2>{{.Scenario}}</h2>
+{{if .Description}}<div class="about">{{.Description}}</div>{{end}}
 {{if .Checks}}
 <h3>checks</h3>
-<p class="note">What the scenario checks, and in how many sessions each check passed. A session passes only when every non-advisory check does.</p>
+<p class="note">What the scenario expects, and in how many sessions it held. The notes under a check say what the target did instead.</p>
 <div class="panel"><table>
-<tr><th>Check</th>{{range .Checks.Targets}}<th>{{.}}</th>{{end}}</tr>
-{{range .Checks.Rows}}<tr><td class="mono" style="white-space:normal">{{.Name}}{{if .Advisory}} <span class="muted">(advisory)</span>{{end}}{{if .Reasons}}<ul class="reasons">{{range .Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}</td>{{range .Cells}}<td><span class="badge {{.Class}}">{{.Text}}</span></td>{{end}}</tr>
+<tr><th>Expected</th>{{range .Checks.Targets}}<th>{{.}}</th>{{end}}</tr>
+{{range .Checks.Rows}}<tr><td style="white-space:normal">{{if .Label}}{{.Label}}<div class="mono muted small">{{.Name}}</div>{{else}}<span class="mono">{{.Name}}</span>{{end}}{{if .Advisory}} <span class="muted">(advisory)</span>{{end}}{{if .Reasons}}<ul class="reasons">{{range .Reasons}}<li>{{.}}</li>{{end}}</ul>{{end}}</td>{{range .Cells}}<td><span class="badge {{.Class}}">{{.Text}}</span></td>{{end}}</tr>
 {{end}}</table></div>
 {{end}}
 {{range .Metrics}}
@@ -137,7 +161,8 @@ footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 <details class="panel"{{if .Open}} open{{end}}><summary>{{.Target}} ({{len .Sessions}} sessions)</summary>
 {{range .Sessions}}<div class="session">
 <p class="note"><span class="badge {{.Class}}">{{.Outcome}}</span> <span class="mono">{{.Dir}}</span></p>
-{{if .Failed}}<ul class="reasons">{{range .Failed}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Problems}}<ul class="reasons">{{range .Problems}}<li><b>Run problem:</b> {{.}}</li>{{end}}</ul>{{end}}
+{{if .Failed}}<ul class="reasons">{{range .Failed}}<li><b>Expected:</b> {{.Expected}}. <b>Got:</b> {{.Got}}</li>{{end}}</ul>{{end}}
 {{.Chart}}
 </div>{{end}}
 </details>
@@ -150,7 +175,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 <div class="panel"><ul>{{range .Bench.Skipped}}<li class="mono">{{.}}</li>{{end}}</ul></div>
 {{end}}{{end}}
 
-{{if .Reasons}}
+{{if and .Reasons (not .Scorecard)}}
 <h2>Failures</h2>
 <div class="panel"><table>
 <tr><th>Scenario</th><th>Target</th><th>Reason</th></tr>

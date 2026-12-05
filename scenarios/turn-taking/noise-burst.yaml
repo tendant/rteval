@@ -7,6 +7,11 @@
 # sounds (min_barge_in, PASS) and the default one (FAIL).
 version: v1
 name: noise-burst
+behavior: Keeps talking through a cough
+description: >-
+  While the agent answers a question, the user is heard coughing (a 300 ms noise burst). A good agent
+  keeps talking. The problem behaviour is stopping as if interrupted,
+  often to answer the cough with a new reply.
 tags: [agent, streaming, turn-taking]
 
 requires:
@@ -39,10 +44,12 @@ oracles:
   # time, not "never stopped": a pause between sentences costs only its
   # own length. A target that yields scores about its stop latency.
   - agent_speech:
+      label: The reply kept going for at least 2 of the 3 s after the cough started
       after: user.audio.started
       occurrence: latest
       window: 3s
       gte: 2s
       metric: talk_after_noise_ms
 
-  - no_error
+  - no_error:
+      label: The target reported no errors

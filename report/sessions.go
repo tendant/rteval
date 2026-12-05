@@ -1,6 +1,7 @@
 package report
 
 import (
+	"encoding/json"
 	"fmt"
 	"html"
 	"html/template"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tendant/rteval/core/result"
+	"github.com/tendant/rteval/core/scenario"
 	"github.com/tendant/rteval/core/timeline"
 	"github.com/tendant/rteval/media"
 )
@@ -22,6 +24,14 @@ type Session struct {
 	Outcome               result.Outcome
 	Oracles               []result.OracleResult
 	Records               []timeline.Record
+	// Description and Labels come from the scenario as run (run.json):
+	// what it tests, and each oracle's expectation in plain words, by
+	// oracle position ("" when the scenario gives none).
+	Description string
+	Behavior    string
+	Labels      []string
+	// Reason is the run's own reason (an ERROR's cause).
+	Reason string
 }
 
 // LoadSessions reads the run directories behind aggs. A run directory is
@@ -55,13 +65,61 @@ func loadSession(dir string) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	s := Session{Scenario: r.Scenario, Target: r.Target, Dir: dir, Outcome: r.Outcome, Oracles: r.Oracles}
+	s := Session{Scenario: r.Scenario, Target: r.Target, Dir: dir, Outcome: r.Outcome, Oracles: r.Oracles, Reason: r.Reason}
 	f, err := os.Open(filepath.Join(dir, "timeline.jsonl"))
 	if err == nil {
 		s.Records, _ = timeline.ReadAll(f)
 		f.Close()
 	}
+	var run struct {
+		Scenario struct {
+			Description string `json:"description"`
+			Behavior    string `json:"behavior"`
+			Path        string `json:"path"`
+			Oracles     []struct {
+				Params map[string]any `json:"params"`
+			} `json:"oracles"`
+		} `json:"scenario"`
+	}
+	if b, err := os.ReadFile(filepath.Join(dir, "run.json")); err == nil && json.Unmarshal(b, &run) == nil {
+		s.Description = run.Scenario.Description
+		s.Behavior = run.Scenario.Behavior
+		for _, o := range run.Scenario.Oracles {
+			l, _ := o.Params["label"].(string)
+			s.Labels = append(s.Labels, l)
+		}
+		if s.Description == "" && s.Behavior == "" && run.Scenario.Path != "" {
+			s.fromScenarioFile(run.Scenario.Path)
+		}
+	}
 	return s, nil
+}
+
+// fromScenarioFile fills in the plain-words text from the scenario file a
+// run recorded, for runs made before scenarios carried it. Labels are
+// taken only when the file still has as many oracles as the run judged.
+func (s *Session) fromScenarioFile(path string) {
+	sc, err := scenario.Load(path)
+	if err != nil {
+		return
+	}
+	s.Description, s.Behavior = sc.Description, sc.Behavior
+	if len(sc.Oracles) != len(s.Oracles) {
+		return
+	}
+	s.Labels = nil
+	for _, o := range sc.Oracles {
+		l, _ := o.Params["label"].(string)
+		s.Labels = append(s.Labels, l)
+	}
+}
+
+// label is oracle i's plain-words expectation, or "".
+func (s Session) label(i int) string {
+	if i < len(s.Labels) {
+		return s.Labels[i]
+	}
+	return ""
 }
 
 // --- checks: each oracle's PASS count per target ---
@@ -72,6 +130,7 @@ type htmlChecks struct {
 }
 
 type htmlCheckRow struct {
+	Label    string // the expectation in plain words, when given
 	Name     string
 	Advisory bool
 	Cells    []htmlCell
@@ -83,6 +142,7 @@ func checkTable(sessions []Session, scenario string, targets []string) *htmlChec
 	var names []string
 	seen := map[string]bool{}
 	advisory := map[string]bool{}
+	labels := map[string]string{}
 	count := map[string]*tally{} // name \x00 target
 	reasons := map[string][]string{}
 	var ts []string
@@ -94,7 +154,10 @@ func checkTable(sessions []Session, scenario string, targets []string) *htmlChec
 		if !tseen[s.Target] {
 			tseen[s.Target] = true
 		}
-		for _, o := range s.Oracles {
+		for i, o := range s.Oracles {
+			if l := s.label(i); l != "" && labels[o.Name] == "" {
+				labels[o.Name] = l
+			}
 			if !seen[o.Name] {
 				seen[o.Name] = true
 				names = append(names, o.Name)
@@ -125,18 +188,14 @@ func checkTable(sessions []Session, scenario string, targets []string) *htmlChec
 	}
 	out := &htmlChecks{Targets: ts}
 	for _, n := range names {
-		row := htmlCheckRow{Name: n, Advisory: advisory[n], Reasons: reasons[n]}
+		row := htmlCheckRow{Label: labels[n], Name: n, Advisory: advisory[n], Reasons: reasons[n]}
 		for _, t := range ts {
 			c := count[n+"\x00"+t]
 			if c == nil || c.n == 0 {
 				row.Cells = append(row.Cells, htmlCell{Text: "–", Class: "outcome-skip"})
 				continue
 			}
-			cls := "outcome-pass"
-			if c.pass < c.n {
-				cls = "outcome-fail"
-			}
-			row.Cells = append(row.Cells, htmlCell{Text: fmt.Sprintf("%d/%d pass", c.pass, c.n), Class: cls})
+			row.Cells = append(row.Cells, htmlCell{Text: fmt.Sprintf("%d/%d", c.pass, c.n), Class: rateClass(c.pass, c.n)})
 		}
 		out.Rows = append(out.Rows, row)
 	}
@@ -154,9 +213,12 @@ func contains(xs []string, x string) bool {
 
 // --- per-session timeline ---
 
+type htmlFailure struct{ Expected, Got string }
+
 type htmlSession struct {
 	Target, Dir, Outcome, Class string
-	Failed                      []string
+	Failed                      []htmlFailure
+	Problems                    []string // why it was not measured
 	Chart                       template.HTML
 }
 
@@ -182,11 +244,16 @@ func sessionGroups(sessions []Session, scenario string, targets []string) []html
 			if s.Scenario != scenario || s.Target != t {
 				continue
 			}
-			hs := htmlSession{Target: t, Dir: s.Dir, Outcome: string(s.Outcome), Class: "outcome-" + strings.ToLower(string(s.Outcome)),
-				Chart: sessionChart(s, hiS)}
-			for _, o := range s.Oracles {
-				if o.Outcome == result.FAIL || o.Outcome == result.ERROR {
-					hs.Failed = append(hs.Failed, o.Name+": "+o.Reason)
+			v, problems := sessionVerdict(s)
+			hs := htmlSession{Target: t, Dir: s.Dir, Outcome: verdictText(v), Class: verdictClass(v),
+				Chart: sessionChart(s, hiS), Problems: problems}
+			for i, o := range s.Oracles {
+				if (o.Outcome == result.FAIL || o.Outcome == result.ERROR) && !healthCheck(o) {
+					what := s.label(i)
+					if what == "" {
+						what = o.Name
+					}
+					hs.Failed = append(hs.Failed, htmlFailure{Expected: what, Got: o.Reason})
 				}
 			}
 			g.Sessions = append(g.Sessions, hs)
@@ -488,4 +555,26 @@ func drawMarker(b *strings.Builder, m marker, cx, cy float64, title string) {
 	default:
 		fmt.Fprintf(b, `<circle class="mark %s" cx="%.1f" cy="%.1f" r="4"><title>%s</title></circle>`, m.class, cx, cy, t)
 	}
+}
+
+// description is the scenario's own account of what it tests, from the
+// first session that recorded one.
+func description(sessions []Session, scenario string) string {
+	for _, s := range sessions {
+		if s.Scenario == scenario && s.Description != "" {
+			return s.Description
+		}
+	}
+	return ""
+}
+
+// verdictText is the session badge: the behaviour, not PASS/FAIL.
+func verdictText(v string) string {
+	switch v {
+	case verdictShowed:
+		return "showed the behaviour"
+	case verdictDidNot:
+		return "did not"
+	}
+	return "not measured"
 }
