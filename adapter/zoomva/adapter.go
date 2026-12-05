@@ -269,10 +269,17 @@ func toolDef(t session.ToolDecl) wire.Tool {
 		// The example doubles as a hint to the model (and is what the
 		// in-repo imitation calls the tool with).
 		props[k] = map[string]any{"type": typ, "examples": []any{v}}
+		if d := t.Descriptions[k]; d != "" {
+			props[k].(map[string]any)["description"] = d
+		}
 		names = append(names, k)
 	}
 	sort.Strings(names)
-	return wire.Tool{Type: "function", Name: wireName(t.Name), Description: "Tool " + t.Name + " offered by the test scenario.",
+	desc := t.Description
+	if desc == "" {
+		desc = "Tool " + t.Name + " offered by the test scenario."
+	}
+	return wire.Tool{Type: "function", Name: wireName(t.Name), Description: desc,
 		Parameters: map[string]any{"type": "object", "properties": props, "required": names}}
 }
 

@@ -357,6 +357,10 @@ func TestToolWireName(t *testing.T) {
 	if got := toolDef(session.ToolDecl{Name: "calendar.create"}).Name; got != "calendar_create" {
 		t.Errorf("wire name %q", got)
 	}
+	d := toolDef(session.ToolDecl{Name: "c", Arguments: map[string]any{"time": "16:00"}, Description: "Books.", Descriptions: map[string]string{"time": "24-hour HH:MM"}})
+	if d.Description != "Books." || d.Parameters["properties"].(map[string]any)["time"].(map[string]any)["description"] != "24-hour HH:MM" {
+		t.Errorf("descriptions not sent: %+v", d)
+	}
 	if got := wireName("a-b_C9"); got != "a-b_C9" {
 		t.Errorf("valid name changed: %q", got)
 	}

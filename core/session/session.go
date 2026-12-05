@@ -100,6 +100,10 @@ func (r *Registry) Names() []string {
 type ToolDecl struct {
 	Name      string
 	Arguments map[string]any
+	// Description of the tool and of each argument, when the scenario
+	// gives them.
+	Description  string
+	Descriptions map[string]string
 }
 
 type logDirKey struct{}

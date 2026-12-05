@@ -57,6 +57,11 @@ type Tool struct {
 	Name string `yaml:"name" json:"name"`
 	// Arguments are example arguments; mock agents call with them.
 	Arguments map[string]any `yaml:"arguments,omitempty" json:"arguments,omitempty"`
+	// Description says what the tool does, and Descriptions what each
+	// argument is and its format ("24-hour time, HH:MM"), as a real
+	// tool's schema would: without them an agent sees only the example.
+	Description  string            `yaml:"description,omitempty" json:"description,omitempty"`
+	Descriptions map[string]string `yaml:"descriptions,omitempty" json:"descriptions,omitempty"`
 	// Result is returned to the agent (any JSON value).
 	Result any `yaml:"result,omitempty" json:"result,omitempty"`
 	// Error, when set, is returned instead of Result and the call is

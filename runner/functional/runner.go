@@ -288,7 +288,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 func toolDecls(sc *scenario.Scenario) []session.ToolDecl {
 	var out []session.ToolDecl
 	for _, t := range sc.Tools {
-		out = append(out, session.ToolDecl{Name: t.Name, Arguments: t.Arguments})
+		out = append(out, session.ToolDecl{Name: t.Name, Arguments: t.Arguments, Description: t.Description, Descriptions: t.Descriptions})
 	}
 	return out
 }

@@ -38,7 +38,13 @@ instructions: >-
 
 tools:
   - name: calendar.create
+    description: Creates a calendar booking.
     arguments: {date: "2026-09-25", time: "16:00"}
+    # The formats a real calendar API would state (B4: without them Zoom
+    # sent "3 PM" in 2 of 10 sessions, 2026-12-05).
+    descriptions:
+      date: "Date of the booking, YYYY-MM-DD."
+      time: "Start time, 24-hour clock, HH:MM (e.g. 09:30, or 14:00 for 2 PM)."
     result: {status: ok, event_id: evt_1}
 
 user:
