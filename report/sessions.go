@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/tendant/rteval/core/result"
 	"github.com/tendant/rteval/core/timeline"
+	"github.com/tendant/rteval/media"
 )
 
 // Session is one run read back from its directory: what each check found
@@ -165,6 +167,14 @@ type htmlSessionGroup struct {
 }
 
 func sessionGroups(sessions []Session, scenario string, targets []string) []htmlSessionGroup {
+	// One time axis per scenario, so sessions and targets line up.
+	var hiNs int64
+	for _, s := range sessions {
+		if s.Scenario == scenario {
+			hiNs = max(hiNs, lastEvent(s.Records)-userStart(s.Records))
+		}
+	}
+	hiS := math.Max(1, math.Ceil(float64(hiNs)/1e9))
 	var out []htmlSessionGroup
 	for _, t := range targets {
 		g := htmlSessionGroup{Target: t}
@@ -173,7 +183,7 @@ func sessionGroups(sessions []Session, scenario string, targets []string) []html
 				continue
 			}
 			hs := htmlSession{Target: t, Dir: s.Dir, Outcome: string(s.Outcome), Class: "outcome-" + strings.ToLower(string(s.Outcome)),
-				Chart: sessionChart(s.Records)}
+				Chart: sessionChart(s, hiS)}
 			for _, o := range s.Oracles {
 				if o.Outcome == result.FAIL || o.Outcome == result.ERROR {
 					hs.Failed = append(hs.Failed, o.Name+": "+o.Reason)
@@ -189,16 +199,124 @@ func sessionGroups(sessions []Session, scenario string, targets []string) []html
 	return out
 }
 
-// lane is one row of a session chart: intervals between a start and an
-// end event, paired in order.
-type lane struct {
-	label, start, end, class string
+// userStart is the session's zero on the chart: the user's first audio
+// or text. Connect time differs between sessions and targets; aligning on
+// the user lines up what the agent did in response.
+func userStart(recs []timeline.Record) int64 {
+	for _, r := range recs {
+		if r.Kind == timeline.KindEvent && (r.Name == timeline.UserAudioStarted || r.Name == timeline.UserTextSent) {
+			return r.TNs
+		}
+	}
+	return 0
 }
 
-var sessionLanes = []lane{
-	{"user audio sent", timeline.UserAudioStarted, timeline.UserAudioEnded, "s0"},
-	{"target hears speech", timeline.VADSpeechStarted, timeline.VADSpeechEnded, "s5"},
-	{"agent audio heard", timeline.AgentAudioStarted, timeline.AgentAudioStopped, "s1"},
+func lastEvent(recs []timeline.Record) int64 {
+	var end int64
+	for _, r := range recs {
+		if r.Kind == timeline.KindEvent {
+			end = max(end, r.TNs)
+		}
+	}
+	return end
+}
+
+type span struct{ a, b int64 }
+
+// pairs returns the intervals between start and end events, in order; an
+// interval still open at the end runs to end.
+func pairs(recs []timeline.Record, start, stop string, end int64) []span {
+	var out []span
+	var open int64 = -1
+	for _, r := range recs {
+		if r.Kind != timeline.KindEvent {
+			continue
+		}
+		switch r.Name {
+		case start:
+			if open < 0 {
+				open = r.TNs
+			}
+		case stop:
+			if open >= 0 {
+				out = append(out, span{open, r.TNs})
+				open = -1
+			}
+		}
+	}
+	if open >= 0 {
+		out = append(out, span{open, end})
+	}
+	return out
+}
+
+// userSpeech finds where the user was actually speaking, from the audio
+// the runner sent (media/input-N.wav, one per user.audio.started): 20 ms
+// frames above the speech threshold, gaps under 150 ms bridged. A pause
+// inside one utterance shows as a gap, which user.audio.* cannot show.
+func userSpeech(dir string, recs []timeline.Record) []span {
+	const frameMs, gapMs, threshold = 20, 150, 0.01
+	var out []span
+	for i, st := range timeline.Events(recs, timeline.UserAudioStarted) {
+		f, pcm, err := media.ReadWAVFile(filepath.Join(dir, "media", fmt.Sprintf("input-%d.wav", i+1)))
+		if err != nil {
+			return nil
+		}
+		var cur *span
+		for j, fr := range media.Frames(f, pcm, frameMs*time.Millisecond) {
+			if media.RMS(fr) < threshold {
+				continue
+			}
+			a := st.TNs + int64(j)*frameMs*1e6
+			b := a + frameMs*1e6
+			if cur != nil && a-cur.b <= gapMs*1e6 {
+				cur.b = b
+				continue
+			}
+			out = append(out, span{a, b})
+			cur = &out[len(out)-1]
+		}
+	}
+	return out
+}
+
+// phrase is agent text grouped by timing: tokens less than 700 ms apart.
+type phrase struct {
+	at   int64
+	text string
+}
+
+// agentPhrases joins the agent's transcript into phrases, placed when the
+// text arrived (not when its audio played). Streaming deltas are used when
+// the target sends them, final transcripts otherwise.
+func agentPhrases(recs []timeline.Record) []phrase {
+	texts := timeline.Events(recs, timeline.AgentText)
+	deltas := false
+	for _, r := range texts {
+		if f, _ := r.Attributes["final"].(bool); !f {
+			deltas = true
+			break
+		}
+	}
+	var out []phrase
+	var last int64 = -1 << 62
+	for _, r := range texts {
+		final, _ := r.Attributes["final"].(bool)
+		if final == deltas {
+			continue
+		}
+		t, _ := r.Attributes["text"].(string)
+		if strings.TrimSpace(t) == "" {
+			continue
+		}
+		if len(out) > 0 && r.TNs-last < 700*1e6 {
+			out[len(out)-1].text += t
+		} else {
+			out = append(out, phrase{at: r.TNs, text: strings.TrimSpace(t)})
+		}
+		last = r.TNs
+	}
+	return out
 }
 
 // marker is a point event drawn on the events row.
@@ -214,54 +332,34 @@ var sessionMarkers = []marker{
 	{timeline.Error, "error", "x", "s1"},
 }
 
-// sessionChart draws a session as lanes of intervals over time, with the
-// target's own events as markers, so what the checks judged can be seen:
-// who spoke when, when the target decided the turn was over, and whether
-// a reply was started and then cancelled.
-func sessionChart(recs []timeline.Record) template.HTML {
-	if len(recs) == 0 {
-		return ""
-	}
-	var end int64
-	for _, r := range recs {
-		if r.Kind == timeline.KindEvent {
-			end = max(end, r.TNs)
-		}
-	}
+type chartLane struct {
+	label, class string
+	spans        []span
+}
+
+// sessionChart draws a session over a time axis of hiS seconds: when the
+// user was speaking, what the target reported hearing, the agent audio as
+// a listener hears it, what the agent said, and the target's own events,
+// so what the checks judged can be seen.
+func sessionChart(s Session, hiS float64) template.HTML {
+	recs := s.Records
+	end := lastEvent(recs)
 	if end <= 0 {
 		return ""
 	}
-	hiS := math.Ceil(float64(end) / 1e9)
-	type span struct{ a, b int64 }
-	spans := make([][]span, len(sessionLanes))
-	for i, l := range sessionLanes {
-		var open int64 = -1
-		for _, r := range recs {
-			if r.Kind != timeline.KindEvent {
-				continue
-			}
-			switch r.Name {
-			case l.start:
-				if open < 0 {
-					open = r.TNs
-				}
-			case l.end:
-				if open >= 0 {
-					spans[i] = append(spans[i], span{open, r.TNs})
-					open = -1
-				}
-			}
-		}
-		if open >= 0 {
-			spans[i] = append(spans[i], span{open, end})
-		}
+	var lanes []chartLane
+	if us := userSpeech(s.Dir, recs); len(us) > 0 {
+		lanes = append(lanes, chartLane{"user speaking", "s0", us})
+	} else if sp := pairs(recs, timeline.UserAudioStarted, timeline.UserAudioEnded, end); len(sp) > 0 {
+		lanes = append(lanes, chartLane{"user audio sent", "s0", sp})
 	}
-	var lanes []int
-	for i := range sessionLanes {
-		if len(spans[i]) > 0 {
-			lanes = append(lanes, i)
-		}
+	if sp := pairs(recs, timeline.VADSpeechStarted, timeline.VADSpeechEnded, end); len(sp) > 0 {
+		lanes = append(lanes, chartLane{"target hears speech", "s5", sp})
 	}
+	if sp := pairs(recs, timeline.AgentAudioStarted, timeline.AgentAudioStopped, end); len(sp) > 0 {
+		lanes = append(lanes, chartLane{"agent audio heard", "s1", sp})
+	}
+	words := agentPhrases(recs)
 	var marks []timeline.Record
 	used := map[string]bool{}
 	for _, r := range recs {
@@ -279,14 +377,27 @@ func sessionChart(recs []timeline.Record) template.HTML {
 		rowH   = 26
 		top    = 6
 		axisH  = 26
+		charW  = 6.2 // approximate width of an 11px character
 	)
 	rows := len(lanes)
+	wordsRow, marksRow := -1, -1
+	if len(words) > 0 {
+		wordsRow = rows
+		rows++
+	}
 	if len(marks) > 0 {
+		marksRow = rows
 		rows++
 	}
 	width := labelW + plotW + 16
 	height := top + rowH*rows + axisH
-	x := func(ns int64) float64 { return labelW + float64(ns)/1e9/hiS*plotW }
+	t0 := userStart(recs)
+	x := func(ns int64) float64 { return labelW + math.Max(0, math.Min(float64(ns-t0)/1e9/hiS, 1))*plotW }
+	secs := func(ns int64) string { return fmt.Sprintf("%.2f", float64(ns-t0)/1e9) }
+	rowY := func(row int) float64 { return float64(top + rowH*row + rowH/2) }
+	label := func(b *strings.Builder, row int, text string) {
+		fmt.Fprintf(b, `<text class="label" x="%d" y="%.1f" text-anchor="end" dominant-baseline="middle">%s</text>`, labelW-10, rowY(row), text)
+	}
 
 	var b strings.Builder
 	fmt.Fprintf(&b, `<svg class="chart" viewBox="0 0 %d %d" role="img" aria-label="session timeline">`, width, height)
@@ -300,13 +411,30 @@ func sessionChart(recs []timeline.Record) template.HTML {
 		fmt.Fprintf(&b, `<text class="tick" x="%.1f" y="%d" text-anchor="middle">%g</text>`, xx, top+rowH*rows+16, t)
 	}
 	fmt.Fprintf(&b, `<text class="tick" x="%d" y="%d" text-anchor="end">s</text>`, labelW+plotW, height-2)
-	for row, i := range lanes {
-		l := sessionLanes[i]
-		cy := float64(top + rowH*row + rowH/2)
-		fmt.Fprintf(&b, `<text class="label" x="%d" y="%.1f" text-anchor="end" dominant-baseline="middle">%s</text>`, labelW-10, cy, l.label)
-		for _, s := range spans[i] {
+	for row, l := range lanes {
+		label(&b, row, l.label)
+		for _, sp := range l.spans {
 			fmt.Fprintf(&b, `<rect class="bar %s" x="%.1f" y="%.1f" width="%.1f" height="12" rx="2"><title>%s: %s – %s s</title></rect>`,
-				l.class, x(s.a), cy-6, math.Max(x(s.b)-x(s.a), 1.5), l.label, secs(s.a), secs(s.b))
+				l.class, x(sp.a), rowY(row)-6, math.Max(x(sp.b)-x(sp.a), 1.5), l.label, secs(sp.a), secs(sp.b))
+		}
+	}
+	if wordsRow >= 0 {
+		label(&b, wordsRow, "agent said")
+		for i, p := range words {
+			room := float64(labelW+plotW) - x(p.at)
+			if i+1 < len(words) {
+				room = x(words[i+1].at) - x(p.at) - 4
+			}
+			text := []rune(p.text)
+			if n := int(room / charW); len(text) > n {
+				if n < 2 {
+					text = []rune("…")
+				} else {
+					text = append(text[:n-1], '…')
+				}
+			}
+			fmt.Fprintf(&b, `<text class="words" x="%.1f" y="%.1f" dominant-baseline="middle">%s<title>%s s: %s</title></text>`,
+				x(p.at), rowY(wordsRow), html.EscapeString(string(text)), secs(p.at), html.EscapeString(p.text))
 		}
 	}
 	// The target's end-of-turn decisions as lines across every row: where
@@ -317,9 +445,8 @@ func sessionChart(recs []timeline.Record) template.HTML {
 				x(r.TNs), top, x(r.TNs), top+rowH*rows, secs(r.TNs))
 		}
 	}
-	if len(marks) > 0 {
-		cy := float64(top + rowH*len(lanes) + rowH/2)
-		fmt.Fprintf(&b, `<text class="label" x="%d" y="%.1f" text-anchor="end" dominant-baseline="middle">target events</text>`, labelW-10, cy)
+	if marksRow >= 0 {
+		label(&b, marksRow, "target events")
 		for _, r := range marks {
 			for _, m := range sessionMarkers {
 				if m.event == r.Name {
@@ -327,7 +454,7 @@ func sessionChart(recs []timeline.Record) template.HTML {
 					if m.shape == "tri" {
 						dy = -5
 					}
-					drawMarker(&b, m, x(r.TNs), cy+dy, fmt.Sprintf("%s at %s s", m.label, secs(r.TNs)))
+					drawMarker(&b, m, x(r.TNs), rowY(marksRow)+dy, fmt.Sprintf("%s at %s s", m.label, secs(r.TNs)))
 				}
 			}
 		}
@@ -362,5 +489,3 @@ func drawMarker(b *strings.Builder, m marker, cx, cy float64, title string) {
 		fmt.Fprintf(b, `<circle class="mark %s" cx="%.1f" cy="%.1f" r="4"><title>%s</title></circle>`, m.class, cx, cy, t)
 	}
 }
-
-func secs(ns int64) string { return fmt.Sprintf("%.2f", float64(ns)/1e9) }

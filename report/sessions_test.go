@@ -67,7 +67,7 @@ func TestHTMLSessions(t *testing.T) {
 	}
 	page := buf.String()
 	for _, want := range []string{"1/2 pass", "zoom: occurred 1 time(s)", "zoom (2 sessions)", "user audio sent",
-		"target hears speech", "agent audio heard", `class="eot"`, "reply cancelled at 3.70 s"} {
+		"target hears speech", "agent audio heard", `class="eot"`, "reply cancelled at 2.70 s"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("page lacks %q", want)
 		}

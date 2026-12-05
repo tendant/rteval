@@ -60,6 +60,7 @@ svg .p95 { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 2 2; }
 svg .s0 { fill: var(--s0); } svg .s1 { fill: var(--s1); } svg .s2 { fill: var(--s2); }
 svg .s3 { fill: var(--s3); } svg .s4 { fill: var(--s4); } svg .s5 { fill: var(--s5); }
 svg .bar { opacity: 0.85; }
+svg .words { fill: var(--text); font-size: 11px; }
 svg .eot { stroke: var(--s3); stroke-width: 1.5; stroke-dasharray: 4 3; }
 svg .mark { stroke: var(--panel); stroke-width: 1; }
 svg .markx { fill: none; stroke-width: 2.5; }
@@ -131,7 +132,7 @@ footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 {{end}}
 {{if .Groups}}
 <h3>sessions</h3>
-<p class="note">Each session over time: what the runner sent, what the target reported hearing, and the agent audio as a listener would hear it, with the target's own events below. Hover for times.</p>
+<p class="note">Each session over time from when the user starts (0 s), on one axis per scenario: when the user was speaking (from the audio sent, so pauses show), what the target reported hearing, the agent audio as a listener hears it, what the agent said (placed when its text arrived), and the target's own events. Hover for times and full text.</p>
 {{range .Groups}}
 <details class="panel"{{if .Open}} open{{end}}><summary>{{.Target}} ({{len .Sessions}} sessions)</summary>
 {{range .Sessions}}<div class="session">
