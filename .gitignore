@@ -38,3 +38,6 @@ runs/
 # Archived results stay local by default. Commit a credible one on purpose
 # with `git add -f results/<date>/...`; files already tracked stay tracked.
 results/*/
+
+# macOS Finder metadata
+.DS_Store
