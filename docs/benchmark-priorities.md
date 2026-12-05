@@ -114,7 +114,7 @@ BENCH=… TARGETS=mock`).
 |---|---|---|---|---|
 | 1. Smoke | `benchmarks/voice-agent-smoke.yaml` | 1 per scenario | ~2 min | Does the adapter connect, hear, answer and yield? |
 | 2. Latency | `benchmarks/voice-agent-latency.yaml` (exists) | 10 × 2 scenarios | ~15 min | How fast does it answer and stop? |
-| 3. Full | `benchmarks/voice-agent-full.yaml` | 10 × ~7 scenarios | ~1 h | Areas 1–4 above: turn-taking, task, hearing, failures |
+| 3. Full | `benchmarks/voice-agent-full.yaml` | 10 × ~10 scenarios | ~1 h | Areas 1–4 above: turn-taking, task, hearing, failures |
 
 ```sh
 make bench      BENCH=benchmarks/voice-agent-smoke.yaml  TARGETS=zoom-va PAID=1   # not archived
@@ -145,8 +145,9 @@ Needs `gte` on the latency oracle (today `lt`/`lte` only), so the check
 is `latency: {from: user.audio.ended, to: agent.audio.started,
 occurrence: first, gte: 0ms}`; it also reports response latency after a
 paused turn. Mock: a knob that ends the turn on the first silence, to
-prove the FAIL. *Done:* golden PASS and FAIL cases; PASS rate per target
-in the bench.
+prove the FAIL. Report the PASS rate as a percentage, as Full Duplex
+Bench's "pause handling" does (see below). *Done:* golden PASS and FAIL
+cases; PASS rate per target in the bench.
 
 **B3 — Stopping for the wrong reason.** Fixtures `uh-huh.wav`,
 `mm-hm.wav` and a 300 ms cough-like noise burst. Scenario `backchannel`:
@@ -155,22 +156,44 @@ agent must keep talking. New oracle `agent_speech`: agent speech time in
 a window after an event (`after: user.audio.started, occurrence: latest,
 window: 3s, gte: 2s`), built from `agent.audio.started/stopped`, so
 sentence pauses do not count as stopping. Metric
-`talk_after_backchannel_ms`. *Done:* golden against a mock that yields
-to any sound (FAIL) and one with a minimum barge-in length (PASS).
+`talk_after_backchannel_ms`; the PASS rate is Full Duplex Bench's
+"backchannel handling". *Done:* golden against a mock that yields to any
+sound (FAIL) and one with a minimum barge-in length (PASS).
+
+For B2 and B3, consider Full Duplex Bench's public audio samples in
+place of our TTS fixtures, so the rates compare with published ones;
+check their licence first.
 
 **B4 — Task success.** `scenarios/real/booking-voice.yaml`: the booking
 correction (`booking-correction`) spoken, with audio fixtures for the
-request, the correction and "yes". Scored by `tool_calls` arguments and
-`state` where the target declares `agent.tools` (Zoom), and by the
-agent's read-back in its transcript plus `judge` otherwise. GPT-Live has
-delegation only, with no tool name or arguments, so its tool scenario
-is SKIPped and reported as unsupported, a finding in itself. *Done:* 10
-sessions on Zoom with PASS rate and argument accuracy.
+request, the correction and "yes". Pass is the final state, as in
+τ-Voice: `tool_calls` arguments and `state`. Zoom takes the scenario's
+tools directly. *Done:* 10 sessions on Zoom with PASS rate and argument
+accuracy.
 
-**B5 — Hearing.** Phone (`codec: g711u`, 8 kHz) and noisy (`snr_db: 10`)
-variants of `basic-conversation` and `pause-in-turn`, as separate
-scenario files using the existing `send_audio.transform`. *Done:* the
-bench shows each provider's clean vs phone vs noisy figures.
+**B4b — Tools for GPT-Live through delegation.** GPT-Live does not call
+tools itself: it delegates to a backend (`session.delegation.created`,
+recorded today as a `delegation` tool call with no name or arguments).
+Artificial Analysis scores it on τ-Voice this way, with Sierra's
+defaults and instructions to hand tool calls to the backend model. So
+GPT-Live is not SKIPped: the runner plays the backend, an LLM given the
+scenario's tools and the conversation so far, which makes the real tool
+calls against the scenario's world and returns the result to GPT-Live
+as commentary. *Done:* the B4 scenario scored the same way on both
+providers.
+
+At scale (τ-Voice runs 150 tasks) B4 needs an LLM-driven simulated
+caller, which is still pending; until then it is a few scripted dialogs.
+
+**B5 — Hearing.** A scenario that captures spoken details (a name, a
+phone number, an amount, a date) through a tool call, run in three audio
+conditions: clean, phone (`codec: g711u`, 8 kHz) and noisy
+(`snr_db: 10`), as separate scenario files using the existing
+`send_audio.transform`. Score as τ-Entity does: a detail counts only if
+it is captured correctly in all three conditions. Phone and noisy
+variants of `pause-in-turn` show whether noise makes the agent cut in.
+*Done:* per provider, the all-conditions capture rate and each
+condition's own rate.
 
 **B6 — Failures and cost in the report.** Per target: sessions that
 never answered (censored) and ERRORs as a rate, and billed audio per
@@ -178,10 +201,41 @@ session minute from `usage_audio_seconds`. An ERROR stays a
 benchmark-invalidating event; a no-answer is a result. *Done:* both in
 the text and HTML bench reports.
 
-**B7 — Full level.** `benchmarks/voice-agent-full.yaml` from B2–B5, run
-once against GPT-Live and Zoom, findings in `results/README.md`.
+**B7 — Full level.** `benchmarks/voice-agent-full.yaml` from B2–B5 plus
+`scenarios/real/conversation-correction.yaml` with `--judge`: after a
+barge-in, does the next answer address the new topic (Full Duplex
+Bench's "user interruption handling")? Barge-in latency only says how
+fast the agent stops. Run once against GPT-Live and Zoom, findings in
+`results/README.md`.
 
-Order: B1 → B2 → B3 → B6 → B4 → B5 → B7. B1–B3 are cheap and cover the
+Order: B1 → B2 → B3 → B6 → B4 → B5 → B4b → B7. B1–B3 are cheap and cover the
 area callers notice most; B4 needs the most fixture and scenario work.
 Later, separately: long sessions (10+ min, latency drift across turns)
 and a load run at 10/25/50 concurrent sessions.
+
+## Comparison with Artificial Analysis
+
+Their speech-to-speech methodology
+(<https://artificialanalysis.ai/methodology/speech-to-speech-benchmarking>,
+read 2026-12-04) weights four parts equally: speech reasoning (Big Bench
+Audio, 1,000 spoken questions, LLM-judged), agentic tasks (τ-Voice 2.0:
+airline, retail and telecom, 50 tasks each, pass on final database
+state, 3 trials), human preference (Arena), and task success from the
+Arena conversations. τ-Entity checks spoken-detail capture across
+clean, noisy and effects audio. Full Duplex Bench (pause, backchannel,
+turn-taking and interruption handling) was in the index until v2.0.
+
+- **Latency is where rteval is ahead.** Their one speed figure is time
+  to first audio, averaged over the reasoning questions, with no stated
+  start and end points, end-of-turn detection, barge-in, percentiles or
+  network. Keep latency as rteval's main strength.
+- **Adopted here:** Full Duplex Bench's rates for B2 and B3, τ-Voice's
+  final-state scoring for B4, delegation to a backend for GPT-Live
+  (B4b), τ-Entity's all-conditions scoring for B5, interruption
+  handling in B7.
+- **Not adopted:** speech reasoning measures model intelligence; cite
+  their published scores rather than re-running it. Their Arena needs
+  human participants.
+- **Variance:** they rerun calls that fail for infrastructure reasons.
+  That suits pass rates; for latency, rteval keeps treating an ERROR as
+  invalidating the benchmark.
