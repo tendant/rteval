@@ -176,11 +176,15 @@ place of our TTS fixtures, so the rates compare with published ones;
 check their licence first.
 
 **B4 — Task success.** `scenarios/real/booking-voice.yaml`: the booking
-correction (`booking-correction`) spoken, with audio fixtures for the
-request, the correction and "yes". Pass is the final state, as in
-τ-Voice: `tool_calls` arguments and `state`. Zoom takes the scenario's
-tools directly. *Done:* 10 sessions on Zoom with PASS rate and argument
-accuracy.
+correction spoken (request, correction, "yes" as audio fixtures), with a
+policy in the scenario's `instructions:` (read back and confirm before
+acting) and argument formats in the tool's `descriptions:`, as τ-Voice
+gives each domain. Pass is the final state: one booking, date and time,
+one check each, so the report shows each argument's accuracy. Without a
+`state_url` the runner writes the calls it answered as the state.
+`benchmarks/voice-agent-tasks.yaml` runs it 10 times. Zoom: 9/10, the
+miss a phrase the scripted user lacked (results/README.md, 2026-12-05).
+**Done 2026-12-05.**
 
 **B4b — Tools for GPT-Live through delegation.** GPT-Live does not call
 tools itself: it delegates to a backend (`session.delegation.created`,

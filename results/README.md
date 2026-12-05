@@ -224,6 +224,33 @@ range 280–379 ms, 1/5 PASS, in line with the 2026-11-03 bench.
 - GPT-Live's barge-in caveat above (no flush, arrival times unknown) can
   now be checked: a run with playback records `queued_ms` at its stops.
 
+### 2026-12-05 — Zoom task success, spoken booking (`voice-agent-tasks`, B4)
+
+Two benches of `booking-voice` (10 sessions each) against `zoom-va`:
+book a dentist appointment at 4 PM, correct to 3 PM on the read-back,
+confirm. Scored on final state (one booking, date, time), as τ-Voice
+does. Not archived.
+
+- **The dialog itself worked in all 20 sessions.** Zoom read the time
+  back, applied the correction, asked again and booked once.
+- **First bench 8/10: both failures were the time's format.** Zoom sent
+  `"3 PM"` instead of `"15:00"` when the tool gave only an example
+  value. With argument descriptions stating 24-hour HH:MM (7f77d5d),
+  every booking used the format.
+- **Second bench 9/10: the one failure was the scripted user's.** Zoom
+  asked "Does that work for you?", which was not among the phrases the
+  user confirms; fixed in 28a80a1.
+- **A policy is needed.** Without the scenario's instructions to read
+  back and confirm, Zoom booked 4 PM at once and the correction never
+  happened: reasonable without a policy, so scenarios now carry
+  `instructions:` as τ-Voice's domains do.
+- Tool plumbing for real targets: Zoom refuses dots in tool names (sent
+  as `calendar_create`), and the runner now writes the calls it
+  answered as the final state (e4eb94c).
+- Latency in the dialog: end of turn detection median ~665 ms, first
+  agent words ~1.2 s after the user stops, in line with
+  `voice-agent-latency`.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
