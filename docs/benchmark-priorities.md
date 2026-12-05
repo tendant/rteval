@@ -150,16 +150,26 @@ silence and cut in by design; `TestTurnTaking` runs the default mock
 (FAIL on the cut-in check only) and `vad_silence=1500ms` (PASS) on both
 mock protocols. **Done 2026-12-04.**
 
-**B3 — Stopping for the wrong reason.** Fixtures `uh-huh.wav`,
-`mm-hm.wav` and a 300 ms cough-like noise burst. Scenario `backchannel`:
-as `barge-in-basic`, but the second utterance is a backchannel; the
-agent must keep talking. New oracle `agent_speech`: agent speech time in
-a window after an event (`after: user.audio.started, occurrence: latest,
-window: 3s, gte: 2s`), built from `agent.audio.started/stopped`, so
-sentence pauses do not count as stopping. Metric
-`talk_after_backchannel_ms`; the PASS rate is Full Duplex Bench's
-"backchannel handling". *Done:* golden against a mock that yields to any
-sound (FAIL) and one with a minimum barge-in length (PASS).
+**B3 — Stopping for the wrong reason.** Fixtures `uh-huh.wav` and
+`cough.wav` (300 ms of seeded pink noise, as loud as speech). Scenarios
+`scenarios/turn-taking/backchannel.yaml` and `noise-burst.yaml`: as
+`barge-in-basic`, but the second sound is "uh-huh" or the cough, and
+the agent must keep talking. New oracle `agent_speech`: how long the
+reply playing when the sound starts goes on within a window (`after:
+user.audio.started, occurrence: latest, window: 3s, gte: 2s`). Only that
+reply counts: intervals continue it while gaps stay under `max_gap`
+(700 ms, longer than sentence pauses) and the target reports no new
+`agent.response.started`, so an agent that stops and then answers the
+"uh-huh" is not credited with the new reply. Metrics
+`talk_after_backchannel_ms` and `talk_after_noise_ms`; the PASS rate is
+Full Duplex Bench's "backchannel handling". Mock knob `min_barge_in`:
+yield only to speech that lasts that long (it also replaces the Zoom
+mock's immediate cancel on `speech_started`). `TestTurnTaking` checks the
+default mocks FAIL on `agent_speech` only and `min_barge_in=800ms` PASSes.
+Note for Zoom: the service cancels its reply on `speech_started` itself
+(2026-11-03), and the adapter cancels too unless `client_cancel: "false"`,
+so a Zoom FAIL here is the service's own VAD treating the sound as an
+interruption. **Done 2026-12-04.**
 
 For B2 and B3, consider Full Duplex Bench's public audio samples in
 place of our TTS fixtures, so the rates compare with published ones;

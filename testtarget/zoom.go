@@ -219,8 +219,11 @@ func (s *zoomSession) Event(name string, attrs map[string]any) {
 	case "vad.speech.started":
 		s.send(wire.Event{Type: wire.SpeechStarted})
 		// Barge-in is built in: the service cancels the response itself,
-		// right after speech_started (seen 2026-11-03).
-		s.engine.CancelResponse("barge_in")
+		// right after speech_started (seen 2026-11-03). With min_barge_in
+		// the engine decides instead, ignoring short sounds.
+		if s.engine.cfg.MinBargeIn == 0 {
+			s.engine.CancelResponse("barge_in")
+		}
 	case "vad.speech.ended":
 		s.send(wire.Event{Type: wire.SpeechStopped})
 		s.send(wire.Event{Type: "input_audio_buffer.committed"}) // as the real service does

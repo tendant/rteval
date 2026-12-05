@@ -24,6 +24,11 @@ type Config struct {
 	ResponseDuration time.Duration
 	// StopLatency is user speech detected during a response -> audio stops.
 	StopLatency time.Duration
+	// MinBargeIn, if non-zero, is how long user speech during a response
+	// must last before the agent yields: shorter sounds ("uh-huh", a
+	// cough) are ignored, the response plays on and no new turn starts.
+	// Zero yields to any speech (the default, and a backchannel FAIL).
+	MinBargeIn time.Duration
 	// FrameInterval paces agent audio output.
 	FrameInterval time.Duration
 	// ToneHz is the frequency of the synthesised agent audio.
@@ -73,7 +78,8 @@ func DefaultConfig() Config {
 
 // FromQuery overrides fields from URL query parameters. Keys are the
 // snake_case field names: vad_threshold, vad_silence, response_delay,
-// response_duration, stop_latency, frame_interval, tone_hz, error_after.
+// response_duration, stop_latency, min_barge_in, frame_interval, tone_hz,
+// error_after.
 func (c Config) FromQuery(q url.Values) (Config, error) {
 	dur := func(key string, dst *time.Duration) error {
 		if v := q.Get(key); v != "" {
@@ -90,6 +96,7 @@ func (c Config) FromQuery(q url.Values) (Config, error) {
 		"response_delay":    &c.ResponseDelay,
 		"response_duration": &c.ResponseDuration,
 		"stop_latency":      &c.StopLatency,
+		"min_barge_in":      &c.MinBargeIn,
 		"frame_interval":    &c.FrameInterval,
 		"error_after":       &c.ErrorAfter,
 		"tool_timeout":      &c.ToolTimeout,

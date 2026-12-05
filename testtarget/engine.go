@@ -48,6 +48,8 @@ type Engine struct {
 
 	mu          sync.Mutex
 	speaking    bool        // user speech in progress
+	uttStart    time.Time   // when the current user speech started
+	lastSpeech  time.Time   // last speech frame of the current utterance
 	eotTimer    *time.Timer // fires VADSilence after the last speech frame
 	responding  bool
 	cancelResp  context.CancelFunc
@@ -129,8 +131,10 @@ func (e *Engine) Audio(pcm []byte) {
 		return
 	}
 	e.quiet = 0
+	e.lastSpeech = time.Now()
 	if !e.speaking {
 		e.speaking = true
+		e.uttStart = e.lastSpeech
 		e.utteranceID++
 		e.lastText = ""
 		e.mu.Unlock()
@@ -144,9 +148,29 @@ func (e *Engine) Audio(pcm []byte) {
 		e.eotTimer = time.AfterFunc(e.cfg.VADSilence, e.endSpeech)
 	}
 	if e.responding && e.stopTimer == nil {
-		e.stopTimer = time.AfterFunc(e.cfg.StopLatency, func() { e.CancelResponse("barge_in") })
+		if e.cfg.MinBargeIn > 0 {
+			// Yield only once the speech has lasted MinBargeIn.
+			e.stopTimer = time.AfterFunc(max(e.cfg.StopLatency, e.cfg.MinBargeIn), e.bargeInIfStillSpeaking)
+		} else {
+			e.stopTimer = time.AfterFunc(e.cfg.StopLatency, func() { e.CancelResponse("barge_in") })
+		}
 	}
 	e.mu.Unlock()
+}
+
+// bargeInIfStillSpeaking cancels the response when speech is still
+// arriving MinBargeIn after it started (a frame in the last 100 ms, not
+// merely the VAD's hangover); otherwise it re-arms for the next sound.
+func (e *Engine) bargeInIfStillSpeaking() {
+	e.mu.Lock()
+	still := e.speaking && time.Since(e.lastSpeech) < 100*time.Millisecond
+	if !still {
+		e.stopTimer = nil
+	}
+	e.mu.Unlock()
+	if still {
+		e.CancelResponse("barge_in")
+	}
 }
 
 // Text feeds a text utterance: an instant EOT.
@@ -195,8 +219,14 @@ func (e *Engine) endSpeech() {
 		return
 	}
 	e.speaking = false
+	// With MinBargeIn, a short sound during a response is a backchannel:
+	// no end of turn, the response plays on.
+	backchannel := e.cfg.MinBargeIn > 0 && e.responding && e.lastSpeech.Sub(e.uttStart) < e.cfg.MinBargeIn
 	e.mu.Unlock()
 	e.event("vad.speech.ended", nil)
+	if backchannel {
+		return
+	}
 	e.onEOT()
 }
 

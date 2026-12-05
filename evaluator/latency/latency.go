@@ -40,7 +40,10 @@ const Kind = "latency"
 const BackdateGrace = 50 * time.Millisecond
 
 // Register adds the oracle to r.
-func Register(r *oracle.Registry) { r.Register(Kind, New) }
+func Register(r *oracle.Registry) {
+	r.Register(Kind, New)
+	r.Register(SpeechKind, NewSpeech)
+}
 
 type params struct {
 	From       string            `yaml:"from"`

@@ -1,0 +1,50 @@
+# While the agent answers, the user says "uh-huh": the agent must keep
+# talking, not yield as it would to an interruption. Benchmark B3
+# (docs/benchmark-priorities.md); the PASS rate is Full Duplex Bench's
+# "backchannel handling". barge-in-basic is the same exchange with a real
+# interruption, where yielding is right.
+#
+# Not a golden: the mocks yield to any speech by design.
+# scenarios/golden_test.go runs it against a mock that ignores short
+# sounds (min_barge_in, PASS) and the default one (FAIL).
+version: v1
+name: backchannel
+tags: [agent, streaming, turn-taking]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+
+steps:
+  - send_audio:
+      file: ../../fixtures/history-sf.wav
+      realtime: true
+
+  - wait_for:
+      event: agent.audio.started
+      timeout: 6s
+
+  - sleep: 500ms
+
+  - send_audio:
+      file: ../../fixtures/uh-huh.wav
+      realtime: true
+
+  - wait_quiet:
+      duration: 1s
+      timeout: 30s
+
+oracles:
+  # The agent spoke at least 2 of the 3 s after "uh-huh" started. Speech
+  # time, not "never stopped": a pause between sentences costs only its
+  # own length. A target that yields scores about its stop latency.
+  - agent_speech:
+      after: user.audio.started
+      occurrence: latest
+      window: 3s
+      gte: 2s
+      metric: talk_after_backchannel_ms
+
+  - no_error

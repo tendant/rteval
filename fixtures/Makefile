@@ -4,7 +4,7 @@ FFMPEG ?= ffmpeg
 FLAGS  := -y -loglevel error -f lavfi
 FMT    := -ac 1 -ar 16000 -c:a pcm_s16le
 
-FIXTURES := utterance-400ms.wav utterance-300ms.wav utterance-1s.wav
+FIXTURES := utterance-400ms.wav utterance-300ms.wav utterance-1s.wav cough.wav
 
 all: $(FIXTURES)
 
@@ -59,3 +59,16 @@ pause-in-turn.wav:
 	$(FFMPEG) -y -loglevel error -i pause-a.aiff -f lavfi -t 1 -i "anullsrc=r=22050:cl=mono" -i pause-b.aiff \
 		-filter_complex "[0:a][1:a][2:a]concat=n=3:v=0:a=1" $(FMT) $@
 	rm -f pause-a.aiff pause-b.aiff
+
+# A backchannel and a non-speech sound for the turn-taking scenarios:
+# the agent should keep talking through both (benchmark B3).
+speech: uh-huh.wav
+uh-huh.wav:
+	say -v Samantha -o uh-huh.aiff 'Uh-huh.'
+	$(FFMPEG) -y -loglevel error -i uh-huh.aiff -af "silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse" $(FMT) $@
+	rm -f uh-huh.aiff
+
+# 300 ms of pink noise with a fast attack and decay, about as loud as
+# speech: a cough or a bump, not a word. Deterministic (seeded).
+cough.wav:
+	$(FFMPEG) $(FLAGS) -i "anoisesrc=color=pink:seed=7:amplitude=1.0:duration=0.3:sample_rate=16000" -af "afade=t=in:d=0.03,afade=t=out:st=0.12:d=0.18" $(FMT) $@

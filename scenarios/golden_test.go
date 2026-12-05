@@ -27,6 +27,7 @@ import (
 	"github.com/tendant/rteval/core/scenario"
 	"github.com/tendant/rteval/core/session"
 	"github.com/tendant/rteval/core/target"
+	"github.com/tendant/rteval/core/timeline"
 	"github.com/tendant/rteval/evaluator"
 	"github.com/tendant/rteval/evaluator/judge"
 	"github.com/tendant/rteval/runner/functional"
@@ -350,31 +351,51 @@ func TestBridgeCatchesRegressions(t *testing.T) {
 }
 
 // Turn-taking scenarios (scenarios/turn-taking/) are not goldens: the
-// mocks end a turn after 300 ms of silence, so they cut the user off by
-// design. A mock that waits longer must PASS; the default must FAIL on
-// exactly the cut-in check.
+// mocks end a turn after 300 ms of silence and yield to any sound, so
+// they cut the user off and stop for "uh-huh" by design. A mock that
+// waits longer or ignores short sounds must PASS; the default must FAIL
+// on exactly the check that catches it.
 func TestTurnTaking(t *testing.T) {
 	base := mockBase(t)
 	r := newRunner(t)
-	const cutIn = "count(agent.audio.started between user.audio.started and user.audio.ended == 0)"
+	const (
+		cutIn    = "count(agent.audio.started between user.audio.started and user.audio.ended == 0)"
+		stopped  = "agent_speech(3s after user.audio.started, latest, >= 2s)"
+		noCancel = "no client cancel" // the Zoom adapter cancels on any speech_started by default
+	)
 	cases := []struct {
 		target, scenario, query string
 		want                    result.Outcome
 		failing                 string
+		config                  string
 	}{
-		{"mock", "pause-in-turn", "?vad_silence=1500ms", result.PASS, ""},
-		{"mock", "pause-in-turn", "", result.FAIL, cutIn},
-		{"mock-zoom", "pause-in-turn", "&vad_silence=1500ms", result.PASS, ""},
-		{"mock-zoom", "pause-in-turn", "", result.FAIL, cutIn},
+		{"mock", "pause-in-turn", "?vad_silence=1500ms", result.PASS, "", ""},
+		{"mock", "pause-in-turn", "", result.FAIL, cutIn, ""},
+		{"mock-zoom", "pause-in-turn", "&vad_silence=1500ms", result.PASS, "", ""},
+		{"mock-zoom", "pause-in-turn", "", result.FAIL, cutIn, ""},
+		// The L1 mock's replies last 1.5 s; the backchannel window is 3 s.
+		{"mock", "backchannel", "?response_duration=4s&min_barge_in=800ms", result.PASS, "", ""},
+		{"mock", "backchannel", "?response_duration=4s", result.FAIL, stopped, ""},
+		{"mock", "noise-burst", "?response_duration=4s&min_barge_in=800ms", result.PASS, "", ""},
+		{"mock", "noise-burst", "?response_duration=4s", result.FAIL, stopped, ""},
+		{"mock-zoom", "backchannel", "&response_duration=4s&min_barge_in=800ms", result.PASS, "", noCancel},
+		{"mock-zoom", "backchannel", "&response_duration=4s&min_barge_in=800ms", result.FAIL, stopped, ""},
 	}
 	for _, c := range cases {
 		tgt := targets(base)[c.target]
 		tgt.Endpoint += c.query
+		if c.config == noCancel {
+			cfg := map[string]string{"client_cancel": "false"}
+			for k, v := range tgt.Config {
+				cfg[k] = v
+			}
+			tgt.Config = cfg
+		}
 		sc, err := scenario.Load(filepath.Join("turn-taking", c.scenario+".yaml"))
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Run(c.target+"/"+c.scenario+c.query, func(t *testing.T) {
+		t.Run(c.target+"/"+c.scenario+c.query+c.config, func(t *testing.T) {
 			res, err := r.Run(context.Background(), sc, tgt)
 			if err != nil {
 				t.Fatal(err)
@@ -387,11 +408,28 @@ func TestTurnTaking(t *testing.T) {
 				}
 			}
 			if res.Outcome != c.want {
+				logTimeline(t, res.RunDir)
 				t.Fatalf("got %s (%s), want %s", res.Outcome, res.Reason, c.want)
 			}
 			if c.failing != "" && (len(failed) != 1 || failed[0] != c.failing) {
 				t.Errorf("failed oracles %v, want only %s", failed, c.failing)
 			}
 		})
+	}
+}
+
+// logTimeline logs a run's events, to see why a turn-taking case failed.
+func logTimeline(t *testing.T, dir string) {
+	t.Helper()
+	f, err := os.Open(filepath.Join(dir, "timeline.jsonl"))
+	if err != nil {
+		return
+	}
+	defer f.Close()
+	recs, _ := timeline.ReadAll(f)
+	for _, r := range recs {
+		if r.Kind == timeline.KindEvent && r.Name != timeline.AgentText {
+			t.Logf("%6dms %s %v", r.TNs/1e6, r.Name, r.Attributes["reason"])
+		}
 	}
 }
