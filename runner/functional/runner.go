@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/tendant/rteval/artifact"
@@ -154,6 +155,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	spec := faultSpec(sc)
 	openCtx := fault.With(ctx, spec)
 	openCtx = session.WithTools(openCtx, toolDecls(sc))
+	openCtx = session.WithInstructions(openCtx, sc.Instructions)
 	openCtx = session.WithLogDir(openCtx, dir.Path)
 	var createdOpts []timeline.Option
 	if !spec.IsZero() {
@@ -231,8 +233,14 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 
 	// Final state (design §16): when the target exposes one, snapshot it
 	// into the artifact so the state oracle judges it now and on replay.
+	// Otherwise, when the runner played the scenario's tools, the state is
+	// the calls it answered, in the same shape as the mock's.
 	if u := tgt.Config["state_url"]; u != "" {
 		if err := snapshotState(ctx, strings.ReplaceAll(u, "{session}", sid), filepath.Join(dir.Path, artifact.StateFile)); err != nil {
+			rec.Event(timeline.Error, timeline.WithSession(sid), timeline.WithAttr("code", "state_snapshot"), timeline.WithAttr("message", err.Error()))
+		}
+	} else if len(sc.Tools) > 0 {
+		if err := world.writeState(filepath.Join(dir.Path, artifact.StateFile)); err != nil {
 			rec.Event(timeline.Error, timeline.WithSession(sid), timeline.WithAttr("code", "state_snapshot"), timeline.WithAttr("message", err.Error()))
 		}
 	}
@@ -294,6 +302,30 @@ type world struct {
 	sess  session.Session
 	sid   string
 	tools []scenario.Tool
+
+	mu    sync.Mutex
+	calls []map[string]any // {name, arguments} of each call answered
+}
+
+// writeState writes the calls the world answered as the session's final
+// state: {"calls": [{name, arguments}], "counts": {name: n}}, the shape
+// the mock target's state_url serves, so state oracles read either.
+func (w *world) writeState(path string) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	counts := map[string]int{}
+	for _, c := range w.calls {
+		counts[c["name"].(string)]++
+	}
+	calls := w.calls
+	if calls == nil {
+		calls = []map[string]any{}
+	}
+	b, err := json.MarshalIndent(map[string]any{"calls": calls, "counts": counts}, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o644)
 }
 
 func (w *world) answer(ctx context.Context, call *stream.ToolCall) {
@@ -302,6 +334,11 @@ func (w *world) answer(ctx context.Context, call *stream.ToolCall) {
 		if w.tools[i].Name == call.Name {
 			decl = &w.tools[i]
 		}
+	}
+	if decl != nil {
+		w.mu.Lock()
+		w.calls = append(w.calls, map[string]any{"name": call.Name, "arguments": call.Arguments})
+		w.mu.Unlock()
 	}
 	opts := []timeline.Option{timeline.WithSession(w.sid), timeline.WithAttr("name", call.Name), timeline.WithAttr("id", call.ID)}
 	w.rec.Event(timeline.ToolStarted, opts...)

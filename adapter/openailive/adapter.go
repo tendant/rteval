@@ -96,7 +96,7 @@ func (Adapter) Open(ctx context.Context, cfg target.Config, rec *timeline.Record
 	}
 	start := wire.Event{Type: wire.SessionStart, EventID: "rteval_start", Session: &wire.Session{
 		Model:        model,
-		Instructions: cfg.Config["instructions"],
+		Instructions: session.Instructions(ctx, cfg.Config["instructions"]),
 		Audio: &wire.Audio{
 			Format: &wire.Format{Type: "audio/pcm", Rate: rate},
 			Output: &wire.Output{Voice: voice},

@@ -3,7 +3,8 @@
 # appointment at 4 PM, changes it to 3 PM once the agent reads the
 # booking back, and says yes when asked to confirm. Pass is the final
 # state, as in τ-Voice: exactly one booking, with the corrected time.
-# Which turn the agent reads back or asks on is not scripted.
+# Which turn the agent reads back or asks on is not scripted; the
+# scenario's instructions tell the agent to confirm before acting.
 #
 # Not a golden: the mocks cannot understand speech. Run against a target
 # that takes the scenario's tools and reports agent text, e.g.
@@ -26,6 +27,14 @@ requires:
     - agent.realtime
     - agent.tools
     - observe.agent_text
+
+# The agent's policy, as τ-Voice gives each domain one: without it,
+# booking what was asked straight away is reasonable, and the correction
+# never happens (Zoom, 2026-12-05).
+instructions: >-
+  You book appointments with the calendar.create tool. Before creating a
+  booking, read the date and time back to the user and ask them to
+  confirm. Create it only after the user says yes, and only once.
 
 tools:
   - name: calendar.create

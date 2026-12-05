@@ -350,3 +350,14 @@ func TestSilenceEndsTurn(t *testing.T) {
 		})
 	}
 }
+
+// Zoom refuses "calendar.create" as a function name: it is sent as
+// calendar_create (TestTools checks calls come back under the scenario name).
+func TestToolWireName(t *testing.T) {
+	if got := toolDef(session.ToolDecl{Name: "calendar.create"}).Name; got != "calendar_create" {
+		t.Errorf("wire name %q", got)
+	}
+	if got := wireName("a-b_C9"); got != "a-b_C9" {
+		t.Errorf("valid name changed: %q", got)
+	}
+}

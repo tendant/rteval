@@ -63,6 +63,11 @@ var Acks = map[string]bool{
 	"response.output_audio_transcript.done": true,
 	"response.output_item.done":             true,
 	"conversation.item.truncated":           true,
+	// Seen around tool calls (2026-12-05): the streamed arguments (the
+	// call is taken whole from function_call_arguments.done) and the
+	// acknowledgement of a function_call_output.
+	"response.function_call_arguments.delta": true,
+	"conversation.item.created":              true,
 }
 
 // Response statuses carried by response.done.

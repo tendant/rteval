@@ -118,6 +118,30 @@ func LogDirFromContext(ctx context.Context) string {
 
 type toolsKey struct{}
 
+type instructionsKey struct{}
+
+// WithInstructions attaches a scenario's instructions to the context an
+// adapter opens a session with.
+func WithInstructions(ctx context.Context, s string) context.Context {
+	if s == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, instructionsKey{}, s)
+}
+
+// Instructions joins a target's configured instructions with the
+// scenario's, if any (WithInstructions): what an adapter sends.
+func Instructions(ctx context.Context, configured string) string {
+	s, _ := ctx.Value(instructionsKey{}).(string)
+	switch {
+	case s == "":
+		return configured
+	case configured == "":
+		return s
+	}
+	return configured + "\n\n" + s
+}
+
 // WithTools attaches the tools offered for a session to the context an
 // adapter opens it with; adapters that support tools announce them.
 func WithTools(ctx context.Context, tools []ToolDecl) context.Context {

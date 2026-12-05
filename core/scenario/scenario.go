@@ -39,6 +39,10 @@ type Scenario struct {
 	// call (design §19). The runner plays the world: it records
 	// tool.started/completed/failed and returns the declared result.
 	Tools []Tool `yaml:"tools,omitempty" json:"tools,omitempty"`
+	// Instructions are the agent's policy for this scenario, as τ-Voice
+	// gives each domain one ("read the booking back before acting").
+	// Adapters that take instructions append them to the target's own.
+	Instructions string `yaml:"instructions,omitempty" json:"instructions,omitempty"`
 	// User is the simulated user a converse step plays (design §8): a
 	// first-match table of replies to agent turns. The runner plays the
 	// user as it plays the world for tools.

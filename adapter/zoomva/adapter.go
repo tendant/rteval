@@ -117,7 +117,7 @@ func (Adapter) Open(ctx context.Context, cfg target.Config, rec *timeline.Record
 		}
 		sendSilence = b
 	}
-	think := &wire.Think{Instructions: cfg.Config["instructions"]}
+	think := &wire.Think{Instructions: session.Instructions(ctx, cfg.Config["instructions"])}
 	if p, m := cfg.Config["provider"], cfg.Config["model"]; p != "" || m != "" {
 		think.Provider = &wire.Provider{Type: p, Model: m}
 		if p == "" {
@@ -131,8 +131,11 @@ func (Adapter) Open(ctx context.Context, cfg target.Config, rec *timeline.Record
 		think.Reasoning = &wire.Reasoning{Effort: e}
 	}
 	tools := session.ToolsFromContext(ctx)
+	toolNames := map[string]string{} // wire name -> scenario name
 	for _, t := range tools {
-		think.Tools = append(think.Tools, toolDef(t))
+		d := toolDef(t)
+		toolNames[d.Name] = t.Name
+		think.Tools = append(think.Tools, d)
 	}
 	if len(think.Tools) > 0 {
 		think.ToolChoice = "auto"
@@ -201,7 +204,7 @@ func (Adapter) Open(ctx context.Context, cfg target.Config, rec *timeline.Record
 	s := &Session{
 		id: sessionID, conn: conn, rec: rec, clientCancel: clientCancel,
 		inRate: rate, outFormat: media.Format{SampleRate: wire.OutputRate, Channels: 1},
-		out: make(chan stream.Item, 256),
+		out: make(chan stream.Item, 256), toolNames: toolNames,
 	}
 	s.readCtx, s.readCancel = context.WithCancel(context.Background())
 	s.readDone = make(chan struct{})
@@ -269,8 +272,20 @@ func toolDef(t session.ToolDecl) wire.Tool {
 		names = append(names, k)
 	}
 	sort.Strings(names)
-	return wire.Tool{Type: "function", Name: t.Name, Description: "Tool " + t.Name + " offered by the test scenario.",
+	return wire.Tool{Type: "function", Name: wireName(t.Name), Description: "Tool " + t.Name + " offered by the test scenario.",
 		Parameters: map[string]any{"type": "object", "properties": props, "required": names}}
+}
+
+// wireName makes a scenario tool name a valid function identifier
+// (letters, digits, _ and -; Zoom refuses "calendar.create"): other
+// characters become _. Tool calls are mapped back to the scenario name.
+func wireName(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '_' || r == '-' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			return r
+		}
+		return '_'
+	}, name)
 }
 
 func describe(e *wire.ErrorBody) string {
@@ -294,6 +309,7 @@ type Session struct {
 	clientCancel bool
 	inRate       int
 	outFormat    media.Format
+	toolNames    map[string]string // function name sent -> scenario tool name
 	out          chan stream.Item
 
 	mu         sync.Mutex
@@ -511,9 +527,13 @@ func (s *Session) handle(ev wire.Event) {
 				s.recordError("bad_arguments", err.Error(), false, meta())
 			}
 		}
-		s.rec.Event(timeline.ToolRequested, append(base(), timeline.WithAttr("name", ev.Name),
+		name := ev.Name
+		if n, ok := s.toolNames[name]; ok {
+			name = n
+		}
+		s.rec.Event(timeline.ToolRequested, append(base(), timeline.WithAttr("name", name),
 			timeline.WithAttr("id", ev.CallID), timeline.WithAttr("arguments", args))...)
-		s.emit(&stream.ToolCall{Meta: stream.Meta{Adapter: meta()}, ID: ev.CallID, Name: ev.Name, Arguments: args})
+		s.emit(&stream.ToolCall{Meta: stream.Meta{Adapter: meta()}, ID: ev.CallID, Name: name, Arguments: args})
 	case wire.ResponseDone:
 		status := ""
 		if ev.Response != nil {

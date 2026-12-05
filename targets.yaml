@@ -111,7 +111,8 @@ targets:
     config:
       api_key: mock
       playback: realtime
-      state_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}state?session={session}
+      # No state_url, as for zoom-va: the runner plays the tools, and the
+      # calls it answered are the final state.
 
   # Batch ASR imitation (HTTP). Returns the reference transcript of
   # fixtures/transfer-request.wav; ?mutate=1,520:1,250 corrupts the amount.
