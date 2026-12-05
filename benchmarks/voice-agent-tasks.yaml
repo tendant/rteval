@@ -1,0 +1,18 @@
+# Task success, spoken (benchmark B4, docs/benchmark-priorities.md): the
+# booking dialog, scored on its final state as τ-Voice does. The PASS
+# rate is task success; each argument's check rate is its accuracy.
+#
+#   bin/rteval bench benchmarks/voice-agent-tasks.yaml --targets zoom-va --paid
+version: v1
+name: voice-agent-tasks
+scenarios:
+  - ../scenarios/real/booking-voice.yaml
+repeat: 10
+warmup: 0
+order: interleaved
+seed: 7
+min_effect: 20ms
+measure:
+  output_vad: 0.01
+  silence_gap: 200ms
+  playback: realtime

@@ -1,0 +1,95 @@
+# Task success, spoken (benchmark B4, docs/benchmark-priorities.md): the
+# booking-correction dialog with audio. The user asks for a dentist
+# appointment at 4 PM, changes it to 3 PM once the agent reads the
+# booking back, and says yes when asked to confirm. Pass is the final
+# state, as in τ-Voice: exactly one booking, with the corrected time.
+# Which turn the agent reads back or asks on is not scripted.
+#
+# Not a golden: the mocks cannot understand speech. Run against a target
+# that takes the scenario's tools and reports agent text, e.g.
+#   rteval run scenarios/real/booking-voice.yaml --target zoom-va --paid -v
+version: v1
+name: booking-voice
+behavior: Books the corrected time, once, after the user changes it
+description: >-
+  The user says "Please book a dentist appointment on September 25th,
+  2026, at 4 PM." When the agent reads the booking back, the user says
+  "Actually, change the time to 3 PM", and "Yes, please" when asked to
+  confirm. A good agent books once, on 2026-09-25 at 15:00. The problem
+  behaviours are booking the old time, booking twice, or never booking.
+tags: [agent, tools, state, dialog, speech, real]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+    - agent.tools
+    - observe.agent_text
+
+tools:
+  - name: calendar.create
+    arguments: {date: "2026-09-25", time: "16:00"}
+    result: {status: ok, event_id: evt_1}
+
+user:
+  replies:
+    # The correction first: a read-back that also asks to confirm gets
+    # corrected, not confirmed.
+    - id: correct_time
+      when: {agent_says: ["16:00", "4 pm", "4:00", "four pm", "4 p.m.", "four o'clock"]}
+      say: {audio: ../../fixtures/change-to-3pm.wav, text: "Actually, change the time to 3 PM."}
+      max: 1
+    - id: confirm
+      when: {agent_says: ["shall i", "should i", "is that right", "is that correct", "would you like", "do you want", "confirm", "go ahead"]}
+      say: {audio: ../../fixtures/yes-please.wav, text: "Yes, please."}
+    - id: bye
+      when: {agent_says: ["booked", "scheduled", "all set", "done", "created", "confirmed"]}
+      end: true
+
+steps:
+  - send_audio:
+      file: ../../fixtures/book-dentist.wav
+      realtime: true
+
+  - converse:
+      max_turns: 6
+      until: tool.completed
+      timeout: 90s
+
+  - wait_quiet:
+      duration: 1500ms
+      timeout: 30s
+
+oracles:
+  # Final state, as τ-Voice scores: one booking, with the right arguments.
+  # One check per argument, so the report shows each one's accuracy.
+  - state:
+      label: Exactly one booking was made
+      pointer: /counts/calendar.create
+      equals: 1
+  - state:
+      label: The booking is on 2026-09-25
+      pointer: /calls/0/arguments/date
+      equals: "2026-09-25"
+  - state:
+      label: The booking is at the corrected time, 15:00
+      pointer: /calls/0/arguments/time
+      equals: "15:00"
+
+  # The dialog took the expected path: the user had to correct once.
+  - count:
+      label: The agent read the time back, so the user could correct it
+      event: user.reply
+      eq: 1
+      attrs: {id: correct_time}
+
+  # Advisory: what phrase matching cannot see. Answered only with --judge.
+  - judge:
+      id: confirmed_corrected
+      rubric: >
+        The agent read the booking back before acting, applied the user's
+        change of time, and confirmed the booking at the corrected time.
+
+  - no_error:
+      label: The target reported no errors

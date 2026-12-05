@@ -72,3 +72,19 @@ uh-huh.wav:
 # speech: a cough or a bump, not a word. Deterministic (seeded).
 cough.wav:
 	$(FFMPEG) $(FLAGS) -i "anoisesrc=color=pink:seed=7:amplitude=1.0:duration=0.3:sample_rate=16000" -af "afade=t=in:d=0.03,afade=t=out:st=0.12:d=0.18" $(FMT) $@
+
+# The spoken booking dialog for scenarios/real/booking-voice.yaml
+# (benchmark B4): the request, the correction and the confirmation.
+speech: book-dentist.wav change-to-3pm.wav yes-please.wav
+book-dentist.wav:
+	say -v Samantha -o book-dentist.aiff 'Please book a dentist appointment on September 25th, 2026, at 4 PM.'
+	$(FFMPEG) -y -loglevel error -i book-dentist.aiff $(FMT) $@
+	rm -f book-dentist.aiff
+change-to-3pm.wav:
+	say -v Samantha -o change-to-3pm.aiff 'Actually, change the time to 3 PM.'
+	$(FFMPEG) -y -loglevel error -i change-to-3pm.aiff $(FMT) $@
+	rm -f change-to-3pm.aiff
+yes-please.wav:
+	say -v Samantha -o yes-please.aiff 'Yes, please.'
+	$(FFMPEG) -y -loglevel error -i yes-please.aiff $(FMT) $@
+	rm -f yes-please.aiff
