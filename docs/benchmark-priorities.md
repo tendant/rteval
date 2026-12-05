@@ -140,14 +140,15 @@ a new target end to end. **Done 2026-12-04.**
 
 **B2 — Cutting the user off.** Fixture `pause-in-turn.wav`: "I'd like to
 book a table" + 1 s silence + "for four people at seven." Scenario
-`pause-in-turn`: the agent must not start before the user's audio ends.
-Needs `gte` on the latency oracle (today `lt`/`lte` only), so the check
-is `latency: {from: user.audio.ended, to: agent.audio.started,
-occurrence: first, gte: 0ms}`; it also reports response latency after a
-paused turn. Mock: a knob that ends the turn on the first silence, to
-prove the FAIL. Report the PASS rate as a percentage, as Full Duplex
-Bench's "pause handling" does (see below). *Done:* golden PASS and FAIL
-cases; PASS rate per target in the bench.
+`scenarios/turn-taking/pause-in-turn.yaml`: no `agent.audio.started`
+between the user's audio starting and ending (`count` with a new
+`between` window; a latency check cannot see an answer that starts
+before the turn ends), plus `pause_response_latency_ms` with a budget
+that only catches no answer. The PASS rate is Full Duplex Bench's
+"pause handling". Not a golden: the mocks end a turn after 300 ms of
+silence and cut in by design; `TestTurnTaking` runs the default mock
+(FAIL on the cut-in check only) and `vad_silence=1500ms` (PASS) on both
+mock protocols. **Done 2026-12-04.**
 
 **B3 — Stopping for the wrong reason.** Fixtures `uh-huh.wav`,
 `mm-hm.wav` and a 300 ms cough-like noise burst. Scenario `backchannel`:

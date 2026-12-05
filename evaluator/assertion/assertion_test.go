@@ -39,6 +39,13 @@ func TestOracles(t *testing.T) {
 		ev(timeline.UserReply, 100, map[string]any{"id": "correct_time", "turn": 1}),
 		ev(timeline.UserReply, 200, map[string]any{"id": "confirm", "turn": 2}),
 	}
+	// The agent cuts in during a pause: its audio starts before the
+	// user's turn ends. The answer after the turn is outside the window.
+	cutIn := []timeline.Record{
+		ev(timeline.UserAudioStarted, 0, nil), ev(timeline.AgentAudioStarted, 1500, nil),
+		ev(timeline.UserAudioEnded, 3000, nil), ev(timeline.AgentAudioStarted, 3800, nil),
+	}
+	waited := []timeline.Record{cutIn[0], cutIn[2], cutIn[3]}
 	withErr := append(append([]timeline.Record{}, clean...), ev(timeline.Error, 950, map[string]any{"code": "boom", "message": "x"}))
 
 	cases := []struct {
@@ -59,6 +66,10 @@ func TestOracles(t *testing.T) {
 		{"count: {event: user.reply, eq: 1, attrs: {id: confirm, turn: 2}}", replies, result.PASS, ""},
 		{"count: {event: user.reply, eq: 1, attrs: {id: confirm, turn: 1}}", replies, result.FAIL, "user.reply{id=confirm,turn=1} occurred 0"},
 		{"event_exists: {event: user.reply, attrs: {id: bye}}", replies, result.FAIL, "occurred 0"},
+		{"count: {event: agent.audio.started, eq: 0, between: {from: user.audio.started, to: user.audio.ended}}", waited, result.PASS, ""},
+		{"count: {event: agent.audio.started, eq: 0, between: {from: user.audio.started, to: user.audio.ended}}", cutIn, result.FAIL, "agent.audio.started between user.audio.started and user.audio.ended occurred 1"},
+		{"count: {event: agent.audio.started, eq: 2, between: {from: user.audio.started, to: user.audio.ended}}", []timeline.Record{cutIn[0], cutIn[1], cutIn[3]}, result.PASS, ""}, // no to: open to the end
+		{"count: {event: agent.audio.started, eq: 0, between: {from: vad.eot, to: user.audio.ended}}", cutIn, result.PASS, ""},
 		{"event_order: {events: [vad.eot, agent.audio.started, agent.audio.stopped]}", clean, result.PASS, ""},
 		{"event_order: {events: [agent.audio.started, vad.eot]}", clean, result.FAIL, "did not occur after"},
 		{"event_order: {events: [tool.failed, vad.eot]}", clean, result.FAIL, "never occurred"},
@@ -79,6 +90,7 @@ func TestBuildErrors(t *testing.T) {
 		"count: {event: tool.requested}",
 		"event_order: {events: [vad.eot]}",
 		"event_order: {events: [vad.eot, vendor.thing]}",
+		"count: {event: agent.audio.started, eq: 0, between: {from: user.audio.started, to: vendor.thing}}",
 	} {
 		var d scenario.Oracle
 		if err := yaml.Unmarshal([]byte(doc), &d); err != nil {

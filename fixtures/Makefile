@@ -49,3 +49,13 @@ thanks-thats-all.wav:
 	say -v Samantha -o thanks-thats-all.aiff 'Thanks, that is all.'
 	$(FFMPEG) -y -loglevel error -i thanks-thats-all.aiff $(FMT) $@
 	rm -f thanks-thats-all.aiff
+
+# A turn with a 1 s pause in the middle, for pause-in-turn: an agent that
+# answers during the pause has cut the user off (design: benchmark B2).
+speech: pause-in-turn.wav
+pause-in-turn.wav:
+	say -v Samantha -o pause-a.aiff "I'd like to book a table"
+	say -v Samantha -o pause-b.aiff 'for four people at seven.'
+	$(FFMPEG) -y -loglevel error -i pause-a.aiff -f lavfi -t 1 -i "anullsrc=r=22050:cl=mono" -i pause-b.aiff \
+		-filter_complex "[0:a][1:a][2:a]concat=n=3:v=0:a=1" $(FMT) $@
+	rm -f pause-a.aiff pause-b.aiff

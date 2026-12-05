@@ -6,6 +6,10 @@
 //   - count: {event: tool.requested, eq: 1}       # eq | min | max
 //   - count: {event: user.reply, eq: 1, attrs: {id: correct_time}}
 //     (attrs restricts both to events whose attributes equal these)
+//   - count: {event: agent.audio.started, eq: 0,
+//     between: {from: user.audio.started, to: user.audio.ended}}
+//     (between counts only events stamped after the first from and before
+//     the first to that follows it; the agent did not cut the user off)
 //   - event_order: {events: [vad.eot, agent.audio.started]}
 package assertion
 
@@ -66,11 +70,46 @@ type countParams struct {
 	// Attrs restricts matching to events whose attributes equal these
 	// values (compared as text, so `turn: 2` matches an int or a string).
 	Attrs map[string]any `yaml:"attrs"`
+	// Between restricts matching to a window: after the first From event
+	// and before the first To event stamped after it (the end of the
+	// recording when there is none).
+	Between *window `yaml:"between"`
+}
+
+type window struct {
+	From string `yaml:"from"`
+	To   string `yaml:"to"`
+}
+
+// bounds returns the window in ns; ok is false when From never occurred.
+func (w *window) bounds(recs []timeline.Record) (from, to int64, ok bool) {
+	starts := timeline.Events(recs, w.From)
+	if len(starts) == 0 {
+		return 0, 0, false
+	}
+	from, to = starts[0].TNs, int64(1<<62)
+	for _, r := range timeline.Events(recs, w.To) {
+		if r.TNs > from {
+			to = r.TNs
+			break
+		}
+	}
+	return from, to, true
 }
 
 func (p countParams) matching(recs []timeline.Record) int {
+	lo, hi := int64(-1<<62), int64(1<<62)
+	if p.Between != nil {
+		var ok bool
+		if lo, hi, ok = p.Between.bounds(recs); !ok {
+			return 0
+		}
+	}
 	n := 0
 	for _, r := range timeline.Events(recs, p.Event) {
+		if r.TNs <= lo || r.TNs >= hi {
+			continue
+		}
 		ok := true
 		for k, want := range p.Attrs {
 			got, present := r.Attributes[k]
@@ -87,6 +126,13 @@ func (p countParams) matching(recs []timeline.Record) int {
 }
 
 func (p countParams) subject() string {
+	if p.Between != nil {
+		return p.attrSubject() + " between " + p.Between.From + " and " + p.Between.To
+	}
+	return p.attrSubject()
+}
+
+func (p countParams) attrSubject() string {
 	if len(p.Attrs) == 0 {
 		return p.Event
 	}
@@ -100,6 +146,18 @@ func (p countParams) subject() string {
 		kv = append(kv, fmt.Sprintf("%s=%v", k, p.Attrs[k]))
 	}
 	return p.Event + "{" + strings.Join(kv, ",") + "}"
+}
+
+func (p countParams) checkWindow() error {
+	if p.Between == nil {
+		return nil
+	}
+	for _, e := range []string{p.Between.From, p.Between.To} {
+		if !timeline.KnownEvents[e] {
+			return fmt.Errorf("between: %q is not a canonical event", e)
+		}
+	}
+	return nil
 }
 
 type count struct {
@@ -119,6 +177,9 @@ func newEventExists(decl scenario.Oracle) (oracle.Oracle, error) {
 		one := 1
 		p.Min = &one
 	}
+	if err := p.checkWindow(); err != nil {
+		return nil, err
+	}
 	return &count{kind: KindEventExists, p: p}, nil
 }
 
@@ -132,6 +193,9 @@ func newCount(decl scenario.Oracle) (oracle.Oracle, error) {
 	}
 	if p.Eq == nil && p.Min == nil && p.Max == nil {
 		return nil, fmt.Errorf("one of eq, min, max is required")
+	}
+	if err := p.checkWindow(); err != nil {
+		return nil, err
 	}
 	return &count{kind: KindCount, p: p}, nil
 }

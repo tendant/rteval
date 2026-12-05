@@ -348,3 +348,50 @@ func TestBridgeCatchesRegressions(t *testing.T) {
 		})
 	}
 }
+
+// Turn-taking scenarios (scenarios/turn-taking/) are not goldens: the
+// mocks end a turn after 300 ms of silence, so they cut the user off by
+// design. A mock that waits longer must PASS; the default must FAIL on
+// exactly the cut-in check.
+func TestTurnTaking(t *testing.T) {
+	base := mockBase(t)
+	r := newRunner(t)
+	const cutIn = "count(agent.audio.started between user.audio.started and user.audio.ended == 0)"
+	cases := []struct {
+		target, scenario, query string
+		want                    result.Outcome
+		failing                 string
+	}{
+		{"mock", "pause-in-turn", "?vad_silence=1500ms", result.PASS, ""},
+		{"mock", "pause-in-turn", "", result.FAIL, cutIn},
+		{"mock-zoom", "pause-in-turn", "&vad_silence=1500ms", result.PASS, ""},
+		{"mock-zoom", "pause-in-turn", "", result.FAIL, cutIn},
+	}
+	for _, c := range cases {
+		tgt := targets(base)[c.target]
+		tgt.Endpoint += c.query
+		sc, err := scenario.Load(filepath.Join("turn-taking", c.scenario+".yaml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(c.target+"/"+c.scenario+c.query, func(t *testing.T) {
+			res, err := r.Run(context.Background(), sc, tgt)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var failed []string
+			for _, o := range res.Oracles {
+				t.Logf("%-6s %s %v %s", o.Outcome, o.Name, o.Measured, o.Reason)
+				if o.Outcome == result.FAIL {
+					failed = append(failed, o.Name)
+				}
+			}
+			if res.Outcome != c.want {
+				t.Fatalf("got %s (%s), want %s", res.Outcome, res.Reason, c.want)
+			}
+			if c.failing != "" && (len(failed) != 1 || failed[0] != c.failing) {
+				t.Errorf("failed oracles %v, want only %s", failed, c.failing)
+			}
+		})
+	}
+}
