@@ -199,6 +199,31 @@ as archived says 1321 ms over n=9.
   slowest session, and end-of-turn detection took 2.1 s in the next
   (usually ~570 ms).
 
+### 2026-12-04 — Zoom barge-in and its playback queue (`barge-in-basic`)
+
+Five runs of `barge-in-basic` against `zoom-va` (`--repeat 5 --paid`,
+`playback: realtime`) with the queue instrumentation from a4508c5:
+`queued_ms` on `agent.audio.stopped` and `playback_queue_ms` samples at
+each delivery. Not archived (exploratory); barge-in latency p50 359 ms,
+range 280–379 ms, 1/5 PASS, in line with the 2026-11-03 bench.
+
+- **Zoom's ~300 ms holds for a client that flushes on
+  `speech_started`, and only for one.** At every barge-in stop, about
+  0.9 s of agent audio (865–994 ms) had arrived but not been played,
+  and the last frame heard had waited 564–646 ms since arrival. The
+  adapter drops that audio when `speech_started` arrives, as Zoom's
+  guide tells clients to. A client that does not would keep talking
+  ~1.2–1.3 s after the user starts, close to GPT-Live's 1.5 s: most of
+  Zoom's barge-in advantage is the client-side flush, not the service
+  stopping sooner.
+- **Zoom delivers replies in bursts.** Queued audio at each delivery:
+  median 5.7–6.4 s per session, up to 12.8 s; the second reply's last
+  frame waited 10.9–12.8 s between arrival and playback. Timing Zoom's
+  audio by arrival would misplace it by seconds, so `playback: realtime`
+  is required for this target.
+- GPT-Live's barge-in caveat above (no flush, arrival times unknown) can
+  now be checked: a run with playback records `queued_ms` at its stops.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
