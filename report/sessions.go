@@ -32,6 +32,11 @@ type Session struct {
 	Labels      []string
 	// Reason is the run's own reason (an ERROR's cause).
 	Reason string
+	// Billed audio the target reported (usage_audio_seconds), and the
+	// session's wall time.
+	BilledS float64
+	Billed  bool
+	Length  time.Duration
 }
 
 // LoadSessions reads the run directories behind aggs. A run directory is
@@ -65,7 +70,10 @@ func loadSession(dir string) (Session, error) {
 	if err != nil {
 		return Session{}, err
 	}
-	s := Session{Scenario: r.Scenario, Target: r.Target, Dir: dir, Outcome: r.Outcome, Oracles: r.Oracles, Reason: r.Reason}
+	s := Session{Scenario: r.Scenario, Target: r.Target, Dir: dir, Outcome: r.Outcome, Oracles: r.Oracles, Reason: r.Reason, Length: r.Duration}
+	if u, ok := r.Metrics["usage_audio_seconds"]; ok && u.Count > 0 {
+		s.Billed, s.BilledS = true, u.Max
+	}
 	f, err := os.Open(filepath.Join(dir, "timeline.jsonl"))
 	if err == nil {
 		s.Records, _ = timeline.ReadAll(f)

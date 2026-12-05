@@ -206,11 +206,15 @@ variants of `pause-in-turn` show whether noise makes the agent cut in.
 *Done:* per provider, the all-conditions capture rate and each
 condition's own rate.
 
-**B6 — Failures and cost in the report.** Per target: sessions that
-never answered (censored) and ERRORs as a rate, and billed audio per
-session minute from `usage_audio_seconds`. An ERROR stays a
-benchmark-invalidating event; a no-answer is a result. *Done:* both in
-the text and HTML bench reports.
+**B6 — Failures and cost in the report.** Per target, over every
+session: errors (runs that went wrong; they still invalidate a
+benchmark), no answer (an agent event a check waited for never came:
+censored, or `missing_to_event` in older runs; a result about the target),
+and billed audio from `usage_audio_seconds`, per session and, where run
+directories give session length, per minute of session. The text bench
+report prints it under the targets; the HTML report puts it at the top
+of Run health. No prices: billed audio times a provider's rate is the
+cost. **Done 2026-12-04.**
 
 **B7 — Full level.** `benchmarks/voice-agent-full.yaml` from B2–B5 plus
 `scenarios/real/conversation-correction.yaml` with `--judge`: after a

@@ -69,6 +69,7 @@ func WriteHTML(w io.Writer, in HTMLInput) error {
 		page.Sections = withSessions(page.Sections, in.Sessions, page.Scenarios, page.Targets)
 		page.Scorecard = scorecard(in.Sessions, page.Scenarios, page.Targets)
 		page.Health = health(in.Sessions)
+		page.Reliability = ReliabilityFromSessions(in.Sessions, page.Targets)
 	}
 	for _, a := range aggs {
 		for _, r := range a.Reasons {
@@ -93,8 +94,9 @@ type htmlPage struct {
 	Reasons                  []htmlReason
 	// With sessions: what each target did, and what went wrong with the
 	// runs, instead of the PASS/FAIL outcome grid and failure list.
-	Scorecard *htmlScorecard
-	Health    *htmlHealth
+	Scorecard   *htmlScorecard
+	Health      *htmlHealth
+	Reliability []Reliability
 }
 
 type htmlKV struct{ K, V string }

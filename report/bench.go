@@ -404,6 +404,12 @@ func WriteBench(w io.Writer, b *Bench) {
 		fmt.Fprintf(w, "%-*s  %-22s %s\n", tw, t.Name, probe, strings.Join(ms, " "))
 	}
 
+	var names []string
+	for _, t := range b.Targets {
+		names = append(names, t.Name)
+	}
+	writeReliability(w, ReliabilityFromAggregates(b.Aggregates, names))
+
 	outcomes := map[string]Aggregate{}
 	for _, a := range b.Aggregates {
 		outcomes[a.Scenario+"\x00"+a.Target] = a

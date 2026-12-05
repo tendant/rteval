@@ -108,6 +108,13 @@ footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 {{end}}</table></div>
 
 <h2>Run health</h2>
+{{if .Reliability}}
+<p class="note">Per target, over every session in this report. <b>Errors</b>: runs that went wrong (listed below; a benchmark with any is invalid). <b>No answer</b>: the agent never produced something a check waited for; a finding about the target, counted in the figures as a lower bound. <b>Billed audio</b>: what the target reported billing, per session and per minute of session, for estimating cost.</p>
+<div class="panel"><table>
+<tr><th>Target</th><th>Sessions</th><th>Errors</th><th>No answer</th><th>Billed audio</th></tr>
+{{range .Reliability}}<tr><td>{{.Target}}</td><td class="num">{{.Sessions}}</td><td>{{.ErrorText}}</td><td>{{.NoAnswerText}}</td><td>{{.BilledText}}</td></tr>
+{{end}}</table></div>
+{{end}}
 {{if .Health.Problems}}
 <p class="note">Runs that went wrong (an error, a dropped session, a stimulus that never happened). They measure nothing about the target and are not in the scorecard.</p>
 <div class="panel"><table>
