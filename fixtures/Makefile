@@ -88,3 +88,12 @@ yes-please.wav:
 	say -v Samantha -o yes-please.aiff 'Yes, please.'
 	$(FFMPEG) -y -loglevel error -i yes-please.aiff $(FMT) $@
 	rm -f yes-please.aiff
+
+# Spoken details for the hearing scenarios (benchmark B5): a name, a phone
+# number, a date and an amount, captured through a tool call in clean,
+# phone and noisy audio.
+speech: callback-request.wav
+callback-request.wav:
+	say -v Samantha -o callback-request.aiff 'Hi, this is Emily Carter. Please set up a callback to 4 1 5, 5 5 5, 0 1 8 7, on March 3rd, 2027, about my refund of 86 dollars and 40 cents.'
+	$(FFMPEG) -y -loglevel error -i callback-request.aiff $(FMT) $@
+	rm -f callback-request.aiff

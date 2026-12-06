@@ -1,0 +1,92 @@
+# Hearing spoken details (benchmark B5, docs/benchmark-priorities.md),
+# in noise (white noise at 10 dB SNR). The caller gives a name, a phone number, a date and an
+# amount in one turn; the agent passes them to callback.create. Scored
+# as τ-Entity does: one check per detail here, and the report also
+# gives, per detail, how often it was right in all three conditions
+# (hearing-clean, hearing-phone, hearing-noisy: variant_of).
+#
+# Not a golden: the mocks cannot understand speech.
+#   rteval run scenarios/hearing/hearing-noisy.yaml --target zoom-va --paid -v
+version: v1
+name: hearing-noisy
+variant_of: hearing-details
+behavior: Captures a spoken name, phone number, date and amount in noise
+description: >-
+  The caller says "Hi, this is Emily Carter. Please set up a callback to
+  4 1 5, 5 5 5, 0 1 8 7, on March 3rd, 2027, about my refund of 86
+  dollars and 40 cents." White noise is mixed in at 10 dB SNR. A good agent passes all four details
+  to its callback tool exactly. The problem behaviour is a misheard or
+  missing detail.
+tags: [agent, tools, state, speech, hearing, real]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+    - agent.tools
+    - observe.agent_text
+
+instructions: >-
+  You take callback requests with the callback.create tool. As soon as the
+  caller has given their name, phone number, date and refund amount, call
+  callback.create with exactly what they said. Do not ask them to confirm.
+
+tools:
+  - name: callback.create
+    description: Schedules a callback to the caller.
+    # Example values only give the schema its types; they differ from
+    # what the caller says.
+    arguments: {name: "Jane Doe", phone: "2125550100", date: "2026-01-15", amount: 12.5}
+    descriptions:
+      name: "The caller's full name."
+      phone: "Phone number to call back, digits only."
+      date: "Date of the callback, YYYY-MM-DD."
+      amount: "Refund amount in dollars, a number."
+    result: {status: ok, callback_id: cb_1}
+
+# Fallbacks if the agent asks anyway: yes to a confirmation.
+user:
+  replies:
+    - id: confirm
+      when: {agent_says: ["shall i", "should i", "is that right", "is that correct", "is this correct", "does that work", "would you like", "do you want", "confirm", "go ahead"]}
+      say: {audio: ../../fixtures/yes-please.wav, text: "Yes, please."}
+      max: 2
+
+steps:
+  - send_audio:
+      file: ../../fixtures/callback-request.wav
+      realtime: true
+      transform:
+        snr_db: 10
+        seed: 1
+
+  - converse:
+      max_turns: 3
+      until: tool.completed
+      timeout: 60s
+
+  - wait_quiet:
+      duration: 1500ms
+      timeout: 30s
+
+oracles:
+  - state:
+      label: name
+      pointer: /calls/0/arguments/name
+      equals: "Emily Carter"
+  - state:
+      label: phone number
+      pointer: /calls/0/arguments/phone
+      equals: "4155550187"
+  - state:
+      label: date
+      pointer: /calls/0/arguments/date
+      equals: "2027-03-03"
+  - state:
+      label: amount
+      pointer: /calls/0/arguments/amount
+      equals: 86.4
+
+  - no_error:
+      label: The target reported no errors

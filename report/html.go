@@ -68,6 +68,7 @@ func WriteHTML(w io.Writer, in HTMLInput) error {
 	if len(in.Sessions) > 0 {
 		page.Sections = withSessions(page.Sections, in.Sessions, page.Scenarios, page.Targets)
 		page.Scorecard = scorecard(in.Sessions, page.Scenarios, page.Targets)
+		page.Conditions = conditions(in.Sessions, page.Scenarios, page.Targets)
 		page.Health = health(in.Sessions)
 		page.Reliability = ReliabilityFromSessions(in.Sessions, page.Targets)
 	}
@@ -97,6 +98,7 @@ type htmlPage struct {
 	Scorecard   *htmlScorecard
 	Health      *htmlHealth
 	Reliability []Reliability
+	Conditions  []htmlConditions
 }
 
 type htmlKV struct{ K, V string }

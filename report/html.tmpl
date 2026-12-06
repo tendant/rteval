@@ -107,6 +107,17 @@ footer { margin-top: 48px; color: var(--muted); font-size: 12px; }
 {{range .Scorecard.Rows}}<tr><td style="white-space:normal">{{if .Behavior}}{{.Behavior}}<div class="mono muted small">{{.Scenario}}</div>{{else}}<span class="mono">{{.Scenario}}</span>{{end}}</td>{{range .Cells}}<td><span class="badge {{.Class}}">{{.Text}}</span>{{if .Metric}}<div class="small">{{.Metric}}</div>{{end}}{{if .Note}}<div class="muted small mono">{{.Note}}</div>{{end}}</td>{{end}}</tr>
 {{end}}</table></div>
 
+{{if .Conditions}}
+<h2>Across conditions</h2>
+<p class="note">The same task in different audio (clean, a phone line, noise). Each check's rate in each condition, then <b>all</b>: in how many sessions it held in every condition, pairing sessions by run order. That is how τ-Entity scores a detail: heard only if heard in all conditions.</p>
+{{range .Conditions}}{{$g := .}}<div class="panel"><h3 class="mono">{{.Group}}</h3><table>
+<tr><th></th>{{range .Targets}}<th colspan="{{$g.Span}}" style="text-align:center">{{.}}</th>{{end}}</tr>
+<tr><th>Check</th>{{range .Targets}}{{range $g.Header}}<th class="small">{{.}}</th>{{end}}{{end}}</tr>
+{{range .Rows}}<tr><td style="white-space:normal">{{.Check}}</td>{{range .Cells}}<td>{{if .Text}}<span class="badge {{.Class}}">{{.Text}}</span>{{else}}<span class="muted">–</span>{{end}}</td>{{end}}</tr>
+{{end}}</table></div>
+{{end}}
+{{end}}
+
 <h2>Run health</h2>
 {{if .Reliability}}
 <p class="note">Per target, over every session in this report. <b>Errors</b>: runs that went wrong (listed below; a benchmark with any is invalid). <b>No answer</b>: the agent never produced something a check waited for; a finding about the target, counted in the figures as a lower bound. <b>Billed audio</b>: what the target reported billing, per session and per minute of session, for estimating cost.</p>

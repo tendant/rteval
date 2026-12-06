@@ -1,0 +1,27 @@
+# Hearing in clean, phone and noisy audio (benchmark B5,
+# docs/benchmark-priorities.md). The hearing scenarios capture spoken
+# details through a tool call; the report scores each detail per
+# condition and in all three together, as τ-Entity does. The
+# pause-in-turn variants show whether noise or a phone line makes the
+# agent cut in. Targets without tools (GPT-Live until B4b) SKIP the
+# hearing scenarios.
+#
+#   bin/rteval bench benchmarks/voice-agent-hearing.yaml --targets zoom-va,openai-live --paid
+version: v1
+name: voice-agent-hearing
+scenarios:
+  - ../scenarios/hearing/hearing-clean.yaml
+  - ../scenarios/hearing/hearing-phone.yaml
+  - ../scenarios/hearing/hearing-noisy.yaml
+  - ../scenarios/turn-taking/pause-in-turn.yaml
+  - ../scenarios/turn-taking/pause-in-turn-phone.yaml
+  - ../scenarios/turn-taking/pause-in-turn-noisy.yaml
+repeat: 10
+warmup: 0
+order: interleaved
+seed: 7
+min_effect: 20ms
+measure:
+  output_vad: 0.01
+  silence_gap: 200ms
+  playback: realtime

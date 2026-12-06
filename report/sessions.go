@@ -30,6 +30,8 @@ type Session struct {
 	Description string
 	Behavior    string
 	Labels      []string
+	// VariantOf is the scenario this one is a condition of (variant_of).
+	VariantOf string
 	// Reason is the run's own reason (an ERROR's cause).
 	Reason string
 	// Billed audio the target reported (usage_audio_seconds), and the
@@ -83,6 +85,7 @@ func loadSession(dir string) (Session, error) {
 		Scenario struct {
 			Description string `json:"description"`
 			Behavior    string `json:"behavior"`
+			VariantOf   string `json:"variant_of"`
 			Path        string `json:"path"`
 			Oracles     []struct {
 				Params map[string]any `json:"params"`
@@ -92,6 +95,7 @@ func loadSession(dir string) (Session, error) {
 	if b, err := os.ReadFile(filepath.Join(dir, "run.json")); err == nil && json.Unmarshal(b, &run) == nil {
 		s.Description = run.Scenario.Description
 		s.Behavior = run.Scenario.Behavior
+		s.VariantOf = run.Scenario.VariantOf
 		for _, o := range run.Scenario.Oracles {
 			l, _ := o.Params["label"].(string)
 			s.Labels = append(s.Labels, l)

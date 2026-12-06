@@ -26,7 +26,11 @@ type Scenario struct {
 	// what it tests and what the good and the problem behaviour look
 	// like. Reports show both. Each oracle may also carry a `label:`
 	// parameter, its expectation in plain words.
-	Behavior    string                 `yaml:"behavior,omitempty" json:"behavior,omitempty"`
+	Behavior string `yaml:"behavior,omitempty" json:"behavior,omitempty"`
+	// VariantOf names the scenario this one is a condition of (the same
+	// task in phone or noisy audio): the report scores the variants
+	// together, a check counting only when it held in all of them.
+	VariantOf   string                 `yaml:"variant_of,omitempty" json:"variant_of,omitempty"`
 	Description string                 `yaml:"description,omitempty" json:"description,omitempty"`
 	Tags        []string               `yaml:"tags,omitempty" json:"tags,omitempty"`
 	Requires    capability.Requirement `yaml:"requires" json:"requires"`
