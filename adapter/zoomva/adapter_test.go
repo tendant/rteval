@@ -361,7 +361,7 @@ func TestToolWireName(t *testing.T) {
 	if d.Description != "Books." || d.Parameters["properties"].(map[string]any)["time"].(map[string]any)["description"] != "24-hour HH:MM" {
 		t.Errorf("descriptions not sent: %+v", d)
 	}
-	if got := wireName("a-b_C9"); got != "a-b_C9" {
+	if got := session.FunctionName("a-b_C9"); got != "a-b_C9" {
 		t.Errorf("valid name changed: %q", got)
 	}
 }

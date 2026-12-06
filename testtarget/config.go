@@ -29,6 +29,9 @@ type Config struct {
 	// cough) are ignored, the response plays on and no new turn starts.
 	// Zero yields to any speech (the default, and a backchannel FAIL).
 	MinBargeIn time.Duration
+	// Delegate makes the GPT-Live imitation delegate before each answer
+	// (session.delegation.created) and wait for the client's commentary.
+	Delegate bool
 	// FrameInterval paces agent audio output.
 	FrameInterval time.Duration
 	// ToneHz is the frequency of the synthesised agent audio.
@@ -117,6 +120,13 @@ func (c Config) FromQuery(q url.Values) (Config, error) {
 		default:
 			return c, fmt.Errorf("tool_mode: unknown %q (call|retry|confirm|none)", v)
 		}
+	}
+	if v := q.Get("delegate"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return c, fmt.Errorf("delegate: %w", err)
+		}
+		c.Delegate = b
 	}
 	if v := q.Get("ignore_corrections"); v != "" {
 		b, err := strconv.ParseBool(v)

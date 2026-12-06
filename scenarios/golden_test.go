@@ -433,3 +433,40 @@ func logTimeline(t *testing.T, dir string) {
 		}
 	}
 }
+
+// TestDelegation runs the tool golden against the GPT-Live imitation in
+// delegation mode, with the runner as its backend (benchmark B4b): the
+// mock delegates with no name or arguments, the backend (the mock chat
+// endpoint) calls calendar.create, and the call is scored and kept in the
+// final state as a direct agent's would be.
+func TestDelegation(t *testing.T) {
+	base := mockBase(t)
+	httpBase := "http" + strings.TrimPrefix(base, "ws")
+	tgt := target.Config{Name: "mock-live-tools", Adapter: openailive.Name, Endpoint: base + "/live?delegate=true",
+		Config: map[string]string{"audio_rate": "16000", "backend_url": httpBase + "/backend"}}
+	sc, err := scenario.Load("golden/tool-success.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := newRunner(t).Run(context.Background(), sc, tgt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range res.Oracles {
+		t.Logf("%-6s %s %v %s", o.Outcome, o.Name, o.Measured, o.Reason)
+	}
+	if res.Outcome != result.PASS {
+		logTimeline(t, res.RunDir)
+		t.Fatalf("got %s (%s), want PASS", res.Outcome, res.Reason)
+	}
+	log, err := os.ReadFile(filepath.Join(res.RunDir, "backend.jsonl"))
+	if err != nil || !strings.Contains(string(log), "calendar_create") {
+		t.Errorf("backend log: %v %.300s", err, log)
+	}
+
+	// Without a backend the target offers no tools: the scenario SKIPs.
+	tgt.Config = map[string]string{"audio_rate": "16000"}
+	if res, _ := newRunner(t).Run(context.Background(), sc, tgt); res.Outcome != result.SKIP {
+		t.Errorf("no backend: got %s, want SKIP", res.Outcome)
+	}
+}

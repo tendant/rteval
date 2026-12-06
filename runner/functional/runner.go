@@ -214,7 +214,16 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	obs := newObserver(rec, sid, gap, vad, capture)
 	obs.play = play
 	world := &world{rec: rec, sess: sess, sid: sid, tools: sc.Tools}
-	obs.onToolCall = func(call *stream.ToolCall) { world.answer(ctx, call) }
+	// A delegating agent's requests go to the backend, when the target
+	// names one; any other call is answered by the world directly.
+	bk := newBackend(tgt, sc, world, rec, sid, sess, filepath.Join(dir.Path, "backend.jsonl"))
+	obs.onToolCall = func(call *stream.ToolCall) {
+		if bk != nil && call.Name == DelegationTool {
+			bk.delegate(ctx, call)
+			return
+		}
+		world.answer(ctx, call)
+	}
 	obsCtx, obsCancel := context.WithCancel(ctx)
 	go obs.run(obsCtx, sess)
 
@@ -330,6 +339,21 @@ func (w *world) writeState(path string) error {
 }
 
 func (w *world) answer(ctx context.Context, call *stream.ToolCall) {
+	res, opts, ok := w.run(ctx, call)
+	if !ok {
+		return
+	}
+	if err := w.sess.Send(ctx, res); err != nil {
+		w.rec.Event(timeline.ToolFailed, append(opts, timeline.WithAttr("error", "send: "+err.Error()))...)
+		return
+	}
+	w.finish(res, opts)
+}
+
+// run executes a call against the scenario's declared tools: it records
+// tool.started and the call (for the final state), waits out any delay
+// and returns the result. ok is false if ctx ended meanwhile.
+func (w *world) run(ctx context.Context, call *stream.ToolCall) (res *stream.ToolResult, opts []timeline.Option, ok bool) {
 	var decl *scenario.Tool
 	for i := range w.tools {
 		if w.tools[i].Name == call.Name {
@@ -341,9 +365,9 @@ func (w *world) answer(ctx context.Context, call *stream.ToolCall) {
 		w.calls = append(w.calls, map[string]any{"name": call.Name, "arguments": call.Arguments})
 		w.mu.Unlock()
 	}
-	opts := []timeline.Option{timeline.WithSession(w.sid), timeline.WithAttr("name", call.Name), timeline.WithAttr("id", call.ID)}
+	opts = []timeline.Option{timeline.WithSession(w.sid), timeline.WithAttr("name", call.Name), timeline.WithAttr("id", call.ID)}
 	w.rec.Event(timeline.ToolStarted, opts...)
-	res := &stream.ToolResult{ID: call.ID, Name: call.Name}
+	res = &stream.ToolResult{ID: call.ID, Name: call.Name}
 	switch {
 	case decl == nil:
 		res.Error = "unknown tool " + call.Name
@@ -359,13 +383,14 @@ func (w *world) answer(ctx context.Context, call *stream.ToolCall) {
 		select {
 		case <-time.After(decl.Delay.D()):
 		case <-ctx.Done():
-			return
+			return nil, nil, false
 		}
 	}
-	if err := w.sess.Send(ctx, res); err != nil {
-		w.rec.Event(timeline.ToolFailed, append(opts, timeline.WithAttr("error", "send: "+err.Error()))...)
-		return
-	}
+	return res, opts, true
+}
+
+// finish records how a call ended.
+func (w *world) finish(res *stream.ToolResult, opts []timeline.Option) {
 	if res.Error != "" {
 		w.rec.Event(timeline.ToolFailed, append(opts, timeline.WithAttr("error", res.Error))...)
 		return

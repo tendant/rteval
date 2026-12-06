@@ -51,8 +51,8 @@ func (Adapter) Name() string { return Name }
 
 // Capabilities implements session.Adapter. Absent on purpose: text.input
 // (no text-turn event on the primary WebSocket), observe.vad and
-// observe.response (the protocol has no such events), agent.tools (tool
-// delegation is out of scope for V0).
+// observe.response (the protocol has no such events), and agent.tools:
+// GPT-Live does not call tools, it delegates (CapabilitiesFor).
 func (Adapter) Capabilities() capability.Set {
 	return capability.NewSet(
 		capability.AudioInput, capability.AudioOutput,
@@ -61,6 +61,17 @@ func (Adapter) Capabilities() capability.Set {
 		capability.ObserveAgentText,
 		capability.TransportWebSocket,
 	)
+}
+
+// CapabilitiesFor implements session.TargetCapabilities: a target with a
+// backend_url takes tools, through delegation to the backend the runner
+// plays (runner/functional/backend.go).
+func (a Adapter) CapabilitiesFor(cfg target.Config) capability.Set {
+	caps := a.Capabilities()
+	if cfg.Config["backend_url"] != "" {
+		caps = capability.NewSet(append(caps.Sorted(), capability.AgentTools)...)
+	}
+	return caps
 }
 
 // Open implements session.Adapter.

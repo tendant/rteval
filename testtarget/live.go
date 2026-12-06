@@ -126,6 +126,10 @@ func (s *liveSession) run(ctx context.Context) {
 	}
 	s.engine = NewEngine(s.cfg, s.format, s)
 	defer s.engine.Close()
+	if s.cfg.Delegate {
+		// Delegation as the engine's one tool: it waits for the answer.
+		s.engine.SetTools([]ToolDecl{{Name: "delegation"}})
+	}
 	s.send(wire.Event{Type: wire.SessionStarted, EventID: s.nextEventID(), ClientEventID: start.EventID, Session: &resolved})
 
 	if s.cfg.ErrorAfter > 0 {
@@ -164,6 +168,16 @@ func (s *liveSession) run(ctx context.Context) {
 			s.audioSeconds += s.format.Duration(len(pcm)).Seconds()
 			s.mu.Unlock()
 			s.engine.Audio(pcm)
+		case wire.CommentaryAppend, wire.ThinkingAppend:
+			// A delegation's answer: the agent goes on.
+			if ev.DelegationID != nil {
+				s.engine.ToolResult(*ev.DelegationID)
+			}
+			ack := "session.commentary.appended"
+			if ev.Type == wire.ThinkingAppend {
+				ack = "session.thinking.appended"
+			}
+			s.send(wire.Event{Type: ack, EventID: s.nextEventID(), ClientEventID: ev.EventID})
 		case wire.InstructionsAppend:
 			s.send(wire.Event{Type: "session.instructions.appended", EventID: s.nextEventID(), ClientEventID: ev.EventID})
 		case wire.InputAudioMute:
@@ -244,7 +258,12 @@ func (s *liveSession) Audio(pcm []byte) {
 
 func (s *liveSession) AudioEnd() {} // no such event on the primary WebSocket
 
-func (s *liveSession) ToolCall(string, string, map[string]any) {} // delegation is not imitated
+// ToolCall is a delegation (with delegate=1): GPT-Live says only that it
+// wants backend work, not which.
+func (s *liveSession) ToolCall(id, _ string, _ map[string]any) {
+	s.send(wire.Event{Type: wire.DelegationCreated, EventID: s.nextEventID(),
+		Delegation: &wire.Delegation{Type: "client", ID: id, Target: "client"}})
+}
 
 func (s *liveSession) Transcript(text string) {
 	now := time.Now()

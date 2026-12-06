@@ -101,6 +101,7 @@ func Handler(cfg Config, logf func(string, ...any)) http.Handler {
 	mux.Handle("/tts", TTSServer{})
 	mux.Handle("/translate", TranslateServer{})
 	mux.Handle("/judge", &JudgeServer{})
+	mux.Handle("/backend", BackendServer{})
 	mux.Handle("/live", &LiveServer{Config: cfg, Logf: logf})
 	mux.Handle("/zoom", &ZoomServer{Config: cfg, Logf: logf, World: srv.World})
 	mux.Handle("/", srv)

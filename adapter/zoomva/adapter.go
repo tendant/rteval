@@ -49,7 +49,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -252,47 +251,10 @@ func receive(ctx context.Context, conn *websocket.Conn) (wire.Event, error) {
 	return wire.Decode(f.Data)
 }
 
-// toolDef turns a scenario tool into a function definition. Scenarios
-// declare example arguments, not a schema, so the schema is inferred from
-// them.
+// toolDef turns a scenario tool into a Zoom function definition.
 func toolDef(t session.ToolDecl) wire.Tool {
-	props := map[string]any{}
-	names := make([]string, 0, len(t.Arguments))
-	for k, v := range t.Arguments {
-		typ := "string"
-		switch v.(type) {
-		case float64, float32, int, int64:
-			typ = "number"
-		case bool:
-			typ = "boolean"
-		}
-		// The example doubles as a hint to the model (and is what the
-		// in-repo imitation calls the tool with).
-		props[k] = map[string]any{"type": typ, "examples": []any{v}}
-		if d := t.Descriptions[k]; d != "" {
-			props[k].(map[string]any)["description"] = d
-		}
-		names = append(names, k)
-	}
-	sort.Strings(names)
-	desc := t.Description
-	if desc == "" {
-		desc = "Tool " + t.Name + " offered by the test scenario."
-	}
-	return wire.Tool{Type: "function", Name: wireName(t.Name), Description: desc,
-		Parameters: map[string]any{"type": "object", "properties": props, "required": names}}
-}
-
-// wireName makes a scenario tool name a valid function identifier
-// (letters, digits, _ and -; Zoom refuses "calendar.create"): other
-// characters become _. Tool calls are mapped back to the scenario name.
-func wireName(name string) string {
-	return strings.Map(func(r rune) rune {
-		if r == '_' || r == '-' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
-			return r
-		}
-		return '_'
-	}, name)
+	return wire.Tool{Type: "function", Name: session.FunctionName(t.Name), Description: session.FunctionDescription(t),
+		Parameters: session.FunctionParameters(t)}
 }
 
 func describe(e *wire.ErrorBody) string {

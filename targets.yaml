@@ -91,6 +91,16 @@ targets:
       api_key: mock
       audio_rate: "16000"
 
+  # GPT-Live imitation that delegates before each answer, with the mock
+  # chat endpoint as the backend the runner plays (benchmark B4b).
+  mock-live-tools:
+    adapter: openai-live
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}live?delegate=true
+    config:
+      audio_rate: "16000"
+      backend_url: ${RTEVAL_MOCK_HTTP:-http://127.0.0.1:9000/}backend
+
   # Full-duplex variant streaming silence continuously; needs output VAD.
   mock-live-duplex:
     adapter: openai-live
@@ -188,6 +198,30 @@ targets:
       # Keep answers self-contained: in client-delegation mode a lookup
       # question makes the model say "let me check" and stop.
       instructions: "You are a test agent. Answer from your own knowledge in one or two short sentences. Never delegate and never say you will check something."
+
+  # GPT-Live with tools (benchmark B4b): it delegates to a backend the
+  # runner plays, an LLM given the scenario's policy and tools and the
+  # conversation as GPT-Live heard it. Allowed to delegate, unlike
+  # openai-live; for task and hearing scenarios, not latency.
+  openai-live-tools:
+    adapter: openai-live
+    transport: websocket
+    paid: true
+    endpoint: wss://api.openai.com/v1/live/sessions
+    config:
+      api_key: ${OPENAI_API_KEY}
+      model: ${OPENAI_LIVE_MODEL:-gpt-live-1}
+      voice: ${OPENAI_LIVE_VOICE:-marin}
+      audio_rate: "16000"
+      # GPT-Live streams silence between replies; gate on energy.
+      output_vad_threshold: "0.01"
+      # It pauses 300-700 ms between sentences (results, 2026-11-02): a
+      # converse turn ends only after 1.5 s of quiet.
+      turn_quiet: 1500ms
+      instructions: "You are a test agent. Answer in one or two short sentences. Hand anything that needs a tool or an action to your backend, and wait for its answer."
+      backend_url: https://api.openai.com/v1/chat/completions
+      backend_model: ${OPENAI_BACKEND_MODEL:-gpt-4o-mini}
+      backend_api_key: ${OPENAI_API_KEY}
 
   # Zoom Voice Agent. Needs ZOOM_API_KEY (an AI Services API key or JWT
   # from Platform Studio > Credentials) and --paid; never run by CI.
