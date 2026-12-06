@@ -201,7 +201,8 @@ Rules the parser enforces: no endpoints, keys, model or voice names, and
 only canonical event names (`agent.audio.started`, never a vendor's
 `response.audio.delta`). Steps: `send_audio`, `send_text`, `commit`,
 `wait_for`, `wait_quiet`, `sleep`. Optional blocks: `transform` on a
-send_audio (resample, `g711u`, `snr_db`), top-level `faults` (network
+send_audio (resample, `g711u`, `snr_db`, and `noise_tail` to keep the
+noise going after the speech), top-level `faults` (network
 latency/jitter, client disconnect/slow reader) and `tools` (what the
 runner offers and answers).
 

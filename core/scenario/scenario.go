@@ -234,6 +234,10 @@ type Transform struct {
 	SNRDB *float64 `yaml:"snr_db,omitempty" json:"snr_db,omitempty"`
 	// Seed makes the noise deterministic (default 1).
 	Seed int64 `yaml:"seed,omitempty" json:"seed,omitempty"`
+	// NoiseTail keeps the noise going this long after the fixture ends
+	// (needs snr_db): real background noise does not stop when the user
+	// does. user.audio.ended still marks the end of the speech.
+	NoiseTail Duration `yaml:"noise_tail,omitempty" json:"noise_tail,omitempty"`
 }
 
 // KnownCodecs lists the codec round trips the runner can perform.
@@ -248,6 +252,9 @@ func (t *Transform) validate() error {
 	}
 	if t.SNRDB != nil && (*t.SNRDB < -20 || *t.SNRDB > 60) {
 		return fmt.Errorf("transform.snr_db must be within [-20, 60]")
+	}
+	if t.NoiseTail.D() > 0 && t.SNRDB == nil {
+		return fmt.Errorf("transform.noise_tail needs snr_db")
 	}
 	if t.SampleRate == 0 && t.Codec == "" && t.SNRDB == nil {
 		return fmt.Errorf("transform has no effect")

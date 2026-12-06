@@ -24,6 +24,18 @@ type Transform struct {
 	SNRDB *float64 `yaml:"snr_db,omitempty" json:"snr_db,omitempty"`
 	// Seed makes the noise deterministic (default 1).
 	Seed int64 `yaml:"seed,omitempty" json:"seed,omitempty"`
+	// NoiseTail extends the noise this long past the fixture, at the
+	// level the speech set, so background noise does not stop when the
+	// user does. Apply appends it; TailBytes says how much it is.
+	NoiseTail time.Duration `yaml:"noise_tail,omitempty" json:"noise_tail,omitempty"`
+}
+
+// TailBytes is the length of the noise tail Apply appended, in f.
+func (t Transform) TailBytes(f Format) int {
+	if t.SNRDB == nil || t.NoiseTail <= 0 {
+		return 0
+	}
+	return f.FrameBytes(t.NoiseTail)
 }
 
 // IsZero reports whether the transform does nothing.
@@ -40,6 +52,9 @@ func (t Transform) String() string {
 	}
 	if t.SNRDB != nil {
 		fmt.Fprintf(&b, "snr_db=%g ", *t.SNRDB)
+	}
+	if t.NoiseTail > 0 {
+		fmt.Fprintf(&b, "noise_tail=%s ", t.NoiseTail)
 	}
 	return string(bytes.TrimSpace(b.Bytes()))
 }
@@ -91,7 +106,11 @@ func (t Transform) Apply(ctx context.Context, f Format, pcm []byte) (Format, []b
 		if seed == 0 {
 			seed = 1
 		}
-		pcm = MixNoise(pcm, *t.SNRDB, seed)
+		sig := RMS(pcm) // the speech sets the level, not the tail's silence
+		if n := t.TailBytes(f); n > 0 {
+			pcm = append(append([]byte(nil), pcm...), make([]byte, n)...)
+		}
+		pcm = mixNoiseAt(pcm, sig, *t.SNRDB, seed)
 	}
 	return f, pcm, nil
 }
@@ -119,7 +138,11 @@ func Resample(ctx context.Context, f Format, pcm []byte, rate int) ([]byte, erro
 // MixNoise adds white noise so that signal power / noise power = snrDB,
 // using the signal's own RMS as reference. Deterministic for a seed.
 func MixNoise(pcm []byte, snrDB float64, seed int64) []byte {
-	sig := RMS(pcm)
+	return mixNoiseAt(pcm, RMS(pcm), snrDB, seed)
+}
+
+// mixNoiseAt mixes noise at snrDB below a signal of RMS sig.
+func mixNoiseAt(pcm []byte, sig, snrDB float64, seed int64) []byte {
 	if sig == 0 {
 		return pcm
 	}

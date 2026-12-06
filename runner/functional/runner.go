@@ -221,6 +221,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	ex := &executor{rec: rec, sess: sess, sid: sid, dir: dir, opts: opts, obs: obs, base: filepath.Dir(sc.Path), cursor: rec.Len(),
 		caps: session.CapabilitiesOf(ad, tgt), user: sc.User, turnQuiet: turnQuiet}
 	stepErr := ex.runSteps(ctx, sc)
+	ex.stopTail()
 
 	// Let the agent finish or go quiet so agent.audio.stopped is observed.
 	ex.settle(ctx)
@@ -406,14 +407,16 @@ func faultSpec(sc *scenario.Scenario) *fault.Spec {
 }
 
 type executor struct {
-	rec  *timeline.Recorder
-	sess session.Session
-	sid  string
-	dir  *artifact.Dir
-	opts Options
-	obs  *observer
-	base string
-	nAud int
+	// tailStop stops a noise tail being sent (sendTail).
+	tailStop func()
+	rec      *timeline.Recorder
+	sess     session.Session
+	sid      string
+	dir      *artifact.Dir
+	opts     Options
+	obs      *observer
+	base     string
+	nAud     int
 	// caps are the target's capabilities; the converse step uses them to
 	// choose between a reply's audio and text forms.
 	caps capability.Set
@@ -497,6 +500,7 @@ func (e *executor) sendText(ctx context.Context, text string) error {
 // It records user.audio.started/ended and a scheduler_lag_ms sample per
 // frame (design §25).
 func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error {
+	e.stopTail()
 	path := sa.File
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(e.base, path)
@@ -507,7 +511,7 @@ func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error 
 	}
 	var transform media.Transform
 	if sa.Transform != nil {
-		transform = media.Transform{SampleRate: sa.Transform.SampleRate, Codec: sa.Transform.Codec, SNRDB: sa.Transform.SNRDB, Seed: sa.Transform.Seed}
+		transform = media.Transform{SampleRate: sa.Transform.SampleRate, Codec: sa.Transform.Codec, SNRDB: sa.Transform.SNRDB, Seed: sa.Transform.Seed, NoiseTail: sa.Transform.NoiseTail.D()}
 		if format, pcm, err = transform.Apply(ctx, format, pcm); err != nil {
 			return fmt.Errorf("transform %s: %w", transform, err) // infrastructure (e.g. no ffmpeg): ERROR
 		}
@@ -522,6 +526,9 @@ func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error 
 	if sa.Frame > 0 {
 		frameDur = sa.Frame.D()
 	}
+	// A noise tail is sent after user.audio.ended, in the background.
+	tail := pcm[len(pcm)-transform.TailBytes(format):]
+	pcm = pcm[:len(pcm)-len(tail)]
 	frames := media.Frames(format, pcm, frameDur)
 	start := time.Now()
 	opts := []timeline.Option{timeline.WithSession(e.sid),
@@ -561,7 +568,42 @@ func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error 
 		}
 	}
 	e.rec.Event(timeline.UserAudioEnded, timeline.WithSession(e.sid))
+	if len(tail) > 0 && sa.Realtime {
+		e.sendTail(ctx, format, media.Frames(format, tail, frameDur), frameDur)
+	}
 	return nil
+}
+
+// sendTail keeps sending a noise tail in real time while later steps
+// run. The next audio input or the end of the steps stops it.
+func (e *executor) sendTail(ctx context.Context, format media.Format, frames [][]byte, frameDur time.Duration) {
+	ctx, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	e.tailStop = func() { cancel(); <-done }
+	go func() {
+		defer close(done)
+		start := time.Now()
+		for i, fr := range frames {
+			select {
+			case <-time.After(time.Until(start.Add(time.Duration(i) * frameDur))):
+			case <-ctx.Done():
+				return
+			}
+			item := &stream.Audio{Codec: stream.CodecPCM16, SampleRate: format.SampleRate, Channels: format.Channels,
+				Payload: fr, Duration: format.Duration(len(fr))}
+			if e.sess.Send(ctx, item) != nil {
+				return
+			}
+		}
+	}()
+}
+
+// stopTail stops a noise tail still being sent, if any.
+func (e *executor) stopTail() {
+	if e.tailStop != nil {
+		e.tailStop()
+		e.tailStop = nil
+	}
 }
 
 // waitFor blocks until Count occurrences of the event are recorded at or

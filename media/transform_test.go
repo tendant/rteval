@@ -83,3 +83,25 @@ func TestApplyWithFFmpeg(t *testing.T) {
 		t.Errorf("g711u at 16k: %v %+v %d", err, f2, len(out2))
 	}
 }
+
+// The noise tail continues past the fixture at the level the speech set.
+func TestNoiseTail(t *testing.T) {
+	tone := Tone(Default, 300, 0.5, 500*time.Millisecond)
+	snr := 10.0
+	tr := Transform{SNRDB: &snr, NoiseTail: 1 * time.Second}
+	f, out, err := tr.Apply(context.Background(), Default, tone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := tr.TailBytes(f)
+	if n != Default.FrameBytes(time.Second) || len(out) != len(tone)+n {
+		t.Fatalf("tail %d, out %d", n, len(out))
+	}
+	want := RMS(tone) / math.Pow(10, snr/20)
+	if got := RMS(out[len(tone):]); got < want*0.9 || got > want*1.1 {
+		t.Errorf("tail rms %f, want ~%f", got, want)
+	}
+	if (Transform{NoiseTail: time.Second}).TailBytes(Default) != 0 {
+		t.Error("no tail without noise")
+	}
+}

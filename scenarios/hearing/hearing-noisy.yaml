@@ -60,6 +60,10 @@ steps:
       transform:
         snr_db: 10
         seed: 1
+        # The noise goes on after the user stops, as background noise
+        # does: without it the noise filled the pause and ended exactly
+        # with the user, a cue no real caller gives (2026-12-06).
+        noise_tail: 5s
 
   - converse:
       max_turns: 3
