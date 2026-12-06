@@ -251,6 +251,30 @@ does. Not archived.
   agent words ~1.2 s after the user stops, in line with
   `voice-agent-latency`.
 
+### 2026-12-06 — Hearing and pause handling across audio conditions (`voice-agent-hearing`, B5)
+
+`voice-agent-hearing` (10 sessions per scenario; Zoom 60, GPT-Live 30,
+no errors), then `pause-in-turn-noisy` rerun with `noise_tail` (c5245a2).
+Not archived. GPT-Live has no tools until B4b, so it skipped hearing.
+
+- **Zoom heard every detail in every condition**: name, phone number,
+  date and amount 10/10 in clean, G.711 and 10 dB white noise, 10/10 in
+  all three. The test is too easy to separate providers: one clear TTS
+  voice, steady white noise, a clean codec. Harder: 0–5 dB, babble
+  noise, spelled names, emails, confusable amounts ("fifteen"/"fifty").
+- **Both cut in on a 1 s pause in most sessions, in all conditions.**
+  Waited through it: Zoom 2/10 clean, 1/10 phone, 4/10 noisy; GPT-Live
+  0/10, 0/10, 3/10. At 10 sessions noisy is not distinguishable from
+  clean. The earlier Zoom 3/3 (2026-12-04) was a small sample. Cutting
+  in, Zoom answers the first half ("I cannot book tables…"); GPT-Live
+  asks for details, once echoing the second half back.
+- **Noise must outlast the user.** Mixed into the fixture only, noise
+  filled the pause and stopped when the user did: GPT-Live then
+  "waited" 7/10. With the noise continuing (`noise_tail`), 3/10.
+- Response after the paused turn: Zoom ~1.39 s, GPT-Live ~1.30 s
+  (medians, not distinguishable). GPT-Live never answered in 2 of its
+  30 sessions in the first bench.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |

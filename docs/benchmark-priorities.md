@@ -200,15 +200,17 @@ providers.
 At scale (τ-Voice runs 150 tasks) B4 needs an LLM-driven simulated
 caller, which is still pending; until then it is a few scripted dialogs.
 
-**B5 — Hearing.** A scenario that captures spoken details (a name, a
-phone number, an amount, a date) through a tool call, run in three audio
-conditions: clean, phone (`codec: g711u`, 8 kHz) and noisy
-(`snr_db: 10`), as separate scenario files using the existing
-`send_audio.transform`. Score as τ-Entity does: a detail counts only if
-it is captured correctly in all three conditions. Phone and noisy
-variants of `pause-in-turn` show whether noise makes the agent cut in.
-*Done:* per provider, the all-conditions capture rate and each
-condition's own rate.
+**B5 — Hearing.** `scenarios/hearing/`: a caller gives a name, a phone
+number, a date and an amount, captured through a tool call (one check
+per detail), in clean, phone (`codec: g711u`) and noisy (`snr_db: 10`,
+`noise_tail` so the noise outlasts the user) audio. `variant_of:` ties
+the variants together and the HTML report scores each detail per
+condition and in all of them, as τ-Entity does. Phone and noisy
+variants of `pause-in-turn` show whether audio changes cutting in.
+`benchmarks/voice-agent-hearing.yaml` runs all six. Zoom heard every
+detail in every condition, so the test needs harder audio and details
+to separate providers (results/README.md, 2026-12-06). **Done
+2026-12-06.**
 
 **B6 — Failures and cost in the report.** Per target, over every
 session: errors (runs that went wrong; they still invalidate a
