@@ -197,6 +197,11 @@ calls against the scenario's world and returns the result to GPT-Live
 as commentary. *Done:* the B4 scenario scored the same way on both
 providers.
 
+`openai-live-tools` in `targets.yaml` sets the backend (`backend_url`,
+`backend_model`, default `gpt-4o-mini`). GPT-Live with tools: booking
+9/10, hearing 28/30, every miss a phone number misheard by GPT-Live
+(results/README.md, 2026-12-07). **Done 2026-12-07.**
+
 At scale (τ-Voice runs 150 tasks) B4 needs an LLM-driven simulated
 caller, which is still pending; until then it is a few scripted dialogs.
 

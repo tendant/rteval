@@ -275,6 +275,32 @@ Not archived. GPT-Live has no tools until B4b, so it skipped hearing.
   (medians, not distinguishable). GPT-Live never answered in 2 of its
   30 sessions in the first bench.
 
+### 2026-12-07 — GPT-Live with tools through delegation (`voice-agent-tasks`, hearing, B4b)
+
+`openai-live-tools`: GPT-Live delegates, and the runner plays the
+backend with `gpt-4o-mini`, given the policy, the tools and GPT-Live's
+transcript of the user. `booking-voice` (10 sessions) and the three
+hearing scenarios (30 sessions), no errors, every session answered.
+Not archived.
+
+- **Booking 9/10; all 9 bookings correct.** GPT-Live read back, took the
+  correction to 3 PM and booked once. The miss was the scripted user's:
+  "does that look right to you?" was not among its phrases (fixed in
+  this commit). Zoom: 9/10 (2026-12-05).
+- **Hearing: name, date and amount 30/30; phone number 28/30** (clean
+  9/10, phone 9/10, noisy 10/10; all three conditions 8/10). Zoom: 10/10
+  everywhere. Both misses start in GPT-Live's transcript of the user,
+  which is what the backend gets: "415-555-555-0187" (clean) and
+  "4-1-5 -5-5 -5 -5-0-1-8-7" (G.711), the repeated fives of 555. In the
+  second the backend also miscopied the digits it was given.
+- **The first bench hung up mid-delegation.** GPT-Live says "Let me
+  check." and is silent while the backend works; the runner took the
+  silence for the end of the session (`context_injection_incomplete`,
+  22 of 30 hearing sessions unscored). Fixed in ba645c3: a delegation
+  in progress means the agent is not done.
+- Billed audio: 37 s per booking session, 23.6 s per hearing session.
+  First agent words ~1.1–1.3 s after the user stops, as without tools.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |

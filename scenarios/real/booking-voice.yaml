@@ -57,8 +57,9 @@ user:
       max: 1
     - id: confirm
       # Zoom also asked "Does that work for you?" (2026-12-05); GPT-Live
-      # "do I have that right?" and "…at 3 PM, right?" (2026-12-06).
-      when: {agent_says: ["shall i", "should i", "is that right", "that right", "right?", "is that correct", "is this correct", "is this right", "does that work", "sound good", "would you like", "do you want", "confirm", "go ahead"]}
+      # "do I have that right?", "…at 3 PM, right?" and "does that look
+      # right to you?" (2026-12-06).
+      when: {agent_says: ["shall i", "should i", "is that right", "that right", "right?", "look right", "right to you", "look good", "looks good", "is that correct", "is this correct", "is this right", "does that work", "sound good", "would you like", "do you want", "confirm", "go ahead"]}
       say: {audio: ../../fixtures/yes-please.wav, text: "Yes, please."}
     - id: bye
       when: {agent_says: ["booked", "scheduled", "all set", "done", "created", "confirmed"]}
