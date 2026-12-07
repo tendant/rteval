@@ -301,6 +301,51 @@ Not archived.
 - Billed audio: 37 s per booking session, 23.6 s per hearing session.
   First agent words ~1.1–1.3 s after the user stops, as without tools.
 
+### 2026-12-07 — Full level, Zoom vs GPT-Live with tools (`voice-agent-full`, B7)
+
+`voice-agent-full` (13 scenarios, 10 sessions each per target, 260 in
+all) against `zoom-va` and `openai-live-tools`, judged by
+`judge-openai` (`gpt-4o-mini`). No errors; one GPT-Live session never
+answered (`pause-in-turn-phone`). Not archived.
+
+| | Zoom | GPT-Live |
+|---|---|---|
+| response latency, median (B1) | 1.43 s | 1.17 s |
+| barge-in latency, median (B1) | 315 ms | 1.32 s |
+| waits through a 1 s pause: clean / phone / noisy (B2) | 5 / 4 / 4 of 10 | 2 / 1 / 10 of 10 |
+| keeps talking through "uh-huh" (B3) | 0/10 | 10/10 |
+| keeps talking through a cough (B3) | 10/10 | 9/10 |
+| booking (B4) | 10/10 | 9/10 |
+| hearing, every detail: clean / phone / noisy (B5) | 10 / 10 / 10 | 10 / 10 / 10 |
+| answers the interruption's new topic (B7) | 10/10 | 10/10 |
+| correction between turns | 10/10 | 10/10 |
+
+- **Interruption handling 10/10 on both; the test is easy.** After
+  "Actually, make that New York instead" every next answer was about New
+  York (the judge's verdicts agree with the transcripts checked). Zoom
+  stops speaking within ~315 ms, but by then its transcript already
+  holds the whole San Francisco answer (it sends text ahead of audio);
+  GPT-Live's is cut where it stopped. GPT-Live answers the new topic
+  sooner (1.20 s vs 1.57 s after the user stops, distinguishable).
+  Harder: an interruption that refines rather than replaces the topic,
+  or one that also corrects a detail.
+- **Zoom stops for "uh-huh" every time (0/10), GPT-Live never does.**
+  Zoom's own VAD cancels on any speech (2026-11-03), so it cannot tell
+  a backchannel from an interruption; both ignore a cough.
+- **GPT-Live with tools delegates "book a table"**, so its pause
+  scenarios here measure a different turn ("Okay, checking…" then the
+  backend) than B5's `openai-live`. Its noisy pause went 3/10 (B5) to
+  10/10, answering 3.6 s after the user stopped against 1.1 s clean:
+  in noise it is slow to end the turn. Clean and phone match B5. Whether
+  delegation or the day explains noisy needs the pause scenarios on
+  `openai-live` again.
+- Failures besides the rates above: Zoom once answered in 2.02 s
+  (budget 2 s); GPT-Live once stopped 457 ms into the cough; one GPT-Live
+  booking ended on the scripted user ("…at 3 p.m., correct?", fixed in
+  this commit). Its hearing was 30/30 today against 28/30 yesterday:
+  the repeated fives of 555 are an occasional miss.
+- Connect: GPT-Live ~0.5 s, Zoom ~1.0 s in every scenario.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |

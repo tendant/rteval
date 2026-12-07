@@ -241,6 +241,8 @@ scenario rather than letting it PASS. `TestInterruptionTopic` checks
 PASS, FAIL and SKIP on the three mock protocols. *Done:* run once
 against GPT-Live (`openai-live-tools`) and Zoom, findings in
 `results/README.md`.
+Run 2026-12-07: both 10/10 on interruption handling, the full table in
+results/README.md. **Done 2026-12-07.**
 
 Order: B1 → B2 → B3 → B6 → B4 → B5 → B4b → B7. B1–B3 are cheap and cover the
 area callers notice most; B4 needs the most fixture and scenario work.
