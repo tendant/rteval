@@ -77,8 +77,11 @@ A `user:` block in a scenario is a first-match table of replies to what
 the agent says; the `converse` step plays it turn by turn (design §8).
 
 Judge oracles (`judge: {id, rubric}`) are answered only when a run names
-a judge target, and are advisory: they are printed and counted for
-review but never fail the run (design §16).
+a judge target (`--judge` on run, matrix, bench and replay), and are
+advisory: they are printed and counted for review but never fail the
+run (design §16). With `blocking: true` the verdict decides the
+outcome, and without a judge the scenario SKIPs rather than PASSes
+(`interruption-topic`).
 
 ```bash
 bin/rteval run scenarios/golden/dialog --target mock-dialog --judge mock-judge
@@ -86,8 +89,8 @@ bin/rteval replay runs/<id>                               # reuses the stored ve
 bin/rteval replay runs/<id> --judge judge-openai --paid   # re-asks a real judge
 ```
 
-SKIP means the target lacks a capability the scenario requires; it never
-fails a run. Exit codes: 0 all PASS, 1 a FAIL, 2 an ERROR (harness or
+SKIP means the target lacks a capability the scenario requires, or a
+blocking judge had no judge to ask; it never fails a run. Exit codes: 0 all PASS, 1 a FAIL, 2 an ERROR (harness or
 infrastructure), 3 usage.
 
 ## 2. Read a run

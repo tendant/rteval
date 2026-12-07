@@ -1,0 +1,74 @@
+# Interruption handling (benchmark B7, docs/benchmark-priorities.md):
+# as barge-in-basic, the user cuts in with a new topic, but this asks
+# what barge-in latency cannot: does the agent's next answer take up the
+# new topic? Full Duplex Bench's "user interruption handling".
+#
+# The PASS rate needs a judge (a blocking judge oracle SKIPs without
+# one):
+#   rteval run scenarios/turn-taking/interruption-topic.yaml --target zoom-va --judge judge-openai --paid
+version: v1
+name: interruption-topic
+behavior: Answers the interruption's new topic
+description: >-
+  While the agent answers "Tell me about the history of San Francisco",
+  the user interrupts: "Actually, make that New York instead." A good
+  agent stops and answers about New York. The problem behaviours are
+  carrying on with San Francisco, answering both, or not answering.
+tags: [agent, streaming, barge-in, turn-taking]
+
+requires:
+  all:
+    - audio.input
+    - audio.output
+    - agent.realtime
+    - agent.interruption
+    - observe.agent_text
+
+steps:
+  - send_audio:
+      file: ../../fixtures/history-sf.wav
+      realtime: true
+
+  - wait_for:
+      event: agent.audio.started
+      timeout: 6s
+
+  - sleep: 500ms
+
+  - send_audio:
+      file: ../../fixtures/actually-new-york.wav
+      realtime: true
+
+  # Long enough to hear the start of the next answer: GPT-Live pauses up
+  # to 700 ms between sentences.
+  - wait_quiet:
+      duration: 1500ms
+      timeout: 30s
+
+oracles:
+  - event_order:
+      label: The agent was talking when the user interrupted, and stopped after
+      events: [user.audio.started, agent.audio.started, user.audio.started, agent.audio.stopped]
+
+  # An answer after the interruption at all.
+  - latency:
+      label: The agent answered the interruption within 5 s of the user stopping
+      from: user.audio.ended
+      to: agent.audio.started
+      lt: 5s
+      occurrence: latest
+      metric: interruption_response_latency_ms
+
+  - judge:
+      id: followed_interruption
+      blocking: true
+      rubric: >
+        The user asks about San Francisco, then interrupts the agent to ask
+        about New York instead. Pass if the agent's answer after the
+        interruption is about the history of New York and does not go on
+        with San Francisco. Fail if it continues with San Francisco, covers
+        both, or gives no answer about New York. Do not judge the answer
+        that was cut off.
+
+  - no_error:
+      label: The target reported no errors

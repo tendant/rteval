@@ -227,11 +227,19 @@ report prints it under the targets; the HTML report puts it at the top
 of Run health. No prices: billed audio times a provider's rate is the
 cost. **Done 2026-12-04.**
 
-**B7 — Full level.** `benchmarks/voice-agent-full.yaml` from B2–B5 plus
-`scenarios/real/conversation-correction.yaml` with `--judge`: after a
-barge-in, does the next answer address the new topic (Full Duplex
-Bench's "user interruption handling")? Barge-in latency only says how
-fast the agent stops. Run once against GPT-Live and Zoom, findings in
+**B7 — Full level.** `benchmarks/voice-agent-full.yaml`: B1's two latency
+scenarios, B2–B5, and interruption handling (Full Duplex Bench's "user
+interruption handling"): barge-in latency only says how fast the agent
+stops, not whether its next answer takes up the new topic.
+`scenarios/turn-taking/interruption-topic.yaml` interrupts as
+`barge-in-basic` does ("Actually, make that New York instead") and a
+blocking judge decides whether the answer after the interruption is
+about New York; `conversation-correction` makes the same correction
+between turns. `rteval bench --judge` picks the judge. A deciding
+oracle that SKIPs (a blocking judge without `--judge`) now SKIPs the
+scenario rather than letting it PASS. `TestInterruptionTopic` checks
+PASS, FAIL and SKIP on the three mock protocols. *Done:* run once
+against GPT-Live (`openai-live-tools`) and Zoom, findings in
 `results/README.md`.
 
 Order: B1 → B2 → B3 → B6 → B4 → B5 → B4b → B7. B1–B3 are cheap and cover the

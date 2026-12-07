@@ -115,7 +115,9 @@ func (r ScenarioResult) MetricValues() map[string][]float64 {
 }
 
 // Summarize folds oracle outcomes into a scenario outcome: any ERROR wins,
-// then any FAIL, otherwise PASS. An empty list is PASS (nothing asserted).
+// then any FAIL, then any SKIP (a deciding oracle that could not answer,
+// such as a blocking judge without --judge: the outcome is unknown, not
+// PASS), otherwise PASS. An empty list is PASS (nothing asserted).
 // Advisory results are ignored.
 func Summarize(oracles []OracleResult) Outcome {
 	out := PASS
@@ -128,6 +130,10 @@ func Summarize(oracles []OracleResult) Outcome {
 			return ERROR
 		case FAIL:
 			out = FAIL
+		case SKIP:
+			if out == PASS {
+				out = SKIP
+			}
 		}
 	}
 	return out

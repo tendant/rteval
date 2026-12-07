@@ -12,6 +12,8 @@ func TestSummarize(t *testing.T) {
 		{"all pass", []Outcome{PASS, PASS}, PASS},
 		{"one fail", []Outcome{PASS, FAIL}, FAIL},
 		{"error beats fail", []Outcome{FAIL, ERROR, PASS}, ERROR},
+		{"skip is not pass", []Outcome{PASS, SKIP}, SKIP},
+		{"fail beats skip", []Outcome{SKIP, FAIL}, FAIL},
 	}
 	for _, c := range cases {
 		var ors []OracleResult

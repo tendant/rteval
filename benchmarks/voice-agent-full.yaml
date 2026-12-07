@@ -1,0 +1,34 @@
+# The full level (benchmark B7, docs/benchmark-priorities.md): latency
+# (B1), cutting the user off (B2), stopping for the wrong reason (B3),
+# task success (B4), hearing (B5), and interruption handling: after a
+# barge-in, does the next answer take up the new topic? Its judge
+# decides, so run with --judge (without one interruption-topic SKIPs).
+# GPT-Live needs its tools target (B4b) for the booking and hearing
+# scenarios.
+#
+#   bin/rteval bench benchmarks/voice-agent-full.yaml --targets zoom-va,openai-live-tools --judge judge-openai --paid
+version: v1
+name: voice-agent-full
+scenarios:
+  - ../scenarios/golden/basic-conversation.yaml       # B1 response latency
+  - ../scenarios/golden/barge-in-basic.yaml           # B1 barge-in latency
+  - ../scenarios/turn-taking/pause-in-turn.yaml       # B2
+  - ../scenarios/turn-taking/pause-in-turn-phone.yaml
+  - ../scenarios/turn-taking/pause-in-turn-noisy.yaml
+  - ../scenarios/turn-taking/backchannel.yaml         # B3
+  - ../scenarios/turn-taking/noise-burst.yaml
+  - ../scenarios/real/booking-voice.yaml              # B4
+  - ../scenarios/hearing/hearing-clean.yaml           # B5
+  - ../scenarios/hearing/hearing-phone.yaml
+  - ../scenarios/hearing/hearing-noisy.yaml
+  - ../scenarios/turn-taking/interruption-topic.yaml  # B7
+  - ../scenarios/real/conversation-correction.yaml    # B7, a correction between turns
+repeat: 10
+warmup: 0
+order: interleaved
+seed: 7
+min_effect: 20ms
+measure:
+  output_vad: 0.01
+  silence_gap: 200ms
+  playback: realtime

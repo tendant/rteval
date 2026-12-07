@@ -334,6 +334,7 @@ func cmdBench(ctx context.Context, args []string) int {
 	runsDir := fs.String("runs-dir", "runs", "directory under which the benchmark's directory is created")
 	paid := fs.Bool("paid", false, "allow targets marked paid: true (they bill per session)")
 	noProbe := fs.Bool("no-probe", false, "skip the TCP connect probe of each endpoint")
+	judgeName := fs.String("judge", "", "target that answers judge oracles (none: they SKIP)")
 	verbose := fs.Bool("v", false, "log step progress")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval bench <benchmark.yaml> --targets a,b [flags]")
@@ -374,8 +375,13 @@ func cmdBench(ctx context.Context, args []string) int {
 	if err := checkPaid(tgts, *paid); err != nil {
 		return usageErr(err)
 	}
+	jd, err := judgeFor(tf, *judgeName, *paid)
+	if err != nil {
+		return usageErr(err)
+	}
 	dir := filepath.Join(*runsDir, fmt.Sprintf("bench-%s-%s", bm.Name, time.Now().UTC().Format("20060102T150405Z")))
 	r := newRunner(dir, 0, *verbose)
+	r.Opts.Judge = jd
 	fmt.Fprintf(os.Stderr, "bench %s: %d target(s), repeat %d, warmup %d, %s -> %s\n", bm.Name, len(tgts), bm.Repeat, bm.Warmup, bm.Order, dir)
 	b, err := bench.Run(ctx, bm, tgts, bench.Options{Runner: r, Dir: dir, Version: version, Probe: !*noProbe,
 		Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }})

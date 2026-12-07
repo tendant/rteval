@@ -434,6 +434,44 @@ func logTimeline(t *testing.T, dir string) {
 	}
 }
 
+// TestInterruptionTopic: interruption-topic PASSes or FAILs on its
+// blocking judge, and SKIPs without one (the mocks cannot answer about
+// New York, so only the judge decides).
+func TestInterruptionTopic(t *testing.T) {
+	base := mockBase(t)
+	sc, err := scenario.Load(filepath.Join("turn-taking", "interruption-topic.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"mock", "mock-live", "mock-zoom"} {
+		for _, c := range []struct {
+			query string
+			want  result.Outcome
+		}{{"", result.PASS}, {"?verdict=fail", result.FAIL}, {"none", result.SKIP}} {
+			t.Run(name+"/"+c.query, func(t *testing.T) {
+				r := newRunner(t, judgeURL(base, c.query))
+				if c.query == "none" {
+					r = newRunner(t)
+				}
+				res, err := r.Run(context.Background(), sc, targets(base)[name])
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, o := range res.Oracles {
+					t.Logf("%-6s %s %v %s", o.Outcome, o.Name, o.Measured, o.Reason)
+					if o.Name != "judge(followed_interruption)" && o.Outcome != result.PASS {
+						t.Errorf("%s: %s (%s), want PASS", o.Name, o.Outcome, o.Reason)
+					}
+				}
+				if res.Outcome != c.want {
+					logTimeline(t, res.RunDir)
+					t.Fatalf("got %s (%s), want %s", res.Outcome, res.Reason, c.want)
+				}
+			})
+		}
+	}
+}
+
 // TestDelegation runs the tool golden against the GPT-Live imitation in
 // delegation mode, with the runner as its backend (benchmark B4b): the
 // mock delegates with no name or arguments, the backend (the mock chat
