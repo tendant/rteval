@@ -336,9 +336,13 @@ answered (`pause-in-turn-phone`). Not archived.
   scenarios here measure a different turn ("Okay, checking…" then the
   backend) than B5's `openai-live`. Its noisy pause went 3/10 (B5) to
   10/10, answering 3.6 s after the user stopped against 1.1 s clean:
-  in noise it is slow to end the turn. Clean and phone match B5. Whether
-  delegation or the day explains noisy needs the pause scenarios on
-  `openai-live` again.
+  in noise it is slow to end the turn. Clean and phone match B5.
+  Rerun on `openai-live` the same day (30 sessions): clean 0/10, phone
+  0/10, noisy 6/10 (B5: 3/10), answering 1.55 s after the user in noise
+  against 1.19 s clean. So noise itself slows GPT-Live's end of turn,
+  and waiting through the noisy pause is mostly that, not better
+  listening; delegating adds ~2 s on top, which carries it past the
+  pause every time. Together without tools: 9/20 noisy, 0/20 clean.
 - Failures besides the rates above: Zoom once answered in 2.02 s
   (budget 2 s); GPT-Live once stopped 457 ms into the cough; one GPT-Live
   booking ended on the scripted user ("…at 3 p.m., correct?", fixed in
