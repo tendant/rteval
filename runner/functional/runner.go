@@ -228,7 +228,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	go obs.run(obsCtx, sess)
 
 	ex := &executor{rec: rec, sess: sess, sid: sid, dir: dir, opts: opts, obs: obs, base: filepath.Dir(sc.Path), cursor: rec.Len(),
-		caps: session.CapabilitiesOf(ad, tgt), user: sc.User, turnQuiet: turnQuiet}
+		caps: session.CapabilitiesOf(ad, tgt), user: sc.User, turnQuiet: turnQuiet, bk: bk}
 	stepErr := ex.runSteps(ctx, sc)
 	ex.stopTail()
 
@@ -434,14 +434,16 @@ func faultSpec(sc *scenario.Scenario) *fault.Spec {
 type executor struct {
 	// tailStop stops a noise tail being sent (sendTail).
 	tailStop func()
-	rec      *timeline.Recorder
-	sess     session.Session
-	sid      string
-	dir      *artifact.Dir
-	opts     Options
-	obs      *observer
-	base     string
-	nAud     int
+	// bk is the delegation backend, nil when the target has none.
+	bk   *backend
+	rec  *timeline.Recorder
+	sess session.Session
+	sid  string
+	dir  *artifact.Dir
+	opts Options
+	obs  *observer
+	base string
+	nAud int
 	// caps are the target's capabilities; the converse step uses them to
 	// choose between a reply's audio and text forms.
 	caps capability.Set
@@ -675,11 +677,8 @@ func (e *executor) waitFor(ctx context.Context, w *scenario.WaitFor) error {
 func (e *executor) waitQuiet(ctx context.Context, w *scenario.WaitQuiet) error {
 	deadline := time.After(w.Timeout.D())
 	for {
-		last := e.obs.lastAudio()
-		if last.After(e.lastInputEnd) {
-			if q := time.Since(last); q >= w.Duration.D() {
-				return nil
-			}
+		if e.agentQuiet(w.Duration.D()) {
+			return nil
 		}
 		select {
 		case <-time.After(50 * time.Millisecond):
@@ -691,6 +690,26 @@ func (e *executor) waitQuiet(ctx context.Context, w *scenario.WaitQuiet) error {
 			return ctx.Err()
 		}
 	}
+}
+
+// agentQuiet reports whether the agent has spoken since the last input
+// and then been quiet for d. With a delegation backend, the agent is not
+// done while a delegation is in progress (it is silent, waiting), and the
+// quiet counts from the backend's last answer too, which the agent may
+// still be about to say.
+func (e *executor) agentQuiet(d time.Duration) bool {
+	idle, answered := e.bk.idleSince()
+	if !idle {
+		return false
+	}
+	last := e.obs.lastAudio()
+	if !last.After(e.lastInputEnd) {
+		return false
+	}
+	if answered.After(last) {
+		last = answered
+	}
+	return time.Since(last) >= d
 }
 
 // settle waits for agent audio to go quiet, bounded by Opts.Settle.

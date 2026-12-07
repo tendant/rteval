@@ -443,7 +443,9 @@ func TestDelegation(t *testing.T) {
 	base := mockBase(t)
 	httpBase := "http" + strings.TrimPrefix(base, "ws")
 	tgt := target.Config{Name: "mock-live-tools", Adapter: openailive.Name, Endpoint: base + "/live?delegate=true",
-		Config: map[string]string{"audio_rate": "16000", "backend_url": httpBase + "/backend"}}
+		// The backend takes 500 ms, as a model does: the mock's "Let me
+		// check." and its answer are then apart, as GPT-Live's are.
+		Config: map[string]string{"audio_rate": "16000", "backend_url": httpBase + "/backend?delay=500ms"}}
 	sc, err := scenario.Load("golden/tool-success.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -462,6 +464,21 @@ func TestDelegation(t *testing.T) {
 	log, err := os.ReadFile(filepath.Join(res.RunDir, "backend.jsonl"))
 	if err != nil || !strings.Contains(string(log), "calendar_create") {
 		t.Errorf("backend log: %v %.300s", err, log)
+	}
+
+	// A slow backend: the agent is silent while it works, longer than the
+	// scenario's 1 s wait_quiet. The run must wait for the answer and the
+	// agent's reply instead of hanging up on them (2026-12-06: GPT-Live
+	// reported context_injection_incomplete).
+	tgt.Endpoint = base + "/live?delegate=true&tool_timeout=20s" // waits, as GPT-Live does
+	tgt.Config["backend_url"] = httpBase + "/backend?delay=2s"
+	res, err = newRunner(t).Run(context.Background(), sc, tgt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.PASS {
+		logTimeline(t, res.RunDir)
+		t.Fatalf("slow backend: got %s (%s), want PASS", res.Outcome, res.Reason)
 	}
 
 	// Without a backend the target offers no tools: the scenario SKIPs.

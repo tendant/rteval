@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/tendant/rteval/core/scenario"
 	"github.com/tendant/rteval/core/session"
@@ -42,6 +44,27 @@ type backend struct {
 	logPath         string // the backend's exchanges, one JSON per line
 
 	mu sync.Mutex // one delegation at a time
+
+	// busy counts delegations in progress; answered is when the last
+	// answer was sent (unix ns). While the backend works the agent is
+	// silent, waiting: that silence does not end its turn (agentQuiet).
+	busy     atomic.Int32
+	answered atomic.Int64
+}
+
+// idleSince reports whether no delegation is in progress, and when the
+// last answer went to the agent (zero if none). A nil backend is idle.
+func (b *backend) idleSince() (bool, time.Time) {
+	if b == nil {
+		return true, time.Time{}
+	}
+	if b.busy.Load() > 0 {
+		return false, time.Time{}
+	}
+	if ns := b.answered.Load(); ns != 0 {
+		return true, time.Unix(0, ns)
+	}
+	return true, time.Time{}
 }
 
 // DelegationTool is the name an adapter gives a delegation request.
@@ -83,8 +106,11 @@ type chatCall struct {
 
 // delegate answers one delegation: the tool loop, then the commentary.
 func (b *backend) delegate(ctx context.Context, call *stream.ToolCall) {
+	b.busy.Add(1)
+	defer b.busy.Add(-1)
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	defer func() { b.answered.Store(time.Now().UnixNano()) }()
 	answer, err := b.loop(ctx, call.ID)
 	res := &stream.ToolResult{ID: call.ID, Name: call.Name, Result: answer}
 	if err != nil {

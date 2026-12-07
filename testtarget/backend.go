@@ -3,15 +3,24 @@ package testtarget
 import (
 	"encoding/json"
 	"net/http"
+	"time"
 )
 
 // BackendServer imitates a chat completions endpoint with tool calling,
 // for the runner's delegation backend: asked with tools, it calls the
 // first one with each argument's example; once the tool answered, it
 // says "Done." Deterministic, so goldens can run delegation offline.
+// ?delay=2s delays every answer, as a slow backend model would.
 type BackendServer struct{}
 
 func (BackendServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if d, err := time.ParseDuration(r.URL.Query().Get("delay")); err == nil {
+		select {
+		case <-time.After(d):
+		case <-r.Context().Done():
+			return
+		}
+	}
 	var req struct {
 		Messages []struct {
 			Role string `json:"role"`

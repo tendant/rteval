@@ -258,9 +258,11 @@ func (s *liveSession) Audio(pcm []byte) {
 
 func (s *liveSession) AudioEnd() {} // no such event on the primary WebSocket
 
-// ToolCall is a delegation (with delegate=1): GPT-Live says only that it
-// wants backend work, not which.
+// ToolCall is a delegation (with delegate=true): GPT-Live says "Let me
+// check." and that it wants backend work, not which, then waits.
 func (s *liveSession) ToolCall(id, _ string, _ map[string]any) {
+	s.AgentText("Let me check.")
+	s.Audio(media.Tone(s.format, 300, 0.5, 400*time.Millisecond))
 	s.send(wire.Event{Type: wire.DelegationCreated, EventID: s.nextEventID(),
 		Delegation: &wire.Delegation{Type: "client", ID: id, Target: "client"}})
 }

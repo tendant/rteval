@@ -72,7 +72,7 @@ func (e *executor) awaitTurn(ctx context.Context, c *scenario.Converse, quiet ti
 		if c.Until != "" && e.seenSince(start, c.Until) {
 			return true, nil
 		}
-		if last := e.obs.lastAudio(); last.After(e.lastInputEnd) && time.Since(last) >= quiet {
+		if e.agentQuiet(quiet) {
 			return false, nil
 		}
 		select {
