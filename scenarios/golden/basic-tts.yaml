@@ -3,6 +3,7 @@
 # audio: batch TTS engines and text-capable agents alike.
 version: v1
 name: basic-tts
+behavior: Speaks text, first audio within 5 s
 tags: [tts, batch]
 
 requires:

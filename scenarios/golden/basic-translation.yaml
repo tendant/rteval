@@ -3,6 +3,7 @@
 # because machine translation varies.
 version: v1
 name: basic-translation
+behavior: Translates with numbers and account IDs intact
 tags: [translation, text]
 
 requires:

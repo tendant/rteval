@@ -2,6 +2,7 @@
 # noise"). Deterministic: the noise is seeded.
 version: v1
 name: asr-noisy
+behavior: Transcribes an amount and an account number in 10 dB noise
 tags: [asr, batch, noise]
 
 requires:

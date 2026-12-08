@@ -22,6 +22,9 @@ var commands []command
 
 func init() {
 	commands = []command{
+		{"init", "write targets.yaml and .env.example to start from", cmdInit},
+		{"list", "list the built-in benchmarks, scenarios and load profiles", cmdList},
+		{"mock", "serve the free mock agents the mock-* targets use", cmdMock},
 		{"run", "run scenarios against one target (--repeat N for percentiles)", cmdRun},
 		{"matrix", "run scenarios against several targets and tabulate", cmdMatrix},
 		{"bench", "run a benchmark: repeatable, comparable latency across targets", cmdBench},
@@ -42,6 +45,10 @@ func main() {
 func run(args []string) int {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		usage()
+		return result.ExitUsage
+	}
+	if err := loadDotEnv(".env"); err != nil {
+		fmt.Fprintf(os.Stderr, "rteval: .env: %v\n", err)
 		return result.ExitUsage
 	}
 	for _, c := range commands {

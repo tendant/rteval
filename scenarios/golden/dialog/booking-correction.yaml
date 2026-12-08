@@ -5,6 +5,7 @@
 # answers whatever the agent says, first match wins.
 version: v1
 name: booking-correction
+behavior: Books the corrected time, once, after the user changes it
 tags: [agent, tools, state, dialog]
 
 requires:

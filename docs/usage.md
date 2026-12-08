@@ -3,6 +3,27 @@
 A walkthrough of what works today, from the free mocks to your own systems.
 Terms are defined in [`CONTEXT.md`](../CONTEXT.md).
 
+## Without a clone
+
+An installed `rteval` (`go install` or `make install`) carries the
+scenarios, benchmarks, fixtures, load profiles and an example
+`targets.yaml`, unpacked on first use to the user cache directory
+(`RTEVAL_CACHE` overrides it). Wherever a command takes a path, a name
+that does not exist on disk means the built-in: a benchmark or profile
+by name (`voice-agent-full`, `smoke`), a scenario by name
+(`barge-in-basic`) or folder (`golden`, `turn-taking`), or any
+repository path (`scenarios/hearing/hearing-noisy.yaml`). Without a
+`targets.yaml` in the working directory the built-in one is used.
+
+```bash
+rteval init               # targets.yaml and .env.example to edit (--scenarios: copy everything)
+rteval list               # the built-in benchmarks, scenarios and profiles
+rteval mock               # the mock agents, judge and backend on :9000 (as make mock)
+```
+
+`rteval` reads `.env` in the working directory at start; variables
+already set in the environment win.
+
 ## Shortcuts: `make`
 
 `make` alone lists everything. The common cases need no flags; the mock

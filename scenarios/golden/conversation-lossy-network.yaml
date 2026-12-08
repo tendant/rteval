@@ -3,6 +3,7 @@
 # latency as the user experiences it grows by about one round trip.
 version: v1
 name: conversation-lossy-network
+behavior: Answers within 2.5 s over a slow, jittery link
 tags: [agent, streaming, network, fault]
 
 requires:

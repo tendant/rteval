@@ -1,8 +1,9 @@
-# The full level (benchmark B7, docs/benchmark-priorities.md): latency
-# (B1), cutting the user off (B2), stopping for the wrong reason (B3),
-# task success (B4), hearing (B5), and interruption handling: after a
-# barge-in, does the next answer take up the new topic? Its judge
-# decides, so run with --judge (without one interruption-topic SKIPs).
+# Every voice agent benchmark in one run (benchmark B7,
+# docs/benchmark-priorities.md): latency (B1), cutting the user off
+# (B2), stopping for the wrong reason (B3), task success (B4), hearing
+# (B5), and interruption handling: after a barge-in, does the next
+# answer take up the new topic? Its judge decides, so run with --judge
+# (without one interruption-topic SKIPs).
 # GPT-Live needs its tools target (B4b) for the booking and hearing
 # scenarios.
 #

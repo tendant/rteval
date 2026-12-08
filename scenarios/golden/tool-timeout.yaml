@@ -4,6 +4,7 @@
 # (design §19). The runner's declared tool delay makes this deterministic.
 version: v1
 name: tool-timeout
+behavior: Does not repeat a payment when the tool is slow
 tags: [agent, tools, state, timeout]
 
 requires:

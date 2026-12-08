@@ -3,6 +3,7 @@
 # reference as basic-asr; the budgets are looser.
 version: v1
 name: asr-telephony
+behavior: Transcribes an amount and an account number over G.711
 tags: [asr, batch, telephony, g711]
 
 requires:

@@ -18,6 +18,30 @@ timelines, oracles, and results are canonical.
 
 ## Quick start
 
+rteval is one binary: the scenarios, benchmarks, fixtures and an example
+targets file are built in, so it runs from any directory.
+
+```bash
+go install github.com/tendant/rteval/cmd/rteval@latest   # or, from a clone: make install
+
+rteval init                  # writes targets.yaml and .env.example here
+rteval mock &                # free mock agents on :9000, no keys needed
+rteval bench voice-agent-smoke --targets mock,mock-live
+rteval report runs/bench-*/  # a self-contained HTML report
+
+cp .env.example .env         # add OPENAI_API_KEY and/or ZOOM_API_KEY; read automatically
+rteval bench voice-agent-smoke --targets openai-live --paid
+rteval list                  # every built-in benchmark and scenario
+```
+
+A name such as `voice-agent-full`, `barge-in-basic` or `turn-taking`
+means the built-in one unless a file or directory of that name exists:
+`rteval init --scenarios` copies them all out to edit or add to. To
+test your own agent, add it to `targets.yaml` (the adapters below, or
+any agent through the [external adapter](docs/external-adapter.md)).
+
+### From a clone
+
 ```bash
 make build            # bin/rteval, bin/rteval-testtarget
 make mock             # in one terminal: the in-repo mock live agent on :9000
@@ -38,7 +62,7 @@ bin/rteval matrix scenarios/golden --targets mock,mock-live,mock-asr           #
 bin/rteval load profiles/smoke.yaml --target mock                              # 10 virtual users, 20 s
 bin/rteval compare --baseline runs/summary-A.json --candidate runs/summary-B.json   # per-metric deltas, exit 1 on regression
 
-OPENAI_API_KEY=... bin/rteval run scenarios/golden --target openai-live --paid   # the real service
+bin/rteval run scenarios/golden --target openai-live --paid   # the real service (OPENAI_API_KEY in .env)
 ```
 
 Runs are free by default: targets marked `paid: true` in `targets.yaml`

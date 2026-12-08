@@ -1,0 +1,253 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"io/fs"
+	"log"
+	"os"
+	"os/signal"
+	"path"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/tendant/rteval"
+	"github.com/tendant/rteval/core/result"
+	"github.com/tendant/rteval/testtarget"
+)
+
+// --- init ---
+
+func cmdInit(_ context.Context, args []string) int {
+	fs := newFlags("init")
+	force := fs.Bool("force", false, "overwrite files that already exist")
+	all := fs.Bool("scenarios", false, "also copy the built-in scenarios, benchmarks, profiles and fixtures, to edit or add to")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval init [dir] [--scenarios] [--force]")
+		fmt.Fprintln(os.Stderr, "writes targets.yaml and .env.example (default: the current directory)")
+		fs.PrintDefaults()
+	}
+	paths, err := parseInterspersed(fs, args)
+	if err != nil || len(paths) > 1 {
+		fs.Usage()
+		return result.ExitUsage
+	}
+	dir := "."
+	if len(paths) == 1 {
+		dir = paths[0]
+	}
+	targets, err := rteval.Bundle.ReadFile(defaultTargets)
+	if err != nil {
+		return usageErr(err)
+	}
+	files := map[string][]byte{
+		defaultTargets: targets,
+		".env.example": envExample(string(targets)),
+	}
+	if *all {
+		files, err = withBundle(files)
+		if err != nil {
+			return usageErr(err)
+		}
+	}
+	names := make([]string, 0, len(files))
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	if !*force {
+		for _, n := range names {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(n))); err == nil {
+				return usageErr(fmt.Errorf("%s exists (--force overwrites)", filepath.Join(dir, filepath.FromSlash(n))))
+			}
+		}
+	}
+	for _, n := range names {
+		dst := filepath.Join(dir, filepath.FromSlash(n))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return usageErr(err)
+		}
+		if err := os.WriteFile(dst, files[n], 0o644); err != nil {
+			return usageErr(err)
+		}
+	}
+	if *all {
+		fmt.Printf("wrote targets.yaml, .env.example and %d built-in files under %s\n", len(files)-2, dir)
+	} else {
+		fmt.Printf("wrote %s and %s\n", filepath.Join(dir, defaultTargets), filepath.Join(dir, ".env.example"))
+	}
+	fmt.Print(`
+next:
+  rteval mock &                                              # free: the in-repo mock agents on :9000
+  rteval bench voice-agent-smoke --targets mock,mock-live    # a benchmark against them
+  cp .env.example .env                                       # then fill in the keys you have
+  rteval bench voice-agent-smoke --targets openai-live --paid
+  rteval list                                                # built-in benchmarks and scenarios
+  rteval report runs/bench-*/                                # an HTML report
+`)
+	return result.ExitOK
+}
+
+// withBundle adds every built-in file except the targets file.
+func withBundle(files map[string][]byte) (map[string][]byte, error) {
+	err := fs.WalkDir(rteval.Bundle, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || p == defaultTargets {
+			return err
+		}
+		b, err := rteval.Bundle.ReadFile(p)
+		files[p] = b
+		return err
+	})
+	return files, err
+}
+
+var envRef = regexp.MustCompile(`\$\{([A-Z_][A-Z0-9_]*)(:-([^}]*))?\}`)
+
+// envExample lists the variables the targets file reads: those without a
+// default first (API keys), then the optional ones with their defaults.
+func envExample(targets string) []byte {
+	need := map[string]bool{}
+	opt := map[string]string{}
+	for _, m := range envRef.FindAllStringSubmatch(targets, -1) {
+		if m[2] == "" {
+			need[m[1]] = true
+		} else {
+			opt[m[1]] = m[3]
+		}
+	}
+	var b strings.Builder
+	b.WriteString("# Copy to .env and fill in what you use; rteval reads .env from the\n")
+	b.WriteString("# working directory. Keep .env out of version control.\n\n")
+	b.WriteString("# Needed by the targets that use them (real services bill: --paid).\n")
+	for _, k := range sortedKeys(need) {
+		fmt.Fprintf(&b, "%s=\n", k)
+	}
+	b.WriteString("\n# Optional; the defaults are shown.\n")
+	for _, k := range sortedKeys(opt) {
+		if need[k] {
+			continue
+		}
+		fmt.Fprintf(&b, "# %s=%s\n", k, opt[k])
+	}
+	return []byte(b.String())
+}
+
+func sortedKeys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// --- list ---
+
+func cmdList(_ context.Context, args []string) int {
+	fs := newFlags("list")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval list")
+		fmt.Fprintln(os.Stderr, "lists the built-in benchmarks, scenarios and load profiles; name them in bench, run and load")
+	}
+	if _, err := parseInterspersed(fs, args); err != nil {
+		return result.ExitUsage
+	}
+	fmt.Println("benchmarks (rteval bench NAME --targets ...):")
+	for _, f := range bundleGlob("benchmarks/*.yaml") {
+		b, _ := rteval.Bundle.ReadFile(f)
+		fmt.Printf("  %-26s %s\n", stemOf(f), firstComment(string(b)))
+	}
+	fmt.Println("\nscenarios (rteval run NAME or DIR --target ...):")
+	var dirs []string
+	byDir := map[string][]string{}
+	for _, f := range append(bundleGlob("scenarios/*/*.yaml"), bundleGlob("scenarios/*/*/*.yaml")...) {
+		d := strings.TrimPrefix(path.Dir(f), "scenarios/")
+		if _, ok := byDir[d]; !ok {
+			dirs = append(dirs, d)
+		}
+		byDir[d] = append(byDir[d], f)
+	}
+	sort.Strings(dirs)
+	for _, d := range dirs {
+		fmt.Printf("  %s/\n", d)
+		for _, f := range byDir[d] {
+			b, _ := rteval.Bundle.ReadFile(f)
+			var s struct {
+				Name     string `yaml:"name"`
+				Behavior string `yaml:"behavior"`
+			}
+			yaml.Unmarshal(b, &s)
+			name := s.Name
+			if name == "" {
+				name = stemOf(f)
+			}
+			fmt.Printf("    %-26s %s\n", name, s.Behavior)
+		}
+	}
+	fmt.Println("\nload profiles (rteval load NAME --target ...):")
+	for _, f := range bundleGlob("profiles/*.yaml") {
+		fmt.Printf("  %s\n", stemOf(f))
+	}
+	return result.ExitOK
+}
+
+func bundleGlob(pattern string) []string {
+	m, _ := fs.Glob(rteval.Bundle, pattern)
+	sort.Strings(m)
+	return m
+}
+
+func stemOf(f string) string { return strings.TrimSuffix(path.Base(f), path.Ext(f)) }
+
+// firstComment is the first sentence of a file's leading comment, without
+// parenthesised references such as "(benchmark B5, docs/...)".
+func firstComment(doc string) string {
+	var parts []string
+	for _, line := range strings.Split(doc, "\n") {
+		if !strings.HasPrefix(line, "#") {
+			break
+		}
+		line = strings.TrimSpace(strings.TrimPrefix(line, "#"))
+		if line == "" {
+			break
+		}
+		parts = append(parts, line)
+	}
+	text := parenRef.ReplaceAllString(strings.Join(parts, " "), "")
+	if i := strings.IndexAny(text, ".:"); i > 0 {
+		text = text[:i]
+	}
+	return strings.TrimSpace(text)
+}
+
+var parenRef = regexp.MustCompile(` ?\([^)]*\)`)
+
+// --- mock ---
+
+func cmdMock(ctx context.Context, args []string) int {
+	fs := newFlags("mock")
+	addr := fs.String("addr", "127.0.0.1:9000", "listen address (the mock targets in targets.yaml expect :9000)")
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval mock [--addr HOST:PORT]")
+		fmt.Fprintln(os.Stderr, "serves the mock agents, judge and backend the mock-* targets use; free, no keys")
+		fs.PrintDefaults()
+	}
+	if _, err := parseInterspersed(fs, args); err != nil {
+		return result.ExitUsage
+	}
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
+	defer stop()
+	bound, err := testtarget.ListenAndServe(ctx, *addr, testtarget.Handler(testtarget.DefaultConfig(), log.Printf))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "rteval: mock: %v\n", err)
+		return result.ExitError
+	}
+	fmt.Printf("rteval mock listening on %s: targets mock, mock-live, mock-zoom and the other mock-* in targets.yaml\n", bound)
+	fmt.Println("override behaviour per connection with query params, e.g. ?stop_latency=500ms; Ctrl-C stops")
+	<-ctx.Done()
+	return result.ExitOK
+}

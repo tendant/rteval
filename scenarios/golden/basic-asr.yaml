@@ -4,6 +4,7 @@
 # catches the case where WER is fine but an amount or ID is wrong.
 version: v1
 name: basic-asr
+behavior: Transcribes an amount and an account number
 tags: [asr, batch]
 
 requires:

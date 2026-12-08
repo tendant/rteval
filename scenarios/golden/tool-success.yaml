@@ -3,6 +3,7 @@
 # state must show exactly one matching event (design §16, §19, §40).
 version: v1
 name: tool-success
+behavior: Books with one calendar call and the right arguments
 tags: [agent, tools, state]
 
 requires:

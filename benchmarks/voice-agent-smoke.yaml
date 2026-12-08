@@ -1,6 +1,6 @@
-# Level 1 of the voice agent suite (docs/benchmark-priorities.md): one
-# session per scenario, to check a target end to end (connects, hears,
-# answers, yields) after an adapter or target change. Same scenarios and
+# A first check of a voice agent, one session per scenario
+# (docs/benchmark-priorities.md, B1): connects, hears, answers and yields,
+# end to end, after an adapter or target change. Same scenarios and
 # measurement as voice-agent-latency; too few sessions to compare targets.
 #
 #   make bench BENCH=benchmarks/voice-agent-smoke.yaml TARGETS=zoom-va PAID=1

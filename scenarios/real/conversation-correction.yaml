@@ -9,6 +9,7 @@
 #   rteval run scenarios/real/conversation-correction.yaml --target openai-live --paid -v
 version: v1
 name: conversation-correction
+behavior: Follows a correction to New York between turns
 tags: [agent, dialog, speech, real]
 
 requires:

@@ -102,7 +102,7 @@ func cmdRun(ctx context.Context, args []string) int {
 		return result.ExitUsage
 	}
 
-	tf, err := target.Load(*targetsPath)
+	tf, err := loadTargets(*targetsPath)
 	if err != nil {
 		return usageErr(err)
 	}
@@ -163,7 +163,7 @@ func cmdMatrix(ctx context.Context, args []string) int {
 		fs.Usage()
 		return result.ExitUsage
 	}
-	tf, err := target.Load(*targetsPath)
+	tf, err := loadTargets(*targetsPath)
 	if err != nil {
 		return usageErr(err)
 	}
@@ -222,7 +222,7 @@ func cmdLoad(ctx context.Context, args []string) int {
 		fs.Usage()
 		return result.ExitUsage
 	}
-	tf, err := target.Load(*targetsPath)
+	tf, err := loadTargets(*targetsPath)
 	if err != nil {
 		return usageErr(err)
 	}
@@ -233,7 +233,7 @@ func cmdLoad(ctx context.Context, args []string) int {
 	if err := checkPaid([]target.Config{tgt}, *paid); err != nil {
 		return usageErr(err)
 	}
-	p, err := loadprofile.Load(paths[0])
+	p, err := loadprofile.Load(resolve(paths[0], kindProfile))
 	if err != nil {
 		return usageErr(err)
 	}
@@ -350,11 +350,11 @@ func cmdBench(ctx context.Context, args []string) int {
 		fs.Usage()
 		return result.ExitUsage
 	}
-	bm, err := benchmark.Load(paths[0])
+	bm, err := benchmark.Load(resolve(paths[0], kindBenchmark))
 	if err != nil {
 		return usageErr(err)
 	}
-	tf, err := target.Load(*targetsPath)
+	tf, err := loadTargets(*targetsPath)
 	if err != nil {
 		return usageErr(err)
 	}
@@ -568,6 +568,7 @@ type inputs struct {
 func loadInputs(paths []string) (*inputs, error) {
 	in := &inputs{}
 	for _, p := range paths {
+		p = resolve(p, kindScenario)
 		st, err := os.Stat(p)
 		if err != nil {
 			return nil, err
@@ -649,7 +650,7 @@ func cmdReplay(_ context.Context, args []string) int {
 	}
 	var jd oracle.Judge
 	if *judgeName != "" {
-		tf, err := target.Load(*targetsPath)
+		tf, err := loadTargets(*targetsPath)
 		if err != nil {
 			return usageErr(err)
 		}
@@ -659,7 +660,7 @@ func cmdReplay(_ context.Context, args []string) int {
 	}
 	var override *scenario.Scenario
 	if *scenarioPath != "" {
-		if override, err = scenario.Load(*scenarioPath); err != nil {
+		if override, err = scenario.Load(resolve(*scenarioPath, kindScenario)); err != nil {
 			return usageErr(err)
 		}
 	}
@@ -766,7 +767,7 @@ func cmdConform(ctx context.Context, args []string) int {
 		fs.Usage()
 		return result.ExitUsage
 	}
-	tf, err := target.Load(*targetsPath)
+	tf, err := loadTargets(*targetsPath)
 	if err != nil {
 		return usageErr(err)
 	}
@@ -799,7 +800,7 @@ func cmdTargets(_ context.Context, args []string) int {
 	if err := fs.Parse(args); err != nil {
 		return result.ExitUsage
 	}
-	tf, err := target.Load(*targetsPath)
+	tf, err := loadTargets(*targetsPath)
 	if err != nil {
 		return usageErr(err)
 	}

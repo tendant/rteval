@@ -3,6 +3,7 @@
 # others SKIP rather than FAIL (design §4.2).
 version: v1
 name: barge-in-lifecycle
+behavior: Stops and cancels its reply when interrupted, by its own events
 tags: [agent, streaming, barge-in]
 
 requires:

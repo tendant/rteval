@@ -42,6 +42,9 @@ build: ## build bin/rteval and the mock
 	$(GO) build -ldflags "-X main.version=$(VERSION)" -o bin/rteval ./cmd/rteval
 	$(GO) build -o bin/rteval-testtarget ./cmd/rteval-testtarget
 
+install: ## install rteval into $(go env GOPATH)/bin; it carries its scenarios, so it runs from anywhere
+	$(GO) install -ldflags "-X main.version=$(VERSION)" ./cmd/rteval
+
 test: ## unit and golden tests (free, offline)
 	$(GO) test ./...
 
