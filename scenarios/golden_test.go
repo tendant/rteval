@@ -434,6 +434,34 @@ func logTimeline(t *testing.T, dir string) {
 	}
 }
 
+// spokeAfter reports whether the agent started speaking after the last
+// event named name in a run's timeline.
+func spokeAfter(t *testing.T, dir, name string) bool {
+	t.Helper()
+	f, err := os.Open(filepath.Join(dir, "timeline.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	recs, err := timeline.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen, spoke := false, false
+	for _, r := range recs {
+		if r.Kind != timeline.KindEvent {
+			continue
+		}
+		switch r.Name {
+		case name:
+			seen, spoke = true, false
+		case timeline.AgentAudioStarted:
+			spoke = spoke || seen
+		}
+	}
+	return spoke
+}
+
 // TestInterruptionTopic: interruption-topic PASSes or FAILs on its
 // blocking judge, and SKIPs without one (the mocks cannot answer about
 // New York, so only the judge decides).
@@ -517,6 +545,23 @@ func TestDelegation(t *testing.T) {
 	if res.Outcome != result.PASS {
 		logTimeline(t, res.RunDir)
 		t.Fatalf("slow backend: got %s (%s), want PASS", res.Outcome, res.Reason)
+	}
+
+	// The agent falls quiet for 2.5 s after the answer arrives, longer
+	// than the scenario's 1 s wait_quiet, before it says the answer. The
+	// run must wait for that speech instead of ending on the silence
+	// (2026-12-08: GPT-Live's "Okay, looking at New York instead.", a
+	// pause, then the answer, which the session had already closed on).
+	tgt.Endpoint = base + "/live?delegate=true&answer_delay=2500ms"
+	tgt.Config["backend_url"] = httpBase + "/backend?delay=500ms"
+	res, err = newRunner(t).Run(context.Background(), sc, tgt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Outcome != result.PASS || !spokeAfter(t, res.RunDir, timeline.DelegationAnswered) {
+		logTimeline(t, res.RunDir)
+		t.Fatalf("quiet before the answer: got %s (%s); want PASS with agent audio after %s",
+			res.Outcome, res.Reason, timeline.DelegationAnswered)
 	}
 
 	// Without a backend the target offers no tools: the scenario SKIPs.

@@ -32,6 +32,10 @@ type Config struct {
 	// Delegate makes the GPT-Live imitation delegate before each answer
 	// (session.delegation.created) and wait for the client's commentary.
 	Delegate bool
+	// AnswerDelay is how long the agent stays quiet after a tool result
+	// (a delegation's answer) before it responds, as GPT-Live may after
+	// its filler.
+	AnswerDelay time.Duration
 	// FrameInterval paces agent audio output.
 	FrameInterval time.Duration
 	// ToneHz is the frequency of the synthesised agent audio.
@@ -103,6 +107,7 @@ func (c Config) FromQuery(q url.Values) (Config, error) {
 		"frame_interval":    &c.FrameInterval,
 		"error_after":       &c.ErrorAfter,
 		"tool_timeout":      &c.ToolTimeout,
+		"answer_delay":      &c.AnswerDelay,
 	} {
 		if err := dur(key, dst); err != nil {
 			return c, err

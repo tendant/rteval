@@ -50,6 +50,46 @@ type backend struct {
 	// silent, waiting: that silence does not end its turn (agentQuiet).
 	busy     atomic.Int32
 	answered atomic.Int64
+	// answerAt is the timeline length just before the last answer's
+	// delegation.answered record, plus one (zero: no answer yet).
+	answerAt atomic.Int64
+	answerID atomic.Value // string: the last answered delegation
+}
+
+// answerSpeakWait bounds how long a turn waits for the agent to start
+// saying a backend answer. GPT-Live may finish its filler ("Okay, looking
+// at New York instead.") and fall quiet for over 1.5 s before it says the
+// answer (2026-12-08); it may also never say one the user has moved on
+// from.
+const answerSpeakWait = 5 * time.Second
+
+// unspoken reports whether the backend's last answer went to the agent
+// less than answerSpeakWait ago and the agent has not started a new
+// stretch of speech since. Agent text does not count: the filler's text
+// may still be arriving when the answer is sent.
+func (b *backend) unspoken() bool {
+	if b == nil {
+		return false
+	}
+	at := b.answerAt.Load()
+	if at == 0 || time.Since(time.Unix(0, b.answered.Load())) >= answerSpeakWait {
+		return false
+	}
+	id, _ := b.answerID.Load().(string)
+	seen := false
+	for _, r := range b.rec.Since(int(at - 1)) {
+		if r.Kind != timeline.KindEvent {
+			continue
+		}
+		if !seen {
+			seen = r.Name == timeline.DelegationAnswered && r.Attributes["id"] == id
+			continue
+		}
+		if r.Name == timeline.AgentAudioStarted {
+			return false
+		}
+	}
+	return true
 }
 
 // idleSince reports whether no delegation is in progress, and when the
@@ -118,10 +158,20 @@ func (b *backend) delegate(ctx context.Context, call *stream.ToolCall) {
 			timeline.WithAttr("message", err.Error()))
 		res = &stream.ToolResult{ID: call.ID, Name: call.Name, Error: "The backend failed; tell the user to try again later."}
 	}
-	if err := b.sess.Send(ctx, res); err != nil && ctx.Err() == nil {
-		b.rec.Event(timeline.Error, timeline.WithSession(b.sid), timeline.WithAttr("code", "backend"),
-			timeline.WithAttr("message", "send answer: "+err.Error()))
+	if err := b.sess.Send(ctx, res); err != nil {
+		if ctx.Err() == nil {
+			b.rec.Event(timeline.Error, timeline.WithSession(b.sid), timeline.WithAttr("code", "backend"),
+				timeline.WithAttr("message", "send answer: "+err.Error()))
+		}
+		return
 	}
+	// Other records may land between Len and Event; unspoken scans from
+	// here for this record.
+	at := b.rec.Len()
+	b.answerID.Store(call.ID)
+	b.rec.Event(timeline.DelegationAnswered, timeline.WithSession(b.sid), timeline.WithAttr("id", call.ID))
+	b.answered.Store(time.Now().UnixNano())
+	b.answerAt.Store(int64(at + 1))
 }
 
 func (b *backend) loop(ctx context.Context, delegationID string) (string, error) {

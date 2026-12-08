@@ -338,6 +338,11 @@ func (e *Engine) callTool(ctx context.Context, name string, args map[string]any,
 			case got := <-e.toolResult:
 				if got == id {
 					timeout.Stop()
+					select {
+					case <-time.After(e.cfg.AnswerDelay):
+					case <-ctx.Done():
+						return false
+					}
 					return true
 				}
 				continue // a late result for an earlier call

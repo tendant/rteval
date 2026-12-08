@@ -696,10 +696,11 @@ func (e *executor) waitQuiet(ctx context.Context, w *scenario.WaitQuiet) error {
 // and then been quiet for d. With a delegation backend, the agent is not
 // done while a delegation is in progress (it is silent, waiting), and the
 // quiet counts from the backend's last answer too, which the agent may
-// still be about to say.
+// still be about to say: until it starts saying it, or answerSpeakWait
+// passes.
 func (e *executor) agentQuiet(d time.Duration) bool {
 	idle, answered := e.bk.idleSince()
-	if !idle {
+	if !idle || e.bk.unspoken() {
 		return false
 	}
 	last := e.obs.lastAudio()

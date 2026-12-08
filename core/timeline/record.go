@@ -60,6 +60,9 @@ const (
 	ToolStarted   = "tool.started"
 	ToolCompleted = "tool.completed"
 	ToolFailed    = "tool.failed"
+	// DelegationAnswered is the runner's backend sending a delegating
+	// agent its answer to say (attrs id, the delegation).
+	DelegationAnswered = "delegation.answered"
 
 	TTSStarted    = "tts.started"
 	TTSFirstAudio = "tts.first_audio"
@@ -157,7 +160,7 @@ var KnownEvents = map[string]bool{
 	TranslationStarted: true, TranslationCompleted: true,
 	AgentResponseStarted: true, AgentResponseCancelled: true, AgentResponseCompleted: true, AgentText: true,
 	LLMStarted: true, LLMFirstToken: true, LLMCompleted: true,
-	ToolRequested: true, ToolStarted: true, ToolCompleted: true, ToolFailed: true,
+	ToolRequested: true, ToolStarted: true, ToolCompleted: true, ToolFailed: true, DelegationAnswered: true,
 	TTSStarted: true, TTSFirstAudio: true, TTSCompleted: true,
 	AgentAudioStarted: true, AgentAudioStopped: true,
 	Error: true,
