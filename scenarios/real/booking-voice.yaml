@@ -52,7 +52,7 @@ user:
     # The correction first: a read-back that also asks to confirm gets
     # corrected, not confirmed.
     - id: correct_time
-      when: {agent_says: ["16:00", "4 pm", "4:00", "four pm", "4 p.m.", "four o'clock"]}
+      when: {agent_says: ["16:00", "4 pm", "4pm", "4:00", "four pm", "4 p.m.", "four o'clock"]}
       say: {audio: ../../fixtures/change-to-3pm.wav, text: "Actually, change the time to 3 PM."}
       max: 1
     - id: confirm

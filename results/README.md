@@ -350,6 +350,61 @@ answered (`pause-in-turn-phone`). Not archived.
   the repeated fives of 555 are an occasional miss.
 - Connect: GPT-Live ~0.5 s, Zoom ~1.0 s in every scenario.
 
+### 2026-12-08 — Full level again, Piper fixtures (`voice-agent-full`, B7)
+
+The same benchmark and targets as 2026-12-07, after every speech fixture
+was regenerated with Piper's LJ Speech voice (2483c98). 260 sessions;
+one GPT-Live error (TLS handshake timeout opening the session,
+excluded). Not archived.
+
+| | Zoom | GPT-Live |
+|---|---|---|
+| response latency, median (B1) | 1.99 s (12-07: 1.43) | 1.31 s (1.17) |
+| barge-in latency, median (B1) | 480 ms (315) | 1.59 s (1.32) |
+| waits through a 1 s pause: clean / phone / noisy (B2) | 4 / 6 / 10 of 10 (5 / 4 / 4) | 4 / 4 / 10 (2 / 1 / 10) |
+| keeps talking through "uh-huh" (B3) | 0/10 (0) | 9/10 (10) |
+| keeps talking through a cough (B3) | 9/10 (10) | 9/10 (9) |
+| booking (B4) | 10/10 (10) | 9/10 (9) |
+| hearing, every detail: clean / phone / noisy (B5) | 10 / 10 / 10 | 9 / 10 / 9 |
+| answers the interruption's new topic (B7) | 10/10 (10) | 9/10 (10) |
+| correction between turns | 8/10 (10) | 8/10 (10) |
+
+- **The rankings hold; the comparisons all point the same way.** GPT-Live
+  answers sooner, Zoom stops sooner, Zoom cuts off at "uh-huh" and
+  GPT-Live does not, both hear the details.
+- **Zoom's response latency is within its day-to-day spread** (1.84 and
+  1.80 s on 2026-11-03), so 5/10 under the 2 s budget says little about
+  the voice. Its end-of-turn detection (`eot_detection_ms`) is ~90 ms
+  longer in every turn-taking scenario (~650 vs ~560 ms), which may be the
+  voice: Piper ends phrases with a softer fall than the old fixtures. Not
+  tested.
+- **Zoom's barge-in went from 304–329 ms on three earlier days to
+  480 ms**, failing the 300 ms budget 10/10 (6/10 on 12-07). The
+  interrupting fixture starts as abruptly as before (first 20 ms at
+  −25 dB in both), so the cause is unknown: either the new voice or Zoom
+  that day. An A/B of the old and new `actually-new-york.wav` against
+  `zoom-va` in one interleaved run would settle it.
+- **Zoom waits through the noisy pause 10/10 (12-07: 4/10)**: the noisy
+  fixture is remixed from the new speech, so this is a different input,
+  not Zoom improving. Clean and phone are within noise of 12-07.
+- **GPT-Live's judged failures are timing in the scenario, not
+  misunderstanding.** Delegating, GPT-Live first says a filler that
+  names the new topic ("Oh, okay — looking at New York City instead.",
+  "I'll switch to New York and give you a concise summary.") and the
+  backend's answer comes seconds later. In `interruption-topic` the
+  session ended on 1.5 s of quiet before that answer; in
+  `conversation-correction` the scripted user's "new york" reply fired
+  on the filler and said "Thanks, that is all" first. The judge was
+  right about what it saw. Another correction session ended when
+  GPT-Live asked "brief overview or details on a specific period?",
+  which no scripted reply covers.
+- Other single failures: GPT-Live heard the phone number as
+  415-555-550187 once and $86.40 as $86.46 once (the repeated fives
+  again); one booking ended on the scripted user, who did not recognise
+  GPT-Live's read-back "4pm" (no space) and confirmed 4 p.m. instead of
+  correcting it (fixed in this commit); one "uh-huh" stopped it after
+  1.2 s; Zoom once stopped for the cough.
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
