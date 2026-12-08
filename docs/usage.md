@@ -221,24 +221,10 @@ oracles:
   - no_error
 ```
 
-Rules the parser enforces: no endpoints, keys, model or voice names, and
-only canonical event names (`agent.audio.started`, never a vendor's
-`response.audio.delta`). Steps: `send_audio`, `send_text`, `commit`,
-`wait_for`, `wait_quiet`, `sleep`. Optional blocks: `transform` on a
-send_audio (resample, `g711u`, `snr_db`, and `noise_tail` to keep the
-noise going after the speech), top-level `faults` (network
-latency/jitter, client disconnect/slow reader) and `tools` (what the
-runner offers and answers).
-
-Oracles: `latency`, `no_error`, `event_exists`, `count`, `event_order`,
-`wer`, `cer`, `entities`, `text_match`, `audio`, `tool_calls`, `state`.
-Prefer the deterministic ones; there is no model judge yet, by design.
-
-Which events exist and who records them: `core/timeline/record.go`. The
-short version: `user.*` and `agent.audio.*` are observed by the runner on
-every target; `vad.*`, `agent.response.*`, `tts.*`, `asr.*` only when the
-target reports them (require `observe.vad` / `observe.response` if you
-assert on them).
+Steps run in order; the checks (oracles) then judge the recording.
+Everything a scenario can say (every step, check, event and capability,
+a simulated user for multi-turn conversations, tools, audio degradation,
+faults and the model judge) is in [`docs/scenarios.md`](scenarios.md).
 
 ## 5. Point it at your own system
 

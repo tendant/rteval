@@ -198,6 +198,9 @@ const (
 	StepConverse = "converse"
 )
 
+// StepKinds lists every step kind, for documentation checks.
+var StepKinds = []string{StepSendAudio, StepSendText, StepCommit, StepWaitFor, StepWaitQuiet, StepSleep, StepConverse}
+
 // Step is one scenario action. Exactly one of the pointer fields is set,
 // matching Kind.
 type Step struct {
