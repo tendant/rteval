@@ -430,6 +430,34 @@ waits for a delegating agent to say the backend's answer). Not archived.
   reads "San Francisco grew from a small" / "New York began as…").
 - Response latency to the first question: median 1.18 s (n=10).
 
+### 2026-12-08 — Zoom barge-in: old and new interrupting clip, A/B
+
+Same day, one run, `zoom-va`, 10 sessions per arm in rotation (a scratch
+copy of `barge-in-basic` with the voice-agent-latency settings; not
+archived). Barge-in latency, sorted:
+
+| arm | question / interruption | median | sessions (ms) |
+|---|---|---|---|
+| new | Piper / Piper | 380 ms | 365 366 368 370 377 382 424 509 517 538 |
+| oldclip | Piper / old `say` | 343 ms | 295 311 328 333 334 352 384 388 404 427 |
+| oldboth | old / old | 333 ms | 300 321 323 328 331 335 338 379 391 ≥8362 |
+
+- **The new interrupting clip costs Zoom ~40 ms**: 6 of 10 old-clip
+  sessions stop faster than the fastest new-clip one. Both clips start
+  equally loud, but Piper's "Ac-" is shorter: ~110 ms of voice, then
+  ~100 ms near −35 dB, against ~150 ms of voice for the old clip. A
+  detector that wants sustained speech plausibly waits for the second
+  syllable. Not tested further.
+- **The rest of the 12-08 morning's 480 ms was Zoom that day**: the same
+  new clip gives 380 ms this afternoon. Even with the old clips Zoom is
+  at ~335 ms, above 304–329 ms on earlier days, and fails the 300 ms
+  budget 9–10/10 either way.
+- **The ~80 ms longer end-of-turn detection is the new question clip**:
+  `eot_detection_ms` 571 ms with the old `history-sf.wav`, 651 ms with
+  Piper's in both other arms.
+- One old/old session never stopped talking (counted as ≥8.4 s); one in 30.
+
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
