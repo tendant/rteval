@@ -197,3 +197,7 @@ which on GPT-Live separates them without splitting replies at word gaps.
 make test-race        # L0 + L1, all hermetic
 make fixtures         # regenerate synthetic WAVs (needs ffmpeg)
 ```
+
+## License
+
+MIT: see [`LICENSE`](LICENSE).
