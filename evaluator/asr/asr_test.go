@@ -18,6 +18,14 @@ func TestNormalizeAndAlnum(t *testing.T) {
 	if got := Normalize("don't stop"); got != "don't stop" {
 		t.Errorf("%q", got)
 	}
+	for _, in := range []string{"at 3 PM.", "at 3 p.m.", "at 3 P.M.", "at 3 p. m."} {
+		if got := Normalize(in); got != "at 3 pm" {
+			t.Errorf("Normalize(%q) = %q, want \"at 3 pm\"", in, got)
+		}
+	}
+	if got := Normalize("a map, a m.o., 9 a.m"); got != "a map a m o 9 am" {
+		t.Errorf("%q", got)
+	}
 	if Alnum("$1,520.35") != "152035" || Alnum("4 9 3 8 1 7") != "493817" {
 		t.Error("alnum")
 	}

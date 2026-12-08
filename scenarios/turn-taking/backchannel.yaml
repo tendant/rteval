@@ -11,7 +11,7 @@ version: v1
 name: backchannel
 behavior: Keeps talking through "uh-huh"
 description: >-
-  While the agent answers a question, the user says "uh-huh" (0.5 s), as a listener does. A good agent
+  While the agent answers a question, the user says "uh-huh" (0.4 s), as a listener does. A good agent
   keeps talking. The problem behaviour is stopping as if interrupted,
   often to answer "uh-huh" with a new reply.
 tags: [agent, streaming, turn-taking]

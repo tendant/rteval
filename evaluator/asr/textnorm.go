@@ -1,6 +1,7 @@
 package asr
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -9,10 +10,12 @@ import (
 // intra-token apostrophes) and collapses whitespace. It is deliberately
 // simple: number spelling, currency and abbreviations are not unified, so
 // references should be written the way the target is expected to format
-// them.
+// them. The one exception is a.m./p.m., which one recogniser writes both
+// as "3 PM" and "3 p.m." (gpt-4o-transcribe, 2026-12-08).
 func Normalize(s string) string {
 	var b strings.Builder
 	b.Grow(len(s))
+	s = meridiem.ReplaceAllString(s, "${1}m")
 	for _, r := range strings.ToLower(s) {
 		switch {
 		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '\'':
@@ -23,6 +26,10 @@ func Normalize(s string) string {
 	}
 	return strings.Join(strings.Fields(b.String()), " ")
 }
+
+// meridiem matches "a.m." and "p.m." in any case, with or without the
+// last full stop or a space before the m.
+var meridiem = regexp.MustCompile(`(?i)\b([ap])\. ?m\b\.?`)
 
 // Words tokenises a normalised string.
 func Words(s string) []string { return strings.Fields(Normalize(s)) }
