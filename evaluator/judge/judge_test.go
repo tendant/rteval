@@ -53,6 +53,7 @@ func conversation() []timeline.Record {
 		ev(timeline.AgentText, map[string]any{"text": "San Fran", "final": false}),
 		ev(timeline.AgentText, map[string]any{"text": "cisco began as a mission.", "final": false}),
 		ev(timeline.UserAudioStarted, nil),
+		ev(timeline.UserAudioEnded, nil),
 		ev(timeline.AgentText, map[string]any{"text": "New York began as New Amsterdam.", "final": true}),
 	}
 }

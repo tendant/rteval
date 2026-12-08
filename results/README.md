@@ -405,6 +405,31 @@ excluded). Not archived.
   correcting it (fixed in this commit); one "uh-huh" stopped it after
   1.2 s; Zoom once stopped for the cough.
 
+### 2026-12-08 — GPT-Live with tools, after the delegation timing fix
+
+`interruption-topic` and `conversation-correction`, 10 sessions each,
+against `openai-live-tools` with `judge-openai`, after 264dbf2 (a turn
+waits for a delegating agent to say the backend's answer). Not archived.
+
+| | before (same day, full run) | after |
+|---|---|---|
+| answers the interruption's new topic | 9/10 | 9/10 |
+| correction between turns | 8/10 | 10/10 |
+
+- **The correction failures are gone.** No session ended on a filler.
+  The scripted user said "Thanks" only after the New York answer, and
+  every judge verdict passed.
+- **The one interruption failure was the transcript the judge read, not
+  the agent.** GPT-Live answered without delegating, and everything
+  after the interruption was about New York. But its text for the
+  cut-off answer runs on behind its audio. "from a small" arrived while
+  the user was interrupting, so the judge was shown "Agent: from a
+  small New York began as…" and failed it for "continuing San
+  Francisco". Agent text recorded while the user is still speaking now
+  goes with the cut-off answer (fixed in this commit; that session now
+  reads "San Francisco grew from a small" / "New York began as…").
+- Response latency to the first question: median 1.18 s (n=10).
+
 ## Runs
 
 | date | target | scenario | outcome | metric | run |
