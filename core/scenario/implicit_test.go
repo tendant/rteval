@@ -77,3 +77,16 @@ func TestFromFixture(t *testing.T) {
 		t.Error("IsFixture")
 	}
 }
+
+func TestFromFixtureSpeaksTextToListeningAgent(t *testing.T) {
+	txt := filepath.Join(t.TempDir(), "prompt.txt")
+	os.WriteFile(txt, []byte("Tell me a story.\n"), 0o644)
+	listener := capability.NewSet(capability.AudioInput, capability.AudioOutput, capability.AgentRealtime)
+	sc, err := FromFixture(txt, listener)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sa := sc.Steps[0].SendAudio; sa == nil || sa.Say != "Tell me a story." || !sa.Realtime {
+		t.Errorf("first step %+v, want the text spoken", sc.Steps[0])
+	}
+}

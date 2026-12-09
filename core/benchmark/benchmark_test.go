@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/tendant/rteval/core/scenario"
 )
 
 func setup(t *testing.T) (dir string) {
@@ -76,5 +78,19 @@ func TestDuplicateScenario(t *testing.T) {
 	}
 	if _, err := b.Resolve(); err == nil || !strings.Contains(err.Error(), "twice") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestFixturesIncludeSpokenAudio(t *testing.T) {
+	dir := t.TempDir()
+	spoken := filepath.Join(t.TempDir(), "abc.wav") // the speech cache: elsewhere, absolute
+	os.WriteFile(spoken, []byte("RIFF"), 0o644)
+	os.WriteFile(strings.TrimSuffix(spoken, ".wav")+".txt", []byte("Hi.\n"), 0o644)
+	sc := &scenario.Scenario{Path: filepath.Join(dir, "s.yaml"), Steps: []scenario.Step{
+		{Kind: scenario.StepSendAudio, SendAudio: &scenario.SendAudio{Say: "Hi.", Spoken: spoken}},
+	}}
+	got := Fixtures(sc)
+	if len(got) != 2 || got[0] != spoken || got[1] != strings.TrimSuffix(spoken, ".wav")+".txt" {
+		t.Errorf("Fixtures = %v, want the spoken audio and its text", got)
 	}
 }

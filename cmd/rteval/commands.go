@@ -89,6 +89,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	repeat := fs.Int("repeat", 1, "run each scenario this many times and report percentiles")
 	verbose := fs.Bool("v", false, "log step progress")
 	judgeName := fs.String("judge", "", "target that answers judge oracles (none: they SKIP)")
+	voice := voiceFlag(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval run <scenario.yaml|dir>... --target NAME [flags]")
 		fs.PrintDefaults()
@@ -125,8 +126,13 @@ func cmdRun(ctx context.Context, args []string) int {
 		return usageErr(fmt.Errorf("--repeat must be >= 1"))
 	}
 
+	sp, err := speakerFor(*targetsPath, *voice, *paid)
+	if err != nil {
+		return usageErr(err)
+	}
 	r := newRunner(*runsDir, *outputVAD, *verbose)
 	r.Opts.Judge = jd
+	r.Opts.Speaker = sp
 	results := runAll(ctx, r, in, []target.Config{tgt}, *repeat, *repeat == 1)
 	if *repeat == 1 {
 		printSummary(os.Stdout, results)
@@ -150,6 +156,7 @@ func cmdMatrix(ctx context.Context, args []string) int {
 	repeat := fs.Int("repeat", 1, "run each scenario this many times per target")
 	verbose := fs.Bool("v", false, "log step progress")
 	judgeName := fs.String("judge", "", "target that answers judge oracles (none: they SKIP)")
+	voice := voiceFlag(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval matrix <scenario.yaml|dir>... --targets a,b,c [flags]")
 		fmt.Fprintln(os.Stderr, "runs every scenario against every target and prints outcome and metric tables")
@@ -190,8 +197,13 @@ func cmdMatrix(ctx context.Context, args []string) int {
 		return usageErr(fmt.Errorf("--repeat must be >= 1"))
 	}
 
+	sp, err := speakerFor(*targetsPath, *voice, *paid)
+	if err != nil {
+		return usageErr(err)
+	}
 	r := newRunner(*runsDir, *outputVAD, *verbose)
 	r.Opts.Judge = jd
+	r.Opts.Speaker = sp
 	results := runAll(ctx, r, in, tgts, *repeat, false)
 	aggs := report.Build(results)
 	report.WriteMatrix(os.Stdout, aggs)
@@ -210,6 +222,7 @@ func cmdLoad(ctx context.Context, args []string) int {
 	paid := fs.Bool("paid", false, "allow targets marked paid: true (they bill per session)")
 	users := fs.Int("users", 0, "override the profile's users")
 	duration := fs.Duration("duration", 0, "override the profile's duration")
+	voice := voiceFlag(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval load <profile.yaml> --target NAME [flags]")
 		fs.PrintDefaults()
@@ -244,11 +257,15 @@ func cmdLoad(ctx context.Context, args []string) int {
 		p.Duration = scenario.Duration(*duration)
 	}
 
+	sp, err := speakerFor(*targetsPath, *voice, *paid)
+	if err != nil {
+		return usageErr(err)
+	}
 	lr := &load.Runner{
 		Functional: newRunner(*runsDir, *outputVAD, false),
 		Opts: load.Options{
 			RunsDir:  *runsDir,
-			Session:  functional.Options{OutputVADThreshold: *outputVAD, Versions: map[string]string{"rteval": version}},
+			Session:  functional.Options{OutputVADThreshold: *outputVAD, Versions: map[string]string{"rteval": version}, Speaker: sp},
 			Progress: func(line string) { fmt.Fprintln(os.Stderr, line) },
 		},
 	}
@@ -336,6 +353,7 @@ func cmdBench(ctx context.Context, args []string) int {
 	noProbe := fs.Bool("no-probe", false, "skip the TCP connect probe of each endpoint")
 	judgeName := fs.String("judge", "", "target that answers judge oracles (none: they SKIP)")
 	verbose := fs.Bool("v", false, "log step progress")
+	voice := voiceFlag(fs)
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval bench <benchmark.yaml> --targets a,b [flags]")
 		fmt.Fprintln(os.Stderr, "runs a benchmark: repeated, interleaved across targets, measurement settings pinned;")
@@ -380,8 +398,13 @@ func cmdBench(ctx context.Context, args []string) int {
 		return usageErr(err)
 	}
 	dir := filepath.Join(*runsDir, fmt.Sprintf("bench-%s-%s", bm.Name, time.Now().UTC().Format("20060102T150405Z")))
+	sp, err := speakerFor(*targetsPath, *voice, *paid)
+	if err != nil {
+		return usageErr(err)
+	}
 	r := newRunner(dir, 0, *verbose)
 	r.Opts.Judge = jd
+	r.Opts.Speaker = sp
 	fmt.Fprintf(os.Stderr, "bench %s: %d target(s), repeat %d, warmup %d, %s -> %s\n", bm.Name, len(tgts), bm.Repeat, bm.Warmup, bm.Order, dir)
 	b, err := bench.Run(ctx, bm, tgts, bench.Options{Runner: r, Dir: dir, Version: version, Probe: !*noProbe,
 		Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }})

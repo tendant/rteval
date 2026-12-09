@@ -220,3 +220,44 @@ func TestRejects(t *testing.T) {
 		}
 	}
 }
+
+func TestSayParse(t *testing.T) {
+	s, err := Parse([]byte(`
+version: v1
+name: say
+steps:
+  - send_audio: {say: "Book a table for two.", realtime: true}
+  - converse: {timeout: 10s}
+user:
+  replies:
+    - id: spoken
+      when: {agent_says: [shall i]}
+      say: Yes, please.
+    - id: typed
+      say: {text: Bye.}
+      end: true
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sa := s.Steps[0].SendAudio; sa.Say != "Book a table for two." || sa.File != "" {
+		t.Errorf("send_audio %+v", sa)
+	}
+	if r := s.User.Replies[0].Say; r.Text != "Yes, please." || !r.Speak {
+		t.Errorf("scalar say %+v, want spoken text", r)
+	}
+	if r := s.User.Replies[1].Say; r.Speak {
+		t.Errorf("map say %+v spoken without speak: true", r)
+	}
+
+	for doc, want := range map[string]string{
+		"version: v1\nname: x\nsteps:\n  - send_audio: {realtime: true}\n":                                                                    "exactly one of file or say",
+		"version: v1\nname: x\nsteps:\n  - send_audio: {file: a.wav, say: Hi.}\n":                                                             "exactly one of file or say",
+		"version: v1\nname: x\nsteps:\n  - send_audio: {say: Hi., voice: x}\n":                                                                "target configuration",
+		"version: v1\nname: x\nsteps:\n  - converse: {timeout: 1s}\nuser:\n  replies:\n    - id: a\n      say: {audio: a.wav, speak: true}\n": "spoken reply needs text and no audio",
+	} {
+		if _, err := Parse([]byte(doc)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err %v, want %q", doc, err, want)
+		}
+	}
+}

@@ -36,18 +36,27 @@ func builtinDir() (string, error) {
 	return builtinPath, builtinErr
 }
 
+// cacheBase is rteval's cache directory: $RTEVAL_CACHE, else rteval in
+// the user's cache directory.
+func cacheBase() (string, error) {
+	if base := os.Getenv("RTEVAL_CACHE"); base != "" {
+		return base, nil
+	}
+	c, err := os.UserCacheDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(c, "rteval"), nil
+}
+
 func unpackBuiltins() (string, error) {
 	files, sum, err := bundleFiles()
 	if err != nil {
 		return "", err
 	}
-	base := os.Getenv("RTEVAL_CACHE")
-	if base == "" {
-		c, err := os.UserCacheDir()
-		if err != nil {
-			return "", fmt.Errorf("built-ins: %w", err)
-		}
-		base = filepath.Join(c, "rteval")
+	base, err := cacheBase()
+	if err != nil {
+		return "", fmt.Errorf("built-ins: %w", err)
 	}
 	dir := filepath.Join(base, "bundle-"+sum)
 	if _, err := os.Stat(filepath.Join(dir, ".complete")); err == nil {

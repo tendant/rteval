@@ -264,7 +264,7 @@ func IdentityOf(b *Benchmark, scs []*scenario.Scenario) (Identity, error) {
 }
 
 // Fixtures lists the media a scenario sends (send_audio files and
-// simulated-user audio), with their .txt references where present, in
+// simulated-user audio, synthesised speech once it has been spoken), with their .txt references where present, in
 // step order.
 func Fixtures(sc *scenario.Scenario) []string {
 	dir := filepath.Dir(sc.Path)
@@ -274,7 +274,10 @@ func Fixtures(sc *scenario.Scenario) []string {
 		if rel == "" {
 			return
 		}
-		p := filepath.Join(dir, rel)
+		p := rel
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(dir, rel)
+		}
 		for _, f := range []string{p, p[:len(p)-len(filepath.Ext(p))] + ".txt"} {
 			if seen[f] {
 				continue
@@ -288,12 +291,14 @@ func Fixtures(sc *scenario.Scenario) []string {
 	for _, st := range sc.Steps {
 		if st.SendAudio != nil {
 			add(st.SendAudio.File)
+			add(st.SendAudio.Spoken)
 		}
 	}
 	if sc.User != nil {
 		for _, r := range sc.User.Replies {
 			if r.Say != nil {
 				add(r.Say.Audio)
+				add(r.Say.Spoken)
 			}
 		}
 	}

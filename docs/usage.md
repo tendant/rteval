@@ -64,6 +64,7 @@ PASS  order -> openai-transcribe
 | `x.txt` | a TTS engine | time to first audio, audio sanity (duration, silence, clipping) |
 | `x.txt` | a translator | the translation, with numbers/IDs checked for fidelity |
 | `x.txt` | a text-capable agent | response latency and the reply audio |
+| `x.txt` | an agent that only takes audio | the text spoken to it ([Spoken text](scenarios.md#spoken-text)); response latency and the reply audio |
 
 A directory works too: every `.wav`/`.txt` in it becomes a run, and files
 the target cannot take are skipped with a note. Default budgets are
@@ -212,7 +213,7 @@ name: my-first
 requires:
   all: [audio.input, audio.output, agent.realtime]
 steps:
-  - send_audio: {file: ../fixtures/weather-sf.wav, realtime: true}  # relative to this file
+  - send_audio: {say: "What is the weather like in San Francisco today?", realtime: true}
   - wait_for:   {event: agent.audio.started, timeout: 6s}
   - wait_quiet: {duration: 1s, timeout: 30s}                          # the reply is over
 oracles:
@@ -221,7 +222,10 @@ oracles:
   - no_error
 ```
 
-Steps run in order; the checks (oracles) then judge the recording.
+The user's line is text, spoken by Piper on first use and cached
+(`--voice` picks another voice or a TTS target); `file:` sends a
+recording instead. Steps run in order; the checks (oracles) then judge
+the recording.
 Everything a scenario can say (every step, check, event and capability,
 a simulated user for multi-turn conversations, tools, audio degradation,
 faults and the model judge) is in [`docs/scenarios.md`](scenarios.md).

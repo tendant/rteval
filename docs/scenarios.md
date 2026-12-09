@@ -15,6 +15,7 @@ when a step, check, event or capability is missing from it.
 - [Steps](#steps)
 - [Checks (oracles)](#checks-oracles)
 - [Events](#events)
+- [Spoken text](#spoken-text)
 - [A simulated user](#a-simulated-user)
 - [Tools](#tools)
 - [Faults](#faults)
@@ -33,7 +34,7 @@ requires:
   all: [audio.input, audio.output, agent.realtime]
 
 steps:
-  - send_audio: {file: ../fixtures/weather-sf.wav, realtime: true}   # relative to this file
+  - send_audio: {say: "What is the weather like in San Francisco today?", realtime: true}
   - wait_for:   {event: agent.audio.started, timeout: 6s}
   - wait_quiet: {duration: 1s, timeout: 30s}                         # the answer is over
 
@@ -48,7 +49,10 @@ oracles:
 ```
 
 Run it with `rteval run my-scenario.yaml --target mock` (free, after
-`rteval mock &`), then against a real target with `--paid`.
+`rteval mock &`), then against a real target with `--paid`. The user's
+line is text: rteval speaks it with Piper on first use (see [Spoken
+text](#spoken-text)). To send a recording instead, write
+`file: ../fixtures/weather-sf.wav`.
 
 The steps run in order. When they finish, every check is evaluated
 against the recording of the session, called the timeline. The scenario
@@ -128,12 +132,14 @@ which is a bare word, and `sleep`, which takes a duration.
 
 ### `send_audio`
 
-Streams a WAV fixture to the target. The runner records
+Streams speech to the target: a WAV fixture, or text that a voice
+speaks (see [Spoken text](#spoken-text)). The runner records
 `user.audio.started` and `user.audio.ended` around it.
 
 ```yaml
 - send_audio:
-    file: ../fixtures/history-sf.wav   # required; relative to the scenario file
+    file: ../fixtures/history-sf.wav   # a recording, relative to the scenario file
+    # say: Tell me about the history of San Francisco.   # or text to speak: one of file or say
     realtime: true                     # pace at speaking speed (what a live agent needs)
     frame: 20ms                        # pacing frame size (default 20ms)
     transform:                         # optional: degrade the audio first, in this order
@@ -501,6 +507,42 @@ The target's adapter records these when the target reports them:
 A run's `timeline.jsonl` lists every event with its time and attributes:
 the place to look when writing a check.
 
+## Spoken text
+
+A user line can be text instead of a recording: `send_audio: {say: ...}`
+in a step, or `say: ...` in a [simulated user](#a-simulated-user)'s
+reply. rteval turns the text into speech before the session starts, so
+synthesis takes nothing from the scenario's timing, and caches the
+audio, so each line is synthesised once per voice. The audio is 16 kHz
+mono with the silence at both ends trimmed, like the committed fixtures,
+and the text is recorded as what the user said (`user.audio.started`'s
+`text`), which judges read.
+
+The voice is the run's choice, not the scenario's, as the target is:
+
+```bash
+rteval run my-scenario.yaml --target zoom-va --paid                      # Piper's LJ Speech voice
+rteval run my-scenario.yaml --target zoom-va --paid --voice piper:en_US-amy-medium
+rteval run my-scenario.yaml --target zoom-va --paid --voice openai-tts   # a TTS target from targets.yaml
+rteval speak "Actually, make that New York instead." -o check.wav         # hear what say: sends
+```
+
+- **Piper** (the default, `piper:en_US-ljspeech-high`) is free, runs
+  offline, and gives the same audio for the same text every time. It
+  needs `pip install piper-tts` (or `RTEVAL_PIPER` set to the program),
+  and downloads the voice on first use. Other voices are listed at
+  [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices).
+- **A TTS target** is any target that takes text and returns audio, such
+  as `openai-tts`. A paid one needs `--paid`.
+- The cache is in rteval's cache directory (`RTEVAL_CACHE`, else the
+  system's), under `speech/`. Changing the voice or the text gives new
+  audio, and a benchmark's identity changes with the audio it sends.
+- A `.txt` file run on its own is spoken to an agent that takes audio
+  but not text.
+
+Recordings still have their place: a fixed file is the same on every
+machine, and real callers' audio is what a synthetic voice is not.
+
 ## A simulated user
 
 For more than one turn, give the scenario a `user`: a first-match table
@@ -519,7 +561,7 @@ user:
       when: {agent_says: ["correct?", "shall i", "should i"]}
       say: {audio: ../../fixtures/yes-please.wav, text: "Yes, please."}
     - id: thanks
-      say: {audio: ../../fixtures/thanks-thats-all.wav, text: "Thanks, that is all."}
+      say: Thanks. That is all.                  # text alone: spoken (see Spoken text)
       end: true                                  # finish the conversation after saying it
 
 steps:
@@ -533,9 +575,12 @@ oracles:
 - The agent's text for a turn is matched against each reply's phrases in
   order, and the first match is said. A reply without `when` matches any
   turn and must come last.
-- `say` gives the audio, the text or both: the runner sends audio when the
-  target takes audio, otherwise the text. With `end: true`, `say` is
-  optional.
+- `say` is the text to speak (`say: Yes, please.`), or a map giving a
+  recording, the text, or both (`say: {audio: yes.wav, text: "Yes,
+  please."}`); `{text: ..., speak: true}` is the same as the plain text.
+  The runner sends audio when the target takes audio, otherwise the
+  text. A map with only `text` is sent as text, to targets that take it.
+  With `end: true`, `say` is optional.
 - List the phrases a real agent might use. Agents word things in many
   ways ("4pm", "4 PM", "four o'clock"), and a turn that matches nothing
   FAILs with the agent's words in the reason, which shows what to add.

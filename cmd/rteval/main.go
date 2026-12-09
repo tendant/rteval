@@ -32,6 +32,7 @@ func init() {
 		{"compare", "compare metrics of a baseline and a candidate run set", cmdCompare},
 		{"report", "write an HTML report of a benchmark, matrix, summary or run", cmdReport},
 		{"replay", "re-evaluate oracles from a saved run artifact", cmdReplay},
+		{"speak", "write text as the speech a scenario's say: sends", cmdSpeak},
 		{"targets", "list configured targets and their capabilities", cmdTargets},
 		{"conform", "check an external bridge against the protocol", cmdConform},
 		{"version", "print version", cmdVersion},

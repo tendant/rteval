@@ -30,7 +30,8 @@ func IsFixture(path string) bool {
 //     checked as well.
 //   - name.txt (alone)        text in. Against a TTS engine: synthesise it;
 //     against a translator: translate it; against a text-capable agent:
-//     say it and wait for the reply.
+//     say it and wait for the reply; against an agent that only takes
+//     audio: speak it with the run's voice.
 //
 // Budgets are deliberately generous defaults; write a YAML scenario when
 // you need your own. The derived scenario carries its own path so relative
@@ -129,8 +130,22 @@ func FromFixture(path string, caps capability.Set) (*Scenario, error) {
 				{Kind: "audio", Params: map[string]any{"min_duration": "300ms", "min_rms": 0.005}},
 				{Kind: "no_error"},
 			}
+		case caps.Has(capability.AgentRealtime) && caps.Has(capability.AudioInput) && caps.Has(capability.AudioOutput):
+			// An agent that only listens: the text is spoken to it.
+			sc.Tags = append(sc.Tags, "agent")
+			sc.Requires = capability.Requirement{All: []capability.Capability{capability.AudioInput, capability.AudioOutput, capability.AgentRealtime}}
+			sc.Steps = []Step{
+				{Kind: StepSendAudio, SendAudio: &SendAudio{Say: text, Realtime: true}},
+				{Kind: StepWaitFor, WaitFor: &WaitFor{Event: "agent.audio.started", Timeout: Duration(10e9)}},
+				{Kind: StepWaitQuiet, WaitQuiet: &WaitQuiet{Duration: Duration(1e9), Timeout: Duration(60e9)}},
+			}
+			sc.Oracles = []Oracle{
+				{Kind: "latency", Params: map[string]any{"from": "user.audio.ended", "to": "agent.audio.started", "lt": "3s", "metric": "response_latency_ms"}},
+				{Kind: "audio", Params: map[string]any{"min_duration": "300ms", "min_rms": 0.005}},
+				{Kind: "no_error"},
+			}
 		default:
-			return nil, fmt.Errorf("%s: the target does not take text (tts.batch, translation.text, or text.input + audio.output)", path)
+			return nil, fmt.Errorf("%s: the target does not take text (tts.batch, translation.text, text.input + audio.output, or a realtime agent with audio.input to speak it to)", path)
 		}
 	default:
 		return nil, fmt.Errorf("%s: not a fixture (.wav or .txt)", path)

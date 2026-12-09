@@ -127,10 +127,14 @@ func normalize(s string) string { return strings.ToLower(strings.Join(strings.Fi
 // target can take in neither form is a scenario/target mismatch (ERROR).
 func (e *executor) say(ctx context.Context, s *scenario.Say) error {
 	switch {
-	case s.Audio != "" && e.caps.Has(capability.AudioInput):
+	case (s.Audio != "" || s.Spoken != "") && e.caps.Has(capability.AudioInput):
 		e.cursor = e.rec.Len()
 		e.inputIdx = e.cursor
-		err := e.sendAudio(ctx, &scenario.SendAudio{File: s.Audio, Realtime: true})
+		sa := &scenario.SendAudio{File: s.Audio, Realtime: true}
+		if s.Spoken != "" {
+			sa = &scenario.SendAudio{Say: s.Text, Spoken: s.Spoken, Realtime: true}
+		}
+		err := e.sendAudio(ctx, sa)
 		e.lastInputEnd = time.Now()
 		return err
 	case s.Text != "" && e.caps.Has(capability.TextInput):

@@ -165,6 +165,12 @@ func (r *Runner) Run(ctx context.Context, p *loadprofile.Profile, tgt target.Con
 	if err != nil {
 		return nil, err
 	}
+	// Synthesise spoken text once, before any virtual user starts.
+	for _, e := range entries {
+		if err := opts.Session.Speaker.Prepare(ctx, e.Scenario); err != nil {
+			return nil, err
+		}
+	}
 
 	start := time.Now()
 	dir := filepath.Join(opts.RunsDir, "load-"+start.UTC().Format("20060102T150405Z")+"-"+p.Name)

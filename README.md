@@ -35,6 +35,12 @@ rteval bench voice-agent-smoke --targets openai-live --paid
 rteval list                  # every built-in benchmark and scenario
 ```
 
+Scenarios can say the user's lines as text (`send_audio: {say: "Book a
+table for two."}`): rteval speaks them with [Piper](https://github.com/OHF-Voice/piper1-gpl)
+(`pip install piper-tts`; the voice downloads itself) or any TTS target
+(`--voice openai-tts`), once, and caches the audio. See
+[Spoken text](docs/scenarios.md#spoken-text).
+
 A name such as `voice-agent-full`, `barge-in-basic` or `turn-taking`
 means the built-in one unless a file or directory of that name exists:
 `rteval init --scenarios` copies them all out to edit or add to. To
@@ -48,7 +54,8 @@ make build            # bin/rteval, bin/rteval-testtarget
 make mock             # in one terminal: the in-repo mock live agent on :9000
 
 # Just drop a file. A .wav is transcribed or spoken to the agent; a .txt
-# beside it is the reference; a .txt alone is synthesised, translated or said.
+# beside it is the reference; a .txt alone is synthesised, translated, or said
+# (spoken with Piper to an agent that only listens).
 bin/rteval run fixtures/transfer-request.wav --target mock-asr
 bin/rteval run my-samples/ --target openai-live --paid
 

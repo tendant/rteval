@@ -25,6 +25,7 @@ import (
 	"github.com/tendant/rteval/core/timeline"
 	"github.com/tendant/rteval/fault"
 	"github.com/tendant/rteval/media"
+	"github.com/tendant/rteval/speech"
 	"github.com/tendant/rteval/transport/http"
 )
 
@@ -64,6 +65,9 @@ type Options struct {
 	Sink func(runID string, rec timeline.Record)
 	// Logf receives progress output; nil discards.
 	Logf func(format string, args ...any)
+	// Speaker speaks the text scenarios say (send_audio say, spoken
+	// replies); without one such scenarios are an ERROR.
+	Speaker *speech.Speaker
 }
 
 func (o Options) withDefaults() Options {
@@ -131,6 +135,11 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	}
 	oracles, err := r.Oracles.Build(sc)
 	if err != nil {
+		return fail(result.ERROR, err)
+	}
+	// Speech is synthesised here, before the session opens, so it costs
+	// the scenario's timing nothing.
+	if err := opts.Speaker.Prepare(ctx, sc); err != nil {
 		return fail(result.ERROR, err)
 	}
 
@@ -529,12 +538,19 @@ func (e *executor) sendText(ctx context.Context, text string) error {
 func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error {
 	e.stopTail()
 	path := sa.File
+	fileAttr := sa.File
+	if sa.Say != "" {
+		if sa.Spoken == "" {
+			return fmt.Errorf("send_audio say %q was not spoken before the run", sa.Say)
+		}
+		path, fileAttr = sa.Spoken, sa.Spoken
+	}
 	if !filepath.IsAbs(path) {
 		path = filepath.Join(e.base, path)
 	}
 	format, pcm, err := media.ReadWAVFile(path)
 	if err != nil {
-		return fmt.Errorf("fixture %s: %w", sa.File, err)
+		return fmt.Errorf("fixture %s: %w", path, err)
 	}
 	var transform media.Transform
 	if sa.Transform != nil {
@@ -559,7 +575,7 @@ func (e *executor) sendAudio(ctx context.Context, sa *scenario.SendAudio) error 
 	frames := media.Frames(format, pcm, frameDur)
 	start := time.Now()
 	opts := []timeline.Option{timeline.WithSession(e.sid),
-		timeline.WithAttr("file", sa.File), timeline.WithAttr("frames", len(frames)),
+		timeline.WithAttr("file", fileAttr), timeline.WithAttr("frames", len(frames)),
 		timeline.WithAttr("duration_ms", format.Duration(len(pcm)).Milliseconds()),
 		timeline.WithAttr("sample_rate", format.SampleRate)}
 	if !transform.IsZero() {

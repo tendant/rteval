@@ -103,13 +103,32 @@ type When struct {
 	AgentSays []string `yaml:"agent_says" json:"agent_says"`
 }
 
-// Say is a user utterance in one or both forms. The runner sends Audio
-// when the target takes audio input, otherwise Text when it takes text.
+// Say is a user utterance in one or both forms. The runner sends audio
+// when the target takes audio input and the reply has some (a fixture, or
+// Text spoken by a voice), otherwise Text when it takes text.
+//
+// The scalar form `say: Thanks. That is all.` is Text with Speak set.
 type Say struct {
 	Text string `yaml:"text,omitempty" json:"text,omitempty"`
 	// Audio is a fixture path relative to the scenario file, sent in
 	// realtime.
 	Audio string `yaml:"audio,omitempty" json:"audio,omitempty"`
+	// Speak turns Text into audio with the run's voice (--voice) instead
+	// of a fixture. The voice is not named here: like the target, it is
+	// the run's choice, so the scenario stays portable.
+	Speak bool `yaml:"speak,omitempty" json:"speak,omitempty"`
+	// Spoken is the synthesised audio, filled in before the run.
+	Spoken string `yaml:"-" json:"spoken,omitempty"`
+}
+
+// UnmarshalYAML accepts the scalar form: the text, spoken.
+func (s *Say) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		*s = Say{Text: n.Value, Speak: true}
+		return nil
+	}
+	type plain Say
+	return n.Decode((*plain)(s))
 }
 
 func (u *User) validate() error {
@@ -136,6 +155,9 @@ func (u *User) validate() error {
 		}
 		if r.Say != nil && r.Say.Text == "" && r.Say.Audio == "" {
 			return fmt.Errorf("replies[%d] (%s): say needs text and/or audio", i, r.ID)
+		}
+		if r.Say != nil && r.Say.Speak && (r.Say.Audio != "" || r.Say.Text == "") {
+			return fmt.Errorf("replies[%d] (%s): a spoken reply needs text and no audio", i, r.ID)
 		}
 		if r.Max < 0 {
 			return fmt.Errorf("replies[%d] (%s): max must not be negative", i, r.ID)
@@ -213,10 +235,16 @@ type Step struct {
 	Sleep     *Duration  `json:"sleep,omitempty"`
 }
 
-// SendAudio streams a fixture to the target.
+// SendAudio streams a fixture, or text spoken by a voice, to the target.
 type SendAudio struct {
 	// File is a path relative to the scenario file.
-	File string `yaml:"file" json:"file"`
+	File string `yaml:"file,omitempty" json:"file,omitempty"`
+	// Say is text to speak instead of a file, in the run's voice
+	// (--voice). It is synthesised once, before the session starts, and
+	// cached.
+	Say string `yaml:"say,omitempty" json:"say,omitempty"`
+	// Spoken is the synthesised audio of Say, filled in before the run.
+	Spoken string `yaml:"-" json:"spoken,omitempty"`
 	// Realtime paces frames at media speed on the runner clock.
 	Realtime bool `yaml:"realtime" json:"realtime"`
 	// Frame is the pacing frame size (default 20ms).
@@ -513,8 +541,8 @@ func (s *Scenario) Validate() error {
 func (st Step) validate() error {
 	switch st.Kind {
 	case StepSendAudio:
-		if st.SendAudio.File == "" {
-			return fmt.Errorf("file is required")
+		if (st.SendAudio.File == "") == (st.SendAudio.Say == "") {
+			return fmt.Errorf("send_audio needs exactly one of file or say")
 		}
 		if st.SendAudio.Frame < 0 {
 			return fmt.Errorf("frame must be positive")

@@ -66,6 +66,13 @@ func Run(ctx context.Context, bm *benchmark.Benchmark, targets []target.Config, 
 	if err != nil {
 		return nil, err
 	}
+	// Spoken text is synthesised before the identity is taken: the audio
+	// is part of what the benchmark measures.
+	for _, sc := range scs {
+		if err := opts.Runner.Opts.Speaker.Prepare(ctx, sc); err != nil {
+			return nil, err
+		}
+	}
 	id, err := benchmark.IdentityOf(bm, scs)
 	if err != nil {
 		return nil, err
