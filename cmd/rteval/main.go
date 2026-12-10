@@ -13,6 +13,7 @@ import (
 var version = "dev"
 
 type command struct {
+	group string
 	name  string
 	short string
 	run   func(ctx context.Context, args []string) int
@@ -20,22 +21,25 @@ type command struct {
 
 var commands []command
 
+// groups orders the help by what a user is doing.
+var groups = []string{"Start", "Test an agent", "Look at results", "More"}
+
 func init() {
 	commands = []command{
-		{"init", "write targets.yaml and .env.example to start from", cmdInit},
-		{"list", "list the built-in benchmarks, scenarios and load profiles", cmdList},
-		{"mock", "serve the free mock agents the mock-* targets use", cmdMock},
-		{"run", "run scenarios against one target (--repeat N for percentiles)", cmdRun},
-		{"matrix", "run scenarios against several targets and tabulate", cmdMatrix},
-		{"bench", "run a benchmark: repeatable, comparable latency across targets", cmdBench},
-		{"load", "run a load profile (many virtual users) against one target", cmdLoad},
-		{"compare", "compare metrics of a baseline and a candidate run set", cmdCompare},
-		{"report", "write an HTML report of a benchmark, matrix, summary or run", cmdReport},
-		{"replay", "re-evaluate oracles from a saved run artifact", cmdReplay},
-		{"speak", "write text as the speech a scenario's say: sends", cmdSpeak},
-		{"targets", "list configured targets and their capabilities", cmdTargets},
-		{"conform", "check an external bridge against the protocol", cmdConform},
-		{"version", "print version", cmdVersion},
+		{"Start", "mock", "serve free mock agents to try rteval without keys", cmdMock},
+		{"Start", "init", "write targets.yaml and .env.example to add your agent and keys", cmdInit},
+		{"Start", "list", "list the built-in benchmarks and tests", cmdList},
+		{"Start", "targets", "list the agents in targets.yaml and what each can do", cmdTargets},
+		{"Test an agent", "bench", "run a benchmark against one or more agents and compare them", cmdBench},
+		{"Test an agent", "run", "run tests against one agent (--repeat N to run each several times)", cmdRun},
+		{"Test an agent", "conform", "check a bridge to your own agent before testing it", cmdConform},
+		{"Look at results", "report", "write an HTML page of a benchmark or run", cmdReport},
+		{"Look at results", "compare", "compare two results and exit 1 on a regression", cmdCompare},
+		{"Look at results", "replay", "re-check a saved run without calling the agent again", cmdReplay},
+		{"More", "matrix", "run tests against several agents and tabulate pass/fail", cmdMatrix},
+		{"More", "load", "run many simultaneous calls against one agent", cmdLoad},
+		{"More", "speak", "write the speech a test's say: line sends, to listen to", cmdSpeak},
+		{"More", "version", "print version", cmdVersion},
 	}
 }
 
@@ -63,12 +67,20 @@ func run(args []string) int {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: rteval <command> [flags]")
-	fmt.Fprintln(os.Stderr)
-	fmt.Fprintln(os.Stderr, "commands:")
-	for _, c := range commands {
-		fmt.Fprintf(os.Stderr, "  %-10s %s\n", c.name, c.short)
+	w := os.Stderr
+	fmt.Fprintln(w, "rteval tests a voice agent the way a caller experiences it.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "usage: rteval <command> [flags]   (rteval <command> -h for its flags)")
+	for _, g := range groups {
+		fmt.Fprintf(w, "\n%s:\n", g)
+		for _, c := range commands {
+			if c.group == g {
+				fmt.Fprintf(w, "  %-10s %s\n", c.name, c.short)
+			}
+		}
 	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "First time? rteval mock &  then  rteval bench voice-agent-smoke --targets mock,mock-live")
 }
 
 func cmdVersion(_ context.Context, _ []string) int {

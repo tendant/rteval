@@ -1,7 +1,7 @@
 # rteval
 
-Vendor-agnostic evaluation and stress testing of realtime AI interactions
-(ASR, TTS, translation, voice agents). One vocabulary describes behaviour,
+Tests a voice agent the way a caller experiences it, and compares agents
+on the same tests; it also covers ASR, TTS and translation. One vocabulary describes behaviour,
 observation and judgement regardless of which service is under test; vendor
 words stay inside adapters.
 

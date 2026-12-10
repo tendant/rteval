@@ -147,6 +147,45 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // --- list ---
 
+// benchOrder lists the voice agent benchmarks from first check to full run;
+// others follow in name order.
+var benchOrder = []string{"voice-agent-smoke", "voice-agent-latency", "voice-agent-hearing", "voice-agent-tasks", "voice-agent-full"}
+
+var scenarioDirOrder = []string{"turn-taking", "hearing", "real", "golden", "golden/dialog"}
+
+var scenarioDirCaption = map[string]string{
+	"turn-taking":   "when the agent speaks and stops",
+	"hearing":       "spoken details in clean, phone and noisy audio",
+	"real":          "tasks and corrections, spoken",
+	"golden":        "the free suite CI runs on the mocks; also speech-to-text, TTS, translation",
+	"golden/dialog": "a text dialog for the mocks",
+}
+
+// ordered puts names (by stem or as given) in the order of first, then the
+// rest in their existing order.
+func ordered(items, first []string) []string {
+	key := func(s string) string { return strings.TrimSuffix(path.Base(s), ".yaml") }
+	if len(items) > 0 && !strings.HasSuffix(items[0], ".yaml") {
+		key = func(s string) string { return s }
+	}
+	var out []string
+	used := map[string]bool{}
+	for _, f := range first {
+		for _, it := range items {
+			if !used[it] && key(it) == f {
+				out = append(out, it)
+				used[it] = true
+			}
+		}
+	}
+	for _, it := range items {
+		if !used[it] {
+			out = append(out, it)
+		}
+	}
+	return out
+}
+
 func cmdList(_ context.Context, args []string) int {
 	fs := newFlags("list")
 	fs.Usage = func() {
@@ -157,7 +196,7 @@ func cmdList(_ context.Context, args []string) int {
 		return result.ExitUsage
 	}
 	fmt.Println("benchmarks (rteval bench NAME --targets ...):")
-	for _, f := range bundleGlob("benchmarks/*.yaml") {
+	for _, f := range ordered(bundleGlob("benchmarks/*.yaml"), benchOrder) {
 		b, _ := rteval.Bundle.ReadFile(f)
 		fmt.Printf("  %-26s %s\n", stemOf(f), firstComment(string(b)))
 	}
@@ -172,8 +211,9 @@ func cmdList(_ context.Context, args []string) int {
 		byDir[d] = append(byDir[d], f)
 	}
 	sort.Strings(dirs)
+	dirs = ordered(dirs, scenarioDirOrder)
 	for _, d := range dirs {
-		fmt.Printf("  %s/\n", d)
+		fmt.Printf("  %-28s %s\n", d+"/", scenarioDirCaption[d])
 		for _, f := range byDir[d] {
 			b, _ := rteval.Bundle.ReadFile(f)
 			var s struct {

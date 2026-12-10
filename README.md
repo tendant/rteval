@@ -1,210 +1,163 @@
 # rteval
 
-Vendor-agnostic evaluation and stress testing for realtime AI interactions:
-ASR, TTS, translation, speech-to-speech, and voice/live agents.
+**Test a voice agent the way a caller experiences it.**
 
-The same scenario runs unchanged against an internal service, a local model,
-or an external vendor's service. Vendor protocols live in adapters; scenarios,
-timelines, oracles, and results are canonical.
+rteval calls your agent with real speech and measures what a person on
+the line would notice. Run the same tests against GPT-Live, Zoom or any
+other agent and compare the results.
 
-> Scenarios describe behavior. Targets provide capabilities. Adapters
-> translate semantics. Transports move data. Sessions carry canonical
-> streams. Timelines record reality. Oracles determine correctness.
+| A caller notices… | rteval checks | Benchmark |
+|---|---|---|
+| a slow answer | time from the end of your sentence to the agent's first audio | `voice-agent-latency` |
+| an agent that talks over you | how fast it stops when you interrupt | `voice-agent-latency` |
+| being cut off mid-thought | whether it waits through a 1 s pause | `voice-agent-full` |
+| an agent that stops at "uh-huh" or a cough | whether it keeps talking | `voice-agent-full` |
+| ignored corrections | whether it answers the new topic after an interruption | `voice-agent-full` |
+| a misheard name or number | whether it captures a name, phone number, date and amount in clean, phone-line and noisy audio | `voice-agent-hearing` |
+| the wrong booking | the actions it really took: one booking, right date, right time | `voice-agent-tasks` |
 
-- Design: [`vendor-agnostic-realtime-ai-eval-design.md`](vendor-agnostic-realtime-ai-eval-design.md)
-- Usage: [`docs/usage.md`](docs/usage.md) — walkthrough, writing scenarios, pointing it at your own system
-- Writing scenarios: [`docs/scenarios.md`](docs/scenarios.md) — every step, check, event and capability, with examples
-- Terminology: [`CONTEXT.md`](CONTEXT.md) — the words used in scenarios, code and reports, and the ones to avoid
-- Plan and status: [`docs/implementation-plan.md`](docs/implementation-plan.md)
+Each test runs many times and reports a median with a confidence
+interval, so a difference between two agents is either real or labelled
+"too few runs".
 
-## Quick start
-
-rteval is one binary: the scenarios, benchmarks, fixtures and an example
-targets file are built in, so it runs from any directory.
+## Try it (2 minutes, free)
 
 ```bash
 go install github.com/tendant/rteval/cmd/rteval@latest   # or, from a clone: make install
 
-rteval init                  # writes targets.yaml and .env.example here
-rteval mock &                # free mock agents on :9000, no keys needed
+rteval mock &                                     # free mock agents on :9000, no keys
 rteval bench voice-agent-smoke --targets mock,mock-live
-rteval report runs/bench-*/  # a self-contained HTML report
-
-cp .env.example .env         # add OPENAI_API_KEY and/or ZOOM_API_KEY; read automatically
-rteval bench voice-agent-smoke --targets openai-live --paid
-rteval list                  # every built-in benchmark and scenario
+rteval report runs/bench-*/                       # writes report.html, a self-contained page
 ```
 
-Scenarios can say the user's lines as text (`send_audio: {say: "Book a
-table for two."}`): rteval speaks them with [Piper](https://github.com/OHF-Voice/piper1-gpl)
-(`pip install piper-tts`; the voice downloads itself) or any TTS target
-(`--voice openai-tts`), once, and caches the audio. See
-[Spoken text](docs/scenarios.md#spoken-text).
+The mock agents are there to show what passing and failing look like.
+`rteval run barge-in-basic --target mock-slow-stop` fails on purpose:
 
-A name such as `voice-agent-full`, `barge-in-basic` or `turn-taking`
-means the built-in one unless a file or directory of that name exists:
-`rteval init --scenarios` copies them all out to edit or add to. To
-test your own agent, add it to `targets.yaml` (the adapters below, or
-any agent through the [external adapter](docs/external-adapter.md)).
+```
+FAIL  barge-in-basic -> mock-slow-stop (9.74s)  runs/20261210T170515.712Z-e0ec71
+  FAIL  latency(user.audio.started -> agent.audio.stopped, latest)  498.3ms  498.3ms is not < 300.0ms
+  ok    no_error
+```
 
-### From a clone
+The agent kept talking for 498 ms after the user interrupted, and the
+limit is 300 ms. Everything it heard and said is in that `runs/` folder.
+
+## Test your own agent
+
+1. **Connect it.** Run `rteval init` to get a `targets.yaml`, then add
+   your agent to it in one of three ways:
+   - It speaks the GPT-Live or Zoom Voice Agent protocol: copy the
+     `openai-live` or `zoom-va` entry and change the endpoint.
+   - Anything else: write a small **bridge**, a program in any language
+     that passes audio between rteval (JSON lines on stdin/stdout) and
+     your agent. [`python/examples/toy_agent_bridge.py`](python/examples/toy_agent_bridge.py)
+     is a complete example in plain Python. See
+     [external-adapter.md](docs/external-adapter.md).
+
+     ```yaml
+     my-agent:
+       adapter: external
+       command: ["python3", "bridges/my_agent.py"]
+       capabilities: [audio.input, audio.output, agent.realtime, agent.interruption]
+       config: {api_key: "${MY_AGENT_KEY}"}
+     ```
+   - Your agent can serve rteval's own reference protocol over a
+     WebSocket: `adapter: canonical`.
+2. **Check the connection.** `rteval conform --target my-agent` checks a
+   bridge, then `rteval bench voice-agent-smoke --targets my-agent` runs
+   one call per test.
+3. **Run everything.** `rteval bench voice-agent-full --targets my-agent`.
+   A test that needs something your agent does not offer (tool calls, for
+   example) is SKIPped, not failed.
+4. **Catch regressions.** Keep the result and compare the next one:
+   `rteval compare --baseline <old> --candidate <new>` lists what changed
+   and exits 1 when a latency or error rate gets worse.
+
+## Compare providers
+
+Put API keys in `.env` (`cp .env.example .env`; `OPENAI_API_KEY`,
+`ZOOM_API_KEY`). Targets that bill per use are refused unless you pass
+`--paid`:
 
 ```bash
-make build            # bin/rteval, bin/rteval-testtarget
-make mock             # in one terminal: the in-repo mock live agent on :9000
-
-# Just drop a file. A .wav is transcribed or spoken to the agent; a .txt
-# beside it is the reference; a .txt alone is synthesised, translated, or said
-# (spoken with Piper to an agent that only listens).
-bin/rteval run fixtures/transfer-request.wav --target mock-asr
-bin/rteval run my-samples/ --target openai-live --paid
-
-bin/rteval targets
-bin/rteval run scenarios/golden --target mock              # reference protocol
-bin/rteval run scenarios/golden --target mock-live         # GPT-Live-shaped protocol; lifecycle scenario SKIPs
-bin/rteval run scenarios/golden --target mock-zoom         # Zoom Voice Agent protocol; full lifecycle and tools
-bin/rteval run scenarios/golden/barge-in-basic.yaml --target mock-slow-stop   # exit 1: FAIL
-bin/rteval replay runs/<id>                                                    # offline re-evaluation
-bin/rteval run scenarios/golden --target mock --repeat 10                      # percentiles across runs
-bin/rteval matrix scenarios/golden --targets mock,mock-live,mock-asr           # targets × scenarios tables
-bin/rteval load profiles/smoke.yaml --target mock                              # 10 virtual users, 20 s
-bin/rteval compare --baseline runs/summary-A.json --candidate runs/summary-B.json   # per-metric deltas, exit 1 on regression
-
-bin/rteval run scenarios/golden --target openai-live --paid   # the real service (OPENAI_API_KEY in .env)
+rteval bench voice-agent-full --targets openai-live-tools,zoom-va --paid --judge judge-openai
+rteval report runs/bench-voice-agent-full-*/
 ```
 
-Runs are free by default: targets marked `paid: true` in `targets.yaml`
-bill per use and are refused without `--paid`. CI only ever touches the
-mocks.
+The last full run (2026-12-08, 10 calls per test) gave:
 
-Every run writes `runs/<id>/` with `run.json`, `timeline.jsonl`,
-`result.json`, `metrics.json` (oracle values, billed usage,
-scheduler lag), and `media/`. `--repeat` and `matrix` also write a
-`summary-*.json` / `matrix-*.json` with the aggregates.
+| | Zoom | GPT-Live |
+|---|---|---|
+| response latency, median | 1.99 s | 1.31 s |
+| stops when interrupted, median | 480 ms | 1.59 s |
+| keeps talking through "uh-huh" | 0/10 | 9/10 |
+| books the right time, once | 10/10 | 9/10 |
+| hears every detail: clean / phone / noisy | 10 / 10 / 10 | 9 / 10 / 9 |
+| answers the interruption's new topic | 10/10 | 9/10 |
 
-Exit codes: `0` all PASS (SKIP is fine), `1` a FAIL, `2` an ERROR, `3` usage.
+GPT-Live answers sooner, Zoom stops sooner, and Zoom treats "uh-huh" as
+an interruption. The full table and the reasons behind each failure are
+in [results/README.md](results/README.md).
 
-## A scenario
+## Reading results
+
+Each test ends in one of four outcomes:
+
+- **PASS**: every check held.
+- **FAIL**: the agent did something wrong. The line under it says which
+  check failed and by how much.
+- **SKIP**: the agent cannot do what the test needs (for example, it has
+  no tool calls). This is not a failure.
+- **ERROR**: the test itself could not run (the connection dropped, a key
+  is missing). Fix it and run again. Errors are not counted against the
+  agent.
+
+The exit code follows the same order: `0` all PASS or SKIP, `1` a FAIL,
+`2` an ERROR, `3` a usage mistake. Every call leaves a folder under
+`runs/` with the audio both ways, a timeline of events and the checks'
+results. `rteval report <folder>` turns any of them into an HTML page.
+
+## Write your own tests
+
+A test is a YAML file. The user's lines can be plain text, spoken with
+[Piper](https://github.com/OHF-Voice/piper1-gpl) (`pip install piper-tts`)
+or any text-to-speech target:
 
 ```yaml
 version: v1
-name: barge-in-basic
+name: interrupt-and-redirect
+description: Stops within 300 ms when interrupted
 requires:
   all: [audio.input, audio.output, agent.realtime, agent.interruption]
 steps:
-  - send_audio: {file: ../../fixtures/utterance-400ms.wav, realtime: true}
-  - wait_for: {event: agent.audio.started, timeout: 3s}
-  - sleep: 500ms
-  - send_audio: {file: ../../fixtures/utterance-300ms.wav, realtime: true}
+  - send_audio: {say: "Tell me about the history of San Francisco.", realtime: true}
+  - wait_for: {event: agent.audio.started, timeout: 5s}
+  - sleep: 1s
+  - send_audio: {say: "Actually, make that New York instead.", realtime: true}
 oracles:
   - latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms, occurrence: latest}
-  - count: {event: agent.response.cancelled, eq: 1}
   - no_error
 ```
 
-A scenario that names an endpoint, model, credential, or vendor event fails
-to parse. Targets that lack a required capability yield SKIP, not FAIL.
+`rteval list` shows every built-in test, and `rteval init --scenarios`
+copies them out to edit. [docs/scenarios.md](docs/scenarios.md) covers
+every step and check: simulated users that hold a conversation, tools
+the agent can call, phone-line and noise conditions, network faults, and
+an LLM judge.
 
-Conditions are declared on the input, not baked into fixtures:
+## More
 
-```yaml
-  - send_audio:
-      file: ../../fixtures/transfer-request.wav
-      transform: {sample_rate: 8000, codec: g711u, snr_db: 10, seed: 1}
-```
+rteval also tests speech-to-text, text-to-speech and translation services
+over HTTP, and runs load tests with many simultaneous calls. Both are in
+[docs/usage.md](docs/usage.md).
 
-Resampling uses ffmpeg; G.711 μ-law and seeded white noise are built in.
-The artifact keeps the audio as transmitted.
-
-Faults are declared on the scenario and injected below the adapter:
-
-```yaml
-faults:
-  - network: {latency: 150ms, jitter: 30ms}   # both directions, order preserved
-  - client: {disconnect_after: 3s}            # or slow_reader: 50ms
-```
-
-Injected latency never stalls the sender, so the generator's own pacing
-lag stays honest.
-
-Action agents are judged on what happened, not on what they said:
-
-```yaml
-tools:
-  - name: calendar.create
-    arguments: {date: "2026-09-25", time: "16:00"}   # what a mock agent calls with
-    result: {status: ok}                              # what the runner answers
-    delay: 4s                                         # optional: a slow tool
-oracles:
-  - tool_calls: {name: calendar.create, eq: 1, arguments: {date: "2026-09-25"}}
-  - state: {pointer: /counts/calendar.create, equals: 1}   # from the target's state_url
-```
-
-The runner plays the world: it answers each tool call and records
-`tool.started/completed/failed`; a target's `state_url` (with `{session}`)
-is snapshotted into the artifact as `state.json` after the run.
-
-## Layout
-
-| Path | Role |
-|---|---|
-| `core/` | canonical model: capability, scenario, stream, session, timeline, oracle, result, target. Imports nothing below this line (enforced by `core/deps_test.go`). |
-| `transport/` | WebSocket (typed frames) and HTTP (request/response). No semantics. |
-| `adapter/` | one package per target protocol: `canonical` (reference protocol), `openai-live` (OpenAI GPT-Live WebSocket), `zoom-voice-agent` (Zoom Voice Agent WebSocket), HTTP batch adapters and `external` bridges. |
-| `testtarget/` | mock live agent: one behaviour engine (VAD, paced response, cancel-on-speech, fault knobs via query params) behind three wire protocols: `/` (reference), `/live` (GPT-Live), `/zoom` (Zoom Voice Agent). |
-| `runner/functional/` | executes steps, records client-observed events, writes artifacts. |
-| `runner/load/`, `profiles/` | virtual users with ramp, mix and think time; per-scenario percentiles, session failure rate, generator self-validation (§25). |
-| `evaluator/` | Go oracles: `latency`, structural assertions, `wer`/`cer`/`entities`. |
-| `artifact/`, `media/` | run directories; PCM/WAV helpers (ffmpeg for anything heavier). |
-| `scenarios/golden/` | L1 suite, run hermetically by `go test ./scenarios/`. |
-
-## Real-target results
-
-`results/` holds complete artifacts from runs against real services plus a
-findings log (`results/README.md`). First real runs, 2026-09-19: OpenAI
-GPT-Live passes `basic-conversation` (response latency ~1.2–1.3 s) and
-usually fails `barge-in-basic` because it finishes its sentence before
-yielding (255 ms – 2.5 s observed); `gpt-4o-transcribe` passes `basic-asr`
-with WER 0. Save new runs with `scripts/save-results.sh`.
-
-## Adapters
-
-| Adapter | Protocol | Capabilities it lacks, and why |
-|---|---|---|
-| `canonical` | in-repo reference: JSON control + binary PCM, full lifecycle events | `agent.tools` (V4) |
-| `openai-live` | OpenAI GPT-Live: all JSON, base64 PCM, transcript deltas, **no** VAD / response / cancel / audio-done events | `text.input`, `observe.vad`, `observe.response` — the protocol has no such events. Scenarios that need them SKIP. |
-| `zoom-voice-agent` | Zoom Voice Agent: JSON envelopes, base64 PCM16, server VAD and turn events, response lifecycle, function calls; the client cancels and truncates on barge-in (`client_cancel`) | `text.input` — the docs define no text-message item. |
-| `generic-asr-http` | batch speech-to-text over HTTP: multipart `file` + optional `model`, JSON `text` (OpenAI `/audio/transcriptions` shape and most self-hosted recognisers) | everything realtime; `commit` triggers the request |
-| `generic-tts-http` | batch text-to-speech over HTTP: JSON `input`/`model`/`voice`, WAV or raw PCM back (OpenAI `/audio/speech` shape) | everything realtime; each `send_text` is one request |
-| `generic-text-http` | text in, text out over HTTP: simple JSON or a `body_template` (chat-completions etc.), output at a dotted `response_path` | everything audio; used for translation |
-
-## Oracles
-
-| Kind | Checks |
-|---|---|
-| `latency` | `from`/`to` events with `first|latest|all|nth` occurrence, `lt`/`lte` threshold |
-| `no_error`, `event_exists`, `count`, `event_order` | structural timeline assertions |
-| `wer`, `cer` | word / character error rate against `reference` (Levenshtein in Go, simple normalisation) |
-| `entities` | every `expect` entity appears in the transcript, compared alphanumerically (`$1,520.35` ≡ `$1520.35`) — catches wrong amounts/IDs that WER forgives |
-| `audio` | captured audio decodes; optional bounds on duration, sample rate, channels, RMS (silence), clipping ratio, leading silence |
-| `text_match` | output text equals / contains an expectation (normalised or exact); `wer`/`cer`/`entities` accept `event:` to judge translations |
-| `tool_calls`, `state` | how many times a tool was requested and with what arguments; the final external state (JSON pointer, subset match, array length) |
-
-For a full-duplex target that streams silence between responses (GPT-Live
-does), set `output_vad_threshold` in the target config (or `--output-vad`)
-so `agent.audio.started/stopped` are derived from energy rather than frame
-presence. `agent.audio.stopped` fires after a 300 ms gap (`silence_gap`),
-i.e. at any pause; use the `wait_quiet` step for "the reply is over".
-A gap longer than the target's pause between an interrupted reply and the
-next merges the two: `benchmarks/voice-agent-latency.yaml` uses 200 ms,
-which on GPT-Live separates them without splitting replies at word gaps.
-
-## Testing
-
-```bash
-make test-race        # L0 + L1, all hermetic
-make fixtures         # regenerate synthetic WAVs (needs ffmpeg)
-```
+- [docs/usage.md](docs/usage.md): a full walkthrough of every command
+- [docs/scenarios.md](docs/scenarios.md): writing tests
+- [docs/external-adapter.md](docs/external-adapter.md): connecting any agent
+- [docs/architecture.md](docs/architecture.md): how it is built, adapters, measuring agent audio
+- [CONTEXT.md](CONTEXT.md): the terms used in tests, code and reports
+- [docs/benchmark-priorities.md](docs/benchmark-priorities.md): what the benchmarks cover and why
+- [docs/implementation-plan.md](docs/implementation-plan.md): status
 
 ## License
 
