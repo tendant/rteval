@@ -164,11 +164,11 @@ func (o *Oracle) Evaluate(in oracle.Input) result.OracleResult {
 		return res
 	}
 	res.Outcome = result.FAIL
-	op := "<"
+	limit := "under"
 	if !strict {
-		op = "<="
+		limit = "at most"
 	}
-	res.Reason = fmt.Sprintf("%.1fms is not %s %.1fms", worst, op, thr)
+	res.Reason = fmt.Sprintf("took %s ms; the limit is %s %s ms", ms(worst), limit, ms(thr))
 	return res
 }
 
@@ -208,4 +208,10 @@ func firstRecordedAfter(recs []timeline.Record, name string, idx int, notBefore 
 		}
 	}
 	return timeline.Record{}, false
+}
+
+// ms prints milliseconds to a tenth, without a trailing ".0", so a value
+// just over its limit never reads as equal to it.
+func ms(v float64) string {
+	return strings.TrimSuffix(fmt.Sprintf("%.1f", v), ".0")
 }

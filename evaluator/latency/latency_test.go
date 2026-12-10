@@ -44,11 +44,11 @@ func TestEvaluate(t *testing.T) {
 		reason    string
 	}{
 		{"latest passes", "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms, occurrence: latest}", result.PASS, ""},
-		{"latest strict fails", "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 150ms, occurrence: latest}", result.FAIL, "not < 150.0ms"},
+		{"latest strict fails", "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 150ms, occurrence: latest}", result.FAIL, "took 150 ms; the limit is under 150 ms"},
 		{"latest lte passes", "latency: {from: user.audio.started, to: agent.audio.stopped, lte: 150ms, occurrence: latest}", result.PASS, ""},
-		{"first to is far", "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms}", result.FAIL, "not < 300.0ms"},
+		{"first to is far", "latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms}", result.FAIL, "the limit is under 300 ms"},
 		{"first eot", "latency: {from: user.audio.started, to: agent.audio.started, lt: 500ms}", result.PASS, ""},
-		{"all one over", "latency: {from: user.audio.started, to: agent.audio.started, lt: 450ms, occurrence: all}", result.FAIL, "500.0ms is not < 450.0ms"},
+		{"all one over", "latency: {from: user.audio.started, to: agent.audio.started, lt: 450ms, occurrence: all}", result.FAIL, "took 500 ms; the limit is under 450 ms"},
 		{"all pass", "latency: {from: user.audio.started, to: agent.audio.started, lt: 600ms, occurrence: all}", result.PASS, ""},
 		{"nth 2", "latency: {from: user.audio.started, to: agent.audio.started, lt: 600ms, occurrence: nth, nth: 2}", result.PASS, ""},
 		{"missing from", "latency: {from: vad.eot, to: agent.audio.started, lt: 1s}", result.FAIL, "missing_from_event"},

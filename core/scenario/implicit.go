@@ -150,7 +150,54 @@ func FromFixture(path string, caps capability.Set) (*Scenario, error) {
 	default:
 		return nil, fmt.Errorf("%s: not a fixture (.wav or .txt)", path)
 	}
+	labelImplicit(sc)
 	return sc, sc.Validate()
+}
+
+// labelImplicit says in plain words what a derived scenario looks for and
+// what each of its checks expects, as a written scenario's behavior: and
+// label: do.
+func labelImplicit(sc *Scenario) {
+	var behavior []string
+	for i := range sc.Oracles {
+		o := &sc.Oracles[i]
+		if o.Params == nil {
+			o.Params = map[string]any{}
+		}
+		var label string
+		switch o.Kind {
+		case "transcript":
+			switch o.Params["event"] {
+			case "asr.final":
+				label, behavior = "What it heard", append(behavior, "Transcribes the recording")
+			case "translation.completed":
+				label, behavior = "The translation", append(behavior, "Translates the text")
+			default:
+				label = "What the agent heard"
+			}
+		case "wer":
+			label = fmt.Sprintf("Word error rate under %v%%", o.Params["lt"].(float64)*100)
+		case "entities":
+			label = "The numbers and IDs are exact"
+		case "latency":
+			lt := o.Params["lt"]
+			if o.Params["metric"] == "tts_ttfa_ms" {
+				label, behavior = fmt.Sprintf("The first audio arrived within %v", lt), append(behavior, "Speaks the text")
+			} else {
+				label, behavior = fmt.Sprintf("The agent started answering within %v", lt), append(behavior, fmt.Sprintf("Answers within %v", lt))
+			}
+		case "audio":
+			label = "The audio is long enough and not silent"
+		case "no_error":
+			label = "The target reported no errors"
+		}
+		if _, ok := o.Params["label"]; !ok && label != "" {
+			o.Params["label"] = label
+		}
+	}
+	if sc.Behavior == "" && len(behavior) > 0 {
+		sc.Behavior = behavior[0]
+	}
 }
 
 // entityPattern finds tokens worth checking exactly: anything containing a

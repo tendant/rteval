@@ -104,6 +104,7 @@ oracles:
 
   # Advisory: what phrase matching cannot see. Answered only with --judge.
   - judge:
+      label: A judge found the agent read the booking back and confirmed the corrected time
       id: confirmed_corrected
       rubric: >
         The agent read the booking back before acting, applied the user's

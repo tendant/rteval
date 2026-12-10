@@ -32,6 +32,9 @@ type OracleResult struct {
 	Outcome  Outcome        `json:"outcome"`
 	Measured map[string]any `json:"measured,omitempty"`
 	Reason   string         `json:"reason,omitempty"`
+	// Label is the scenario's expectation for this check in plain words
+	// (the oracle's `label:`), when it gives one.
+	Label string `json:"label,omitempty"`
 	// Advisory results are recorded and reported but never decide the
 	// scenario's outcome (design §16: a model judge is advisory unless
 	// the scenario makes it blocking).
@@ -40,8 +43,10 @@ type OracleResult struct {
 
 // ScenarioResult is the verdict of one scenario executed against one target.
 type ScenarioResult struct {
-	Scenario string         `json:"scenario"`
-	Target   string         `json:"target"`
+	Scenario string `json:"scenario"`
+	Target   string `json:"target"`
+	// Behavior is the scenario's good behaviour in a few words.
+	Behavior string         `json:"behavior,omitempty"`
 	Outcome  Outcome        `json:"outcome"`
 	Reason   string         `json:"reason,omitempty"`
 	Oracles  []OracleResult `json:"oracles,omitempty"`

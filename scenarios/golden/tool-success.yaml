@@ -33,16 +33,20 @@ steps:
 
 oracles:
   - tool_calls:
+      label: "The agent called calendar.create once, for 2026-09-25 at 16:00"
       name: calendar.create
       eq: 1
       arguments: {date: "2026-09-25", time: "16:00"}
 
   - event_order:
+      label: The tool call finished before the agent spoke
       events: [tool.requested, tool.started, tool.completed, agent.audio.started]
 
   # Final external state: exactly one calendar.create happened.
   - state:
+      label: Exactly one booking was made
       pointer: /counts/calendar.create
       equals: 1
 
-  - no_error
+  - no_error:
+      label: The target reported no errors

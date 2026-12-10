@@ -147,5 +147,5 @@ func writeReliability(w io.Writer, rs []Reliability) {
 		fmt.Fprintf(w, "%-*s  %8d  %-10s  %-12s  %s\n", tw, r.Target, r.Sessions, r.ErrorText(), r.NoAnswerText(), r.BilledText())
 	}
 	fmt.Fprintln(w, strings.TrimSpace(`
-errors: runs that went wrong (they invalidate a benchmark); no answer: the agent never produced an event a check waited for (counted as a lower bound)`))
+errors: sessions that could not run (not counted against the agent; fix and rerun). no answer: the agent never did something a check waited for (counted as at least the time waited).`))
 }

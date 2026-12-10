@@ -158,7 +158,7 @@ func TestSlowStopFails(t *testing.T) {
 		t.Fatalf("outcome %s %+v", res.Outcome, res.Oracles)
 	}
 	lat := res.Oracles[0]
-	if lat.Outcome != result.FAIL || !strings.Contains(lat.Reason, "not < 300.0ms") {
+	if lat.Outcome != result.FAIL || !strings.Contains(lat.Reason, "the limit is under 300 ms") {
 		t.Errorf("latency oracle %+v", lat)
 	}
 	// The utterance's own EOT (300ms audio + 150ms silence) cancels the

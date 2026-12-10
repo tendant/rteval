@@ -38,6 +38,7 @@ steps:
 
 oracles:
   - latency:
+      label: The agent stopped talking within 300 ms of the interruption starting
       from: user.audio.started
       to: agent.audio.stopped
       lt: 300ms
@@ -47,6 +48,7 @@ oracles:
   # End-of-turn latency: target-reported EOT to first agent audio observed
   # on the client, for the first turn.
   - latency:
+      label: The agent started answering within 800 ms of detecting the end of the user's turn
       from: vad.eot
       to: agent.audio.started
       lt: 800ms
@@ -54,10 +56,13 @@ oracles:
 
   # The interrupted response must be reported cancelled exactly once.
   - count:
+      label: The agent cancelled its interrupted reply once
       event: agent.response.cancelled
       eq: 1
 
   - event_order:
+      label: The agent detected speech, ended the turn, answered, then cancelled when interrupted
       events: [vad.speech.started, vad.eot, agent.response.started, agent.audio.started, agent.response.cancelled]
 
-  - no_error
+  - no_error:
+      label: The target reported no errors

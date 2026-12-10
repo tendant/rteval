@@ -110,6 +110,20 @@ func (r *Registry) Build(s *scenario.Scenario) ([]Oracle, error) {
 	return out, nil
 }
 
+// Label gives each result the `label:` of the scenario oracle it came
+// from; results are in the order of s.Oracles, as Build and EvaluateAll
+// keep it.
+func Label(s *scenario.Scenario, results []result.OracleResult) {
+	for i := range results {
+		if i >= len(s.Oracles) {
+			return
+		}
+		if l, ok := s.Oracles[i].Params["label"].(string); ok {
+			results[i].Label = l
+		}
+	}
+}
+
 // EvaluateAll runs every oracle and returns the results in order.
 func EvaluateAll(oracles []Oracle, in Input) []result.OracleResult {
 	out := make([]result.OracleResult, 0, len(oracles))

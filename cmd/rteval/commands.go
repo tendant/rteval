@@ -87,7 +87,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	outputVAD := fs.Float64("output-vad", 0, "RMS threshold below which received agent audio counts as silence (0 = any frame is audio)")
 	paid := fs.Bool("paid", false, "allow targets marked paid: true in the targets file (they bill per run)")
 	repeat := fs.Int("repeat", 1, "run each scenario this many times and report percentiles")
-	verbose := fs.Bool("v", false, "log step progress")
+	verbose := fs.Bool("v", false, "log step progress and show each check as declared")
 	judgeName := fs.String("judge", "", "target that answers judge oracles (none: they SKIP)")
 	voice := voiceFlag(fs)
 	fs.Usage = func() {
@@ -133,6 +133,7 @@ func cmdRun(ctx context.Context, args []string) int {
 	r := newRunner(*runsDir, *outputVAD, *verbose)
 	r.Opts.Judge = jd
 	r.Opts.Speaker = sp
+	technical = *verbose
 	results := runAll(ctx, r, in, []target.Config{tgt}, *repeat, *repeat == 1)
 	if *repeat == 1 {
 		printSummary(os.Stdout, results)
@@ -661,6 +662,7 @@ func cmdReplay(_ context.Context, args []string) int {
 	targetsPath := fs.String("targets", "targets.yaml", "targets file (for --judge)")
 	paid := fs.Bool("paid", false, "allow a judge target marked paid: true")
 	scenarioPath := fs.String("scenario", "", "judge with this scenario's oracles instead of the ones saved in the run (same scenario name)")
+	fs.BoolVar(&technical, "v", false, "show each check as declared, and every reason")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval replay <run-dir>... [--scenario FILE] [--judge NAME]")
 		fmt.Fprintln(os.Stderr, "re-evaluates the run's oracles from its saved timeline; no network unless --judge")
@@ -741,8 +743,9 @@ func replay(reg *oracle.Registry, dir string, jd oracle.Judge, override *scenari
 		return result.ScenarioResult{}, err
 	}
 	ors := oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir, artifact.MediaDir), RunDir: dir, Judge: jd})
+	oracle.Label(sc, ors)
 	res := result.ScenarioResult{
-		Scenario: sc.Name, Target: d.Run.Target.Name,
+		Scenario: sc.Name, Target: d.Run.Target.Name, Behavior: sc.Behavior,
 		Outcome: result.Summarize(ors), Oracles: ors, RunDir: dir,
 	}
 	if !d.Run.Finished.IsZero() {
@@ -863,47 +866,90 @@ func usageErr(err error) int {
 	return result.ExitUsage
 }
 
+// technical makes printResult name each check as the scenario declares
+// it (kind and parameters) beside its plain label; run -v and replay -v.
+var technical bool
+
+// printResult says what the scenario looks for, whether the agent did it,
+// and each check in the scenario's own words, with what was measured. A
+// check that did not hold says why on the line below.
 func printResult(w io.Writer, res result.ScenarioResult) {
-	fmt.Fprintf(w, "%-5s %s -> %s (%s)", res.Outcome, res.Scenario, res.Target, res.Duration.Round(time.Millisecond))
-	if res.RunDir != "" {
-		fmt.Fprintf(w, "  %s", res.RunDir)
+	head := fmt.Sprintf("%-5s %s on %s", res.Outcome, res.Scenario, res.Target)
+	if res.Behavior != "" {
+		head += ": " + res.Behavior
 	}
-	fmt.Fprintln(w)
+	if res.Outcome == result.SKIP {
+		// One line: a SKIP is about the target, not something to debug.
+		fmt.Fprintf(w, "%s\n      %s\n", head, res.Reason)
+		return
+	}
+	fmt.Fprintln(w, head)
 	if res.Reason != "" {
 		fmt.Fprintf(w, "      %s\n", res.Reason)
 	}
 	for _, o := range res.Oracles {
-		mark := "  ok "
-		if o.Outcome != result.PASS {
-			mark = "  " + string(o.Outcome)
+		mark := "ok"
+		switch o.Outcome {
+		case result.FAIL:
+			mark = "FAIL"
+		case result.ERROR:
+			mark = "ERROR"
+		case result.SKIP:
+			mark = "skip"
 		}
-		name := o.Name
+		text := o.Label
+		if text == "" || technical {
+			if text != "" {
+				text += " — "
+			}
+			text += o.Name
+		}
 		if o.Advisory {
-			name += " (advisory)"
+			text += " (advisory: does not decide the outcome)"
 		}
-		line := fmt.Sprintf("  %-5s %s", strings.TrimSpace(mark), name)
-		if v, ok := o.Measured["value_ms"].(float64); ok {
-			line += fmt.Sprintf("  %.1fms", v)
-		} else if vs, ok := o.Measured["values_ms"].([]float64); ok {
-			line += fmt.Sprintf("  %v ms", vs)
-		} else if n, ok := o.Measured["count"].(int); ok {
-			line += fmt.Sprintf("  count=%d", n)
-		} else if v, ok := o.Measured["value"].(float64); ok {
-			line += fmt.Sprintf("  %.3f", v)
+		if m := measured(o); m != "" {
+			text += ": " + m
 		}
-		if out, ok := o.Measured["output"].(string); ok && out != "" {
-			line += fmt.Sprintf("  %q", out)
-		} else if hyp, ok := o.Measured["hypothesis"].(string); ok && o.Outcome != result.PASS {
-			line += fmt.Sprintf("  heard %q", hyp)
+		fmt.Fprintf(w, "  %-5s %s\n", mark, text)
+		if o.Reason != "" && (o.Outcome != result.PASS || technical) {
+			fmt.Fprintf(w, "        %s\n", o.Reason)
 		}
-		if o.Reason != "" {
-			line += "  " + o.Reason
-		}
-		fmt.Fprintln(w, line)
 	}
+	tail := []string{}
+	if res.RunDir != "" {
+		tail = append(tail, "details in "+res.RunDir)
+	}
+	tail = append(tail, res.Duration.Round(100*time.Millisecond).String())
 	if u, ok := res.Metrics["usage_audio_seconds"]; ok && u.Count > 0 {
-		fmt.Fprintf(w, "      billed audio: %.0f s\n", u.Max)
+		tail = append(tail, fmt.Sprintf("billed audio %.0f s", u.Max))
 	}
+	fmt.Fprintf(w, "      %s\n", strings.Join(tail, ", "))
+}
+
+// measured is what a check measured, in its unit, or "".
+func measured(o result.OracleResult) string {
+	var m string
+	if v, ok := o.Measured["value_ms"].(float64); ok {
+		m = fmt.Sprintf("%.0f ms", v)
+	} else if vs, ok := o.Measured["values_ms"].([]float64); ok {
+		parts := make([]string, len(vs))
+		for i, v := range vs {
+			parts[i] = fmt.Sprintf("%.0f", v)
+		}
+		m = strings.Join(parts, ", ") + " ms"
+	} else if v, ok := o.Measured[result.AtLeastKey].(float64); ok {
+		m = fmt.Sprintf("never happened (watched %.1f s)", v/1000)
+	} else if n, ok := o.Measured["count"].(int); ok && o.Outcome != result.PASS {
+		m = fmt.Sprintf("happened %d time(s)", n)
+	} else if v, ok := o.Measured["value"].(float64); ok && (strings.HasPrefix(o.Name, "wer") || strings.HasPrefix(o.Name, "cer")) {
+		m = fmt.Sprintf("%.1f%%", v*100)
+	}
+	if out, ok := o.Measured["output"].(string); ok && out != "" {
+		m = strings.TrimPrefix(m+fmt.Sprintf(", %q", out), ", ")
+	} else if hyp, ok := o.Measured["hypothesis"].(string); ok && o.Outcome != result.PASS {
+		m = strings.TrimPrefix(m+fmt.Sprintf(", heard %q", hyp), ", ")
+	}
+	return m
 }
 
 func printSummary(w io.Writer, results []result.ScenarioResult) {
@@ -917,10 +963,19 @@ func printSummary(w io.Writer, results []result.ScenarioResult) {
 			}
 		}
 	}
-	fmt.Fprintf(w, "\n%d scenario(s): %d PASS, %d FAIL, %d SKIP, %d ERROR",
+	fmt.Fprintf(w, "\n%d test(s): %d PASS, %d FAIL, %d SKIP, %d ERROR",
 		len(results), counts[result.PASS], counts[result.FAIL], counts[result.SKIP], counts[result.ERROR])
 	if advisory > 0 {
 		fmt.Fprintf(w, "; %d advisory FAIL/ERROR to review", advisory)
 	}
 	fmt.Fprintln(w)
+	if counts[result.FAIL] > 0 {
+		fmt.Fprintln(w, "FAIL: the agent did not do what the test looks for.")
+	}
+	if counts[result.SKIP] > 0 {
+		fmt.Fprintln(w, "SKIP: the agent lacks something the test needs (not a failure).")
+	}
+	if counts[result.ERROR] > 0 {
+		fmt.Fprintln(w, "ERROR: the test could not run; not counted against the agent. Fix the cause and run again.")
+	}
 }

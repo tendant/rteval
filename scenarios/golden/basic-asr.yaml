@@ -25,10 +25,13 @@ steps:
 
 oracles:
   - wer:
+      label: Word error rate under 20%
       reference: "Transfer $1,520.35 to account 493817."
       lt: 0.2
 
   - entities:
+      label: The amount and account number are exact
       expect: ["$1,520.35", "493817"]
 
-  - no_error
+  - no_error:
+      label: The target reported no errors

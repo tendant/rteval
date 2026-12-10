@@ -112,7 +112,7 @@ func (e stepError) Unwrap() error { return e.error }
 func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Config) (result.ScenarioResult, error) {
 	opts := r.Opts.withDefaults()
 	started := time.Now()
-	res := result.ScenarioResult{Scenario: sc.Name, Target: tgt.Name}
+	res := result.ScenarioResult{Scenario: sc.Name, Target: tgt.Name, Behavior: sc.Behavior}
 	fail := func(outcome result.Outcome, err error) (result.ScenarioResult, error) {
 		res.Outcome = outcome
 		res.Reason = err.Error()
@@ -129,7 +129,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 	}
 	if d := capability.Check(sc.Requires, session.CapabilitiesOf(ad, tgt)); !d.Run {
 		res.Outcome = result.SKIP
-		res.Reason = fmt.Sprintf("target lacks capabilities %v", d.Missing)
+		res.Reason = "the target does not offer " + strings.Join(capNames(d.Missing), ", ")
 		res.Duration = time.Since(started)
 		return res, nil
 	}
@@ -270,6 +270,7 @@ func (r *Runner) Run(ctx context.Context, sc *scenario.Scenario, tgt target.Conf
 
 	recs := rec.Records()
 	res.Oracles = oracle.EvaluateAll(oracles, oracle.Input{Records: recs, MediaDir: filepath.Join(dir.Path, artifact.MediaDir), RunDir: dir.Path, Judge: opts.Judge})
+	oracle.Label(sc, res.Oracles)
 	res.Outcome = result.Summarize(res.Oracles)
 	var infra error
 	if stepErr != nil {
@@ -742,4 +743,13 @@ func (e *executor) settle(ctx context.Context) {
 			return
 		}
 	}
+}
+
+// capNames spells capabilities as scenarios name them.
+func capNames(cs []capability.Capability) []string {
+	out := make([]string, len(cs))
+	for i, c := range cs {
+		out[i] = string(c)
+	}
+	return out
 }

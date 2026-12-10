@@ -32,12 +32,15 @@ steps:
 
 oracles:
   - latency:
+      label: The agent started answering within 2.5 s of the user finishing
       from: user.audio.ended
       to: agent.audio.started
       lt: 2500ms
       metric: response_latency_ms
 
   - event_order:
+      label: The user spoke, then the agent answered and finished
       events: [user.audio.started, user.audio.ended, agent.audio.started, agent.audio.stopped]
 
-  - no_error
+  - no_error:
+      label: The target reported no errors

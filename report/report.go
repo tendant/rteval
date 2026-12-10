@@ -17,8 +17,10 @@ import (
 
 // Aggregate is every run of one scenario against one target.
 type Aggregate struct {
-	Scenario string                 `json:"scenario"`
-	Target   string                 `json:"target"`
+	Scenario string `json:"scenario"`
+	Target   string `json:"target"`
+	// Behavior is the scenario's good behaviour in a few words.
+	Behavior string                 `json:"behavior,omitempty"`
 	Runs     int                    `json:"runs"`
 	Outcomes map[result.Outcome]int `json:"outcomes"`
 	// Outcome is the worst outcome seen: ERROR > FAIL > PASS > SKIP.
@@ -65,6 +67,9 @@ func build(results []result.ScenarioResult, extra []map[string][]float64, keep b
 			order = append(order, key)
 		}
 		a.Runs++
+		if a.Behavior == "" {
+			a.Behavior = r.Behavior
+		}
 		a.Outcomes[r.Outcome]++
 		if rank(r.Outcome) > rank(a.Outcome) {
 			a.Outcome = r.Outcome

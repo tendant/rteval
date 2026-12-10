@@ -240,7 +240,9 @@ require `observe.agent_text`.
 
 Each check is a single-key map (`- latency: {...}`), or a bare word when
 it takes no parameters (`- no_error`). Every check also takes `label:`:
-its expectation in plain words, which reports show beside the result.
+its expectation in plain words. `rteval run` prints it in place of the
+check's technical name (`-v` shows both), and the HTML report shows it
+beside the result.
 
 ```yaml
 - no_error:

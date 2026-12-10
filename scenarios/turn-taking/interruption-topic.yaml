@@ -60,6 +60,7 @@ oracles:
       metric: interruption_response_latency_ms
 
   - judge:
+      label: A judge found the answer after the interruption is about New York
       id: followed_interruption
       blocking: true
       rubric: >

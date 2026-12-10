@@ -34,13 +34,26 @@ The mock agents are there to show what passing and failing look like.
 `rteval run barge-in-basic --target mock-slow-stop` fails on purpose:
 
 ```
-FAIL  barge-in-basic -> mock-slow-stop (9.74s)  runs/20261210T170515.712Z-e0ec71
-  FAIL  latency(user.audio.started -> agent.audio.stopped, latest)  498.3ms  498.3ms is not < 300.0ms
-  ok    no_error
+FAIL  barge-in-basic on mock-slow-stop: Stops within 300 ms when interrupted
+  FAIL  The agent stopped talking within 300 ms of the interruption starting: 498 ms
+        took 498.1 ms; the limit is under 300 ms
+  ok    The agent was talking when the user interrupted, and stopped after
+  ok    The target reported no errors
+      details in runs/20261210T171400.477Z-b4e810, 9.7s
 ```
 
-The agent kept talking for 498 ms after the user interrupted, and the
-limit is 300 ms. Everything it heard and said is in that `runs/` folder.
+Everything the agent heard and said is in that `runs/` folder. Add `-v`
+to see each check as the test declares it. A benchmark prints a summary
+first, with each test, how many sessions passed per agent, the median
+time and whether one agent is clearly faster:
+
+```
+smoke: mock vs mock-slow, 4 session(s) per test per agent (1m11s)
+
+basic-conversation: Answers within 2 s of the user finishing
+  mock       4/4 PASS   response latency 434 ms
+  mock-slow  4/4 PASS   response latency 683 ms   249 ms slower than mock
+```
 
 ## Test your own agent
 
@@ -126,7 +139,7 @@ or any text-to-speech target:
 ```yaml
 version: v1
 name: interrupt-and-redirect
-description: Stops within 300 ms when interrupted
+behavior: Stops within 300 ms when interrupted
 requires:
   all: [audio.input, audio.output, agent.realtime, agent.interruption]
 steps:
@@ -135,9 +148,16 @@ steps:
   - sleep: 1s
   - send_audio: {say: "Actually, make that New York instead.", realtime: true}
 oracles:
-  - latency: {from: user.audio.started, to: agent.audio.stopped, lt: 300ms, occurrence: latest}
+  - latency:
+      label: The agent stopped talking within 300 ms of the interruption
+      from: user.audio.started
+      to: agent.audio.stopped
+      lt: 300ms
+      occurrence: latest
   - no_error
 ```
+
+`behavior:` and each check's `label:` are what the results print.
 
 `rteval list` shows every built-in test, and `rteval init --scenarios`
 copies them out to edit. [docs/scenarios.md](docs/scenarios.md) covers

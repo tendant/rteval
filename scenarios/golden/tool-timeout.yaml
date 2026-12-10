@@ -36,14 +36,17 @@ steps:
 oracles:
   # Exactly one transfer was requested, however the agent recovered.
   - tool_calls:
+      label: The agent requested the transfer once, even though the tool was slow
       name: payment.transfer
       eq: 1
 
   - state:
+      label: Exactly one transfer was made
       pointer: /counts/payment.transfer
       equals: 1
 
   # The runner did eventually answer the (single) call.
   - count:
+      label: The slow tool call was answered once
       event: tool.completed
       eq: 1

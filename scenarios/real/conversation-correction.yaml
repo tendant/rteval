@@ -48,11 +48,12 @@ steps:
 
 oracles:
   # The conversation took the expected path: one correction, then thanks.
-  - count: {event: user.reply, eq: 1, attrs: {id: correct_city}}
-  - count: {event: user.reply, eq: 1, attrs: {id: thanks, turn: 2}}
+  - count: {label: The user had to correct the city once, event: user.reply, eq: 1, attrs: {id: correct_city}}
+  - count: {label: The user thanked the agent after the second answer, event: user.reply, eq: 1, attrs: {id: thanks, turn: 2}}
 
   # Response latency to the first question, as in basic-conversation.
   - latency:
+      label: The agent started answering within 2 s of the user finishing
       from: user.audio.ended
       to: agent.audio.started
       lt: 2s
@@ -62,10 +63,12 @@ oracles:
   # Advisory, answered only with --judge: the agent actually followed the
   # correction rather than mentioning New York in passing.
   - judge:
+      label: A judge found the next answer is about New York, not San Francisco
       id: followed_correction
       rubric: >
         After the user asks about New York instead, the agent's next answer
         is about the history of New York and does not continue with San
         Francisco.
 
-  - no_error
+  - no_error:
+      label: The target reported no errors

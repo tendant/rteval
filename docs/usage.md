@@ -51,10 +51,11 @@ derives a scenario from the file and the target's capabilities:
 
 ```bash
 bin/rteval run order.wav --target openai-transcribe --paid
-PASS  order -> openai-transcribe
-  ok    transcript(asr.final)  "Transfer $1,520.35 to account 493817."
-  ok    wer(< 0.200)  0.000           # because order.txt sat next to order.wav
-  ok    entities(2 expected)  0.000   # $1,520.35 and 493817, extracted from the reference
+PASS  order on openai-transcribe: Transcribes the recording
+  ok    What it heard: "Transfer $1,520.35 to account 493817."
+  ok    Word error rate under 20%: 0.0%     # because order.txt sat next to order.wav
+  ok    The numbers and IDs are exact       # $1,520.35 and 493817, from the reference
+  ok    The target reported no errors
 ```
 
 | You drop | Against | You get |
@@ -81,10 +82,14 @@ bin/rteval run scenarios/golden --target mock
 ```
 
 ```
-PASS  barge-in-basic -> mock (10s)       runs/20260920T155943.938Z-25c903
-PASS  tool-success -> mock (6.77s)       ...
-SKIP  basic-asr -> mock (0s)             # the agent mock has no asr.batch
-11 scenario(s): 7 PASS, 0 FAIL, 4 SKIP, 0 ERROR
+PASS  barge-in-basic on mock: Stops within 300 ms when interrupted
+  ok    The agent stopped talking within 300 ms of the interruption starting: 98 ms
+  ...
+SKIP  basic-asr on mock: Transcribes an amount and an account number
+      the target does not offer asr.batch
+...
+11 test(s): 7 PASS, 0 FAIL, 4 SKIP, 0 ERROR
+SKIP: the agent lacks something the test needs (not a failure).
 ```
 
 Conversation scenarios live in `scenarios/golden/dialog/` and need a

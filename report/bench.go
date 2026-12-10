@@ -377,6 +377,8 @@ func BenchWarnings(base, cand *Bench) []string {
 
 // WriteBench renders the benchmark result.
 func WriteBench(w io.Writer, b *Bench) {
+	writeBenchSummary(w, b)
+	fmt.Fprintf(w, "\n--- details ---\n\n")
 	s := b.Settings
 	fmt.Fprintf(w, "benchmark %s  sha256 %s\n", b.Benchmark.Name, b.Benchmark.Short())
 	fmt.Fprintf(w, "repeat %d, warmup %d, %s (seed %d), min effect %sms; client %s (%s), rteval %s\n",
@@ -403,12 +405,6 @@ func WriteBench(w io.Writer, b *Bench) {
 		}
 		fmt.Fprintf(w, "%-*s  %-22s %s\n", tw, t.Name, probe, strings.Join(ms, " "))
 	}
-
-	var names []string
-	for _, t := range b.Targets {
-		names = append(names, t.Name)
-	}
-	writeReliability(w, ReliabilityFromAggregates(b.Aggregates, names))
 
 	outcomes := map[string]Aggregate{}
 	for _, a := range b.Aggregates {
@@ -469,6 +465,108 @@ func WriteBench(w io.Writer, b *Bench) {
 	if len(b.Warnings) > 0 {
 		fmt.Fprintln(w)
 	}
+}
+
+// writeBenchSummary is the part of a benchmark a reader needs first: per
+// test, what it looks for, and per target how many sessions passed, the
+// median of the test's main measurement and how it compares.
+func writeBenchSummary(w io.Writer, b *Bench) {
+	var names []string
+	tw := 8
+	for _, t := range b.Targets {
+		names = append(names, t.Name)
+		tw = max(tw, len(t.Name))
+	}
+	fmt.Fprintf(w, "%s: %s, %d session(s) per test per agent (%s)\n", b.Benchmark.Name,
+		strings.Join(names, " vs "), b.Settings.Repeat, b.Finished.Sub(b.Started).Round(time.Second))
+
+	byScenario := map[string][]Aggregate{}
+	var order []string
+	for _, a := range b.Aggregates {
+		if _, ok := byScenario[a.Scenario]; !ok {
+			order = append(order, a.Scenario)
+		}
+		byScenario[a.Scenario] = append(byScenario[a.Scenario], a)
+	}
+	for _, sc := range order {
+		group := byScenario[sc]
+		head := sc
+		for _, a := range group {
+			if a.Behavior != "" {
+				head += ": " + a.Behavior
+				break
+			}
+		}
+		fmt.Fprintf(w, "\n%s\n", head)
+		headline := ""
+		for _, st := range b.Stats {
+			if st.Scenario == sc && metricRank(st.Metric) == 0 {
+				headline = st.Metric
+				break
+			}
+		}
+		sort.SliceStable(group, func(i, j int) bool { return indexOf(names, group[i].Target) < indexOf(names, group[j].Target) })
+		for _, a := range group {
+			line := fmt.Sprintf("  %-*s  %d/%d PASS", tw, a.Target, a.Outcomes[result.PASS], a.Runs)
+			if n := a.Outcomes[result.ERROR]; n > 0 {
+				line += fmt.Sprintf(", %d ERROR", n)
+			}
+			for _, st := range b.Stats {
+				if st.Scenario != sc || st.Target != a.Target || st.Metric != headline {
+					continue
+				}
+				median := fmt.Sprintf("%.0f ms", st.Median.Value)
+				if st.MedianAtLeast {
+					median = "at least " + median
+				}
+				line += fmt.Sprintf("   %s %s", metricWords(st.Metric), median)
+				for _, c := range b.Comparisons {
+					if c.Scenario == sc && c.Metric == st.Metric && c.Target == a.Target {
+						line += "   " + comparisonWords(c)
+					}
+				}
+			}
+			fmt.Fprintln(w, line)
+		}
+	}
+	fmt.Fprintln(w, "\nx/n PASS: sessions that did what the test looks for. Times are medians.")
+	writeReliability(w, ReliabilityFromAggregates(b.Aggregates, names))
+}
+
+// metricWords names a metric for a reader: barge_in_latency_ms reads
+// "barge-in latency".
+func metricWords(m string) string {
+	m = strings.TrimSuffix(m, "_ms")
+	m = strings.ReplaceAll(m, "barge_in", "barge-in")
+	return strings.ReplaceAll(m, "_", " ")
+}
+
+// comparisonWords says how a target compares with the reference.
+func comparisonWords(c BenchComparison) string {
+	d := fmt.Sprintf("%.0f", abs(c.Diff.Value))
+	switch c.Verdict {
+	case Faster, Lower, Slower, Higher:
+		return fmt.Sprintf("%s ms %s than %s", d, c.Verdict, c.Reference)
+	case TooFewRuns:
+		return fmt.Sprintf("(too few sessions to compare with %s)", c.Reference)
+	}
+	return fmt.Sprintf("(no clear difference from %s)", c.Reference)
+}
+
+func indexOf(xs []string, x string) int {
+	for i, v := range xs {
+		if v == x {
+			return i
+		}
+	}
+	return len(xs)
+}
+
+func abs(v float64) float64 {
+	if v < 0 {
+		return -v
+	}
+	return v
 }
 
 func round1(v float64) float64 { return float64(int64(v*10+0.5*sign(v))) / 10 }

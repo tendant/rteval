@@ -27,16 +27,19 @@ oracles:
   # Time to first audio as the client sees it. For a non-streaming engine
   # this is the whole synthesis time (~0.5-0.7x real time for a 5s clip).
   - latency:
+      label: The first audio arrived within 5 s
       from: user.text.sent
       to: agent.audio.started
       lt: 5s
       metric: tts_ttfa_ms
 
   - audio:
+      label: The audio is 1-20 s long, not silent, not clipped, and starts within 1 s
       min_duration: 1s
       max_duration: 20s
       min_rms: 0.01
       max_clipping: 0.001
       max_leading_silence: 1s
 
-  - no_error
+  - no_error:
+      label: The target reported no errors

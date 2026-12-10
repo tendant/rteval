@@ -22,6 +22,7 @@ steps:
 
 oracles:
   - latency:
+      label: The translation arrived within 10 s
       from: user.text.sent
       to: translation.completed
       lt: 10s
@@ -29,12 +30,15 @@ oracles:
 
   # The account number and the amount's digits must be preserved.
   - entities:
+      label: The account number and amount survived translation
       event: translation.completed
       expect: ["493817", "1520"]
 
   # German for "account" must appear; wording around it may vary.
   - text_match:
+      label: "The translation contains \"Konto\""
       mode: contains
       expect: "Konto"
 
-  - no_error
+  - no_error:
+      label: The target reported no errors
