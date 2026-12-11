@@ -44,9 +44,16 @@ func cmdInit(_ context.Context, args []string) int {
 	if err != nil {
 		return usageErr(err)
 	}
+	bridge, err := rteval.Bundle.ReadFile(exampleBridge)
+	if err != nil {
+		return usageErr(err)
+	}
+	// The example bridge is the starting point for connecting an agent
+	// rteval has no adapter for; targets.yaml's toy-agent runs it.
 	files := map[string][]byte{
 		defaultTargets: targets,
 		".env.example": envExample(string(targets)),
+		exampleBridge:  bridge,
 	}
 	if *all {
 		files, err = withBundle(files)
@@ -76,21 +83,33 @@ func cmdInit(_ context.Context, args []string) int {
 		}
 	}
 	if *all {
-		fmt.Printf("wrote targets.yaml, .env.example and %d built-in files under %s\n", len(files)-2, dir)
+		fmt.Printf("wrote targets.yaml, .env.example, %s and %d built-in files under %s\n", exampleBridge, len(files)-3, dir)
 	} else {
-		fmt.Printf("wrote %s and %s\n", filepath.Join(dir, defaultTargets), filepath.Join(dir, ".env.example"))
+		fmt.Printf("wrote %s, %s and %s\n", filepath.Join(dir, defaultTargets), filepath.Join(dir, ".env.example"), filepath.Join(dir, exampleBridge))
 	}
 	fmt.Print(`
-next:
-  rteval mock &                                              # free: the in-repo mock agents on :9000
-  rteval bench voice-agent-smoke --targets mock,mock-live    # a benchmark against them
-  cp .env.example .env                                       # then fill in the keys you have
+try it, free:
+  rteval mock &                                              # mock agents on :9000, no keys
+  rteval bench voice-agent-smoke --targets mock,mock-live    # a first benchmark
+  rteval report runs/bench-*/                                # an HTML page of it
+
+test your own agent:
+  edit targets.yaml                                          # copy openai-live or zoom-va if your agent speaks
+                                                             # their protocol; else copy toy-agent and start
+                                                             # your bridge from ` + exampleBridge + `
+  rteval conform --target toy-agent                          # checks a bridge (python3 needed for the example)
+  rteval bench voice-agent-smoke --targets toy-agent         # then the smoke benchmark
+
+compare providers:
+  cp .env.example .env                                       # fill in the keys you have
   rteval bench voice-agent-smoke --targets openai-live --paid
-  rteval list                                                # built-in benchmarks and scenarios
-  rteval report runs/bench-*/                                # an HTML report
 `)
 	return result.ExitOK
 }
+
+// exampleBridge is the bundled example bridge, at the path targets.yaml's
+// toy-agent runs it from.
+const exampleBridge = "bridges/toy_agent_bridge.py"
 
 // withBundle adds every built-in file except the targets file.
 func withBundle(files map[string][]byte) (map[string][]byte, error) {

@@ -406,7 +406,7 @@ func cmdBench(ctx context.Context, args []string) int {
 	r := newRunner(dir, 0, *verbose)
 	r.Opts.Judge = jd
 	r.Opts.Speaker = sp
-	fmt.Fprintf(os.Stderr, "bench %s: %d target(s), repeat %d, warmup %d, %s -> %s\n", bm.Name, len(tgts), bm.Repeat, bm.Warmup, bm.Order, dir)
+	fmt.Fprintf(os.Stderr, "bench %s: %d agent(s), %d session(s) per test, %d warm-up, %s; results in %s\n", bm.Name, len(tgts), bm.Repeat, bm.Warmup, bm.Order, dir)
 	b, err := bench.Run(ctx, bm, tgts, bench.Options{Runner: r, Dir: dir, Version: version, Probe: !*noProbe,
 		Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }})
 	if err != nil {
@@ -554,12 +554,12 @@ func runAll(ctx context.Context, r *functional.Runner, in *inputs, tgts []target
 			for i := 0; i < repeat; i++ {
 				res, err := r.Run(ctx, sc, tgt)
 				if err != nil {
-					fmt.Fprintf(os.Stderr, "rteval: %s -> %s: %v\n", sc.Name, tgt.Name, err)
+					fmt.Fprintf(os.Stderr, "rteval: %s on %s: %v\n", sc.Name, tgt.Name, err)
 				}
 				if printEach {
 					printResult(os.Stdout, res)
 				} else {
-					fmt.Fprintf(os.Stderr, "%-5s %s -> %s (%s)\n", res.Outcome, sc.Name, tgt.Name, res.Duration.Round(time.Millisecond))
+					fmt.Fprintf(os.Stderr, "%-5s %s on %s (%s)\n", res.Outcome, sc.Name, tgt.Name, res.Duration.Round(time.Millisecond))
 				}
 				results = append(results, res)
 				if ctx.Err() != nil {
@@ -844,6 +844,9 @@ func cmdTargets(_ context.Context, args []string) int {
 		where := "endpoint=" + t.Endpoint
 		if len(t.Command) > 0 {
 			where = fmt.Sprintf("command=%v", t.Command)
+		}
+		if len(t.Unset) > 0 {
+			billing += ", needs " + strings.Join(t.Unset, " and ") + " (not set)"
 		}
 		fmt.Printf("%-16s adapter=%s %s  %s\n", name, t.Adapter, where, billing)
 		fmt.Printf("%-16s capabilities: %s\n", "", caps)

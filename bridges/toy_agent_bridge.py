@@ -20,7 +20,7 @@ targets.yaml:
 
   toy-agent:
     adapter: external
-    command: ["python3", "python/examples/toy_agent_bridge.py"]
+    command: ["python3", "bridges/toy_agent_bridge.py"]
     capabilities: [audio.input, audio.output, text.input, agent.realtime,
                    agent.interruption, observe.vad, observe.response,
                    observe.agent_text]

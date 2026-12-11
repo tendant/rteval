@@ -76,7 +76,7 @@ func targets(base string) map[string]target.Config {
 	httpBase := "http" + strings.TrimPrefix(base, "ws")
 	return map[string]target.Config{
 		"mock": {Name: "mock", Adapter: canonical.Name, Endpoint: base + "/", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},
-		"toy-agent": {Name: "toy-agent", Adapter: external.Name, Command: []string{"python3", "../python/examples/toy_agent_bridge.py"},
+		"toy-agent": {Name: "toy-agent", Adapter: external.Name, Command: []string{"python3", "../bridges/toy_agent_bridge.py"},
 			Capabilities: []capability.Capability{capability.AudioInput, capability.AudioOutput, capability.TextInput, capability.AgentRealtime,
 				capability.AgentInterruption, capability.ObserveVAD, capability.ObserveResponse, capability.ObserveAgentText}},
 		"mock-dialog":      {Name: "mock-dialog", Adapter: canonical.Name, Endpoint: base + "/?tool_mode=confirm", Config: map[string]string{"state_url": httpBase + "/state?session={session}"}},

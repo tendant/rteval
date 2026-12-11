@@ -5,6 +5,7 @@ package target
 import (
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -30,6 +31,9 @@ type Config struct {
 	// Capabilities are what the target offers when the adapter cannot know
 	// it statically (adapter "external": whatever the bridge supports).
 	Capabilities []capability.Capability `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
+	// Unset lists the ${VAR} references in endpoint and config that have
+	// no default and are not set: an API key not yet put in .env.
+	Unset []string `yaml:"-" json:"-"`
 }
 
 // File is the on-disk targets document.
@@ -57,12 +61,16 @@ func Parse(b []byte, lookup func(string) (string, bool)) (*File, error) {
 	if len(f.Targets) == 0 {
 		return nil, fmt.Errorf("targets: no targets defined")
 	}
+	var unset []string
 	expand := func(s string) string {
 		return os.Expand(s, func(k string) string {
 			name, def, hasDef := strings.Cut(k, ":-")
 			v, ok := lookup(name)
 			if (!ok || v == "") && hasDef {
 				return def
+			}
+			if v == "" && !slices.Contains(unset, name) {
+				unset = append(unset, name)
 			}
 			return v
 		})
@@ -77,10 +85,13 @@ func Parse(b []byte, lookup func(string) (string, bool)) (*File, error) {
 				return nil, fmt.Errorf("targets: %s: unknown capability %q", name, cp)
 			}
 		}
+		unset = nil
 		c.Endpoint = expand(c.Endpoint)
 		for k, v := range c.Config {
 			c.Config[k] = expand(v)
 		}
+		sort.Strings(unset)
+		c.Unset = unset
 		f.Targets[name] = c
 	}
 	return &f, nil
@@ -91,6 +102,10 @@ func (f *File) Get(name string) (Config, error) {
 	c, ok := f.Targets[name]
 	if !ok {
 		return Config{}, fmt.Errorf("targets: unknown target %q (have %v)", name, f.Names())
+	}
+	if len(c.Unset) > 0 {
+		return Config{}, fmt.Errorf("target %s needs %s, which is not set: add it to .env in this directory (see .env.example) or to the environment",
+			name, strings.Join(c.Unset, " and "))
 	}
 	return c, nil
 }

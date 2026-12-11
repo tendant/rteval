@@ -11,7 +11,7 @@ A bridge that runs as a long-lived service can speak the same messages over
 a WebSocket instead (`adapter: canonical`, `endpoint: ws://…`), with audio
 as binary frames rather than `audio` messages.
 
-The example bridge, `python/examples/toy_agent_bridge.py`, uses the Python
+The example bridge, `bridges/toy_agent_bridge.py`, uses the Python
 standard library only and passes the agent goldens.
 
 ## Target

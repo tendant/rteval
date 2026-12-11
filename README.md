@@ -57,14 +57,17 @@ basic-conversation: Answers within 2 s of the user finishing
 
 ## Test your own agent
 
-1. **Connect it.** Run `rteval init` to get a `targets.yaml`, then add
-   your agent to it in one of three ways:
+1. **Connect it.** Run `rteval init` to get a `targets.yaml`, an
+   `.env.example` for keys and an example bridge, then add your agent to
+   `targets.yaml` in one of three ways:
    - It speaks the GPT-Live or Zoom Voice Agent protocol: copy the
      `openai-live` or `zoom-va` entry and change the endpoint.
    - Anything else: write a small **bridge**, a program in any language
      that passes audio between rteval (JSON lines on stdin/stdout) and
-     your agent. [`python/examples/toy_agent_bridge.py`](python/examples/toy_agent_bridge.py)
-     is a complete example in plain Python. See
+     your agent. `rteval init` writes
+     [`bridges/toy_agent_bridge.py`](bridges/toy_agent_bridge.py), a
+     complete example in plain Python; `rteval conform --target toy-agent`
+     runs it. Copy it and replace the toy agent with calls to yours. See
      [external-adapter.md](docs/external-adapter.md).
 
      ```yaml

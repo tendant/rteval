@@ -271,7 +271,7 @@ Targets live in `targets.yaml`; credentials come from the environment.
 3. **Write a bridge in any language**: a program that speaks the same
    protocol as JSON lines on stdin/stdout and calls your service however
    it likes. rteval launches it per session (`docs/external-adapter.md`;
-   `python/examples/toy_agent_bridge.py` is a working example in standard
+   `bridges/toy_agent_bridge.py` is a working example in standard
    library Python):
 
    ```yaml

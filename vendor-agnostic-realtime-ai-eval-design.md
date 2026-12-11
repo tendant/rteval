@@ -626,7 +626,7 @@ The full specification is `docs/external-adapter.md`. In short:
 -   `rteval conform --target NAME` checks the handshake, capabilities,
     tolerance of unknown messages, a reply, canonical names and a clean
     exit; the goldens are the acceptance test. The example bridge
-    (`python/examples/toy_agent_bridge.py`, standard library only) passes
+    (`bridges/toy_agent_bridge.py`, standard library only) passes
     them in CI.
 
 A bridge running as a service speaks the same messages over a WebSocket

@@ -119,7 +119,7 @@ func Run(ctx context.Context, bm *benchmark.Benchmark, targets []target.Config, 
 			if d := capability.Check(sc.Requires, caps); d.Run {
 				runnable[t.Name] = append(runnable[t.Name], sc)
 			} else {
-				out.Skipped = append(out.Skipped, fmt.Sprintf("%s -> %s: target lacks capabilities %v", sc.Name, t.Name, d.Missing))
+				out.Skipped = append(out.Skipped, fmt.Sprintf("%s on %s: the target does not offer %v", sc.Name, t.Name, d.Missing))
 			}
 		}
 		if opts.Probe {
@@ -136,7 +136,7 @@ func Run(ctx context.Context, bm *benchmark.Benchmark, targets []target.Config, 
 				continue
 			}
 			res, _ := r.Run(ctx, runnable[t.Name][0], t)
-			logf("warmup %-5s %s -> %s", res.Outcome, res.Scenario, t.Name)
+			logf("warm-up %-5s %s on %s", res.Outcome, res.Scenario, t.Name)
 			if res.RunDir != "" {
 				os.RemoveAll(res.RunDir)
 			}
@@ -180,9 +180,9 @@ func Run(ctx context.Context, bm *benchmark.Benchmark, targets []target.Config, 
 	for n, j := range jobs {
 		res, err := r.Run(ctx, j.sc, j.tgt)
 		if err != nil {
-			logf("%s -> %s: %v", j.sc.Name, j.tgt.Name, err)
+			logf("%s on %s: %v", j.sc.Name, j.tgt.Name, err)
 		}
-		logf("[%d/%d] %-5s %s -> %s (%s)", n+1, len(jobs), res.Outcome, j.sc.Name, j.tgt.Name, res.Duration.Round(time.Millisecond))
+		logf("[%d/%d] %-5s %s on %s (%s)", n+1, len(jobs), res.Outcome, j.sc.Name, j.tgt.Name, res.Duration.Round(time.Millisecond))
 		out.Settings.RunOrder = append(out.Settings.RunOrder, j.tgt.Name+"/"+j.sc.Name)
 		x := map[string][]float64{}
 		if res.Outcome != result.ERROR && res.RunDir != "" {

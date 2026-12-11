@@ -53,7 +53,7 @@ func TestBuildAndRender(t *testing.T) {
 	var buf bytes.Buffer
 	WriteRepeats(&buf, aggs)
 	out := buf.String()
-	for _, want := range []string{"barge-in -> mock  x2: 2 PASS", "p50 80", "max 82", "barge-in -> live  x2: 1 PASS, 1 FAIL", "total 14 s over 2 run(s)"} {
+	for _, want := range []string{"barge-in on mock  x2: 2 PASS", "p50 80", "max 82", "barge-in on live  x2: 1 PASS, 1 FAIL", "total 14 s over 2 run(s)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("repeats output missing %q:\n%s", want, out)
 		}

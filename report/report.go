@@ -156,7 +156,7 @@ func WriteJSON(path string, aggs []Aggregate) error {
 // and metric percentiles. Used when a scenario ran more than once.
 func WriteRepeats(w io.Writer, aggs []Aggregate) {
 	for _, a := range aggs {
-		fmt.Fprintf(w, "%-5s %s -> %s  x%d: %s\n", a.Outcome, a.Scenario, a.Target, a.Runs, outcomeCounts(a.Outcomes))
+		fmt.Fprintf(w, "%-5s %s on %s  x%d: %s\n", a.Outcome, a.Scenario, a.Target, a.Runs, outcomeCounts(a.Outcomes))
 		for _, name := range a.Metrics.Names() {
 			fmt.Fprintf(w, "      %s\n", metricLine(name, a.Metrics[name]))
 		}
