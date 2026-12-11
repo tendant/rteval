@@ -371,56 +371,74 @@ func cmdBench(ctx context.Context, args []string) int {
 		fs.Usage()
 		return result.ExitUsage
 	}
-	bm, err := benchmark.Load(resolve(paths[0], kindBenchmark))
-	if err != nil {
-		return usageErr(err)
-	}
-	tf, err := loadTargets(*targetsPath)
-	if err != nil {
-		return usageErr(err)
-	}
-	var tgts []target.Config
-	seen := map[string]bool{}
-	for _, name := range strings.Split(*targetList, ",") {
-		name = strings.TrimSpace(name)
-		if seen[name] {
-			return usageErr(fmt.Errorf("target %s listed twice", name))
-		}
-		seen[name] = true
-		t, err := tf.Get(name)
-		if err != nil {
-			return usageErr(err)
-		}
-		tgts = append(tgts, t)
-	}
-	if err := checkPaid(tgts, *paid); err != nil {
-		return usageErr(err)
-	}
-	jd, err := judgeFor(tf, *judgeName, *paid)
-	if err != nil {
-		return usageErr(err)
-	}
-	dir := filepath.Join(*runsDir, fmt.Sprintf("bench-%s-%s", bm.Name, time.Now().UTC().Format("20060102T150405Z")))
-	sp, err := speakerFor(*targetsPath, *voice, *paid)
-	if err != nil {
-		return usageErr(err)
-	}
-	r := newRunner(dir, 0, *verbose)
-	r.Opts.Judge = jd
-	r.Opts.Speaker = sp
-	fmt.Fprintf(os.Stderr, "bench %s: %d agent(s), %d session(s) per test, %d warm-up, %s; results in %s\n", bm.Name, len(tgts), bm.Repeat, bm.Warmup, bm.Order, dir)
-	b, err := bench.Run(ctx, bm, tgts, bench.Options{Runner: r, Dir: dir, Version: version, Probe: !*noProbe,
-		Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }})
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "rteval: bench: %v\n", err)
-		if b == nil {
-			return result.ExitError
-		}
+	b, dir, rc := runBenchmark(ctx, paths[0], strings.Split(*targetList, ","), benchOptions{
+		targetsPath: *targetsPath, runsDir: *runsDir, paid: *paid, probe: !*noProbe, judge: *judgeName, verbose: *verbose, voice: *voice})
+	if b == nil {
+		return rc
 	}
 	fmt.Fprintln(os.Stdout)
 	report.WriteBench(os.Stdout, b)
 	fmt.Fprintf(os.Stdout, "\nbench: %s\n", filepath.Join(dir, report.BenchFile))
 	return b.ExitCode
+}
+
+// benchOptions are the flags bench and gate share.
+type benchOptions struct {
+	targetsPath, runsDir, judge, voice string
+	paid, probe, verbose               bool
+}
+
+// runBenchmark runs the benchmark at path (or a built-in's name) against
+// the named targets. It returns the result, its directory and, when the
+// result is nil, the exit code; an error with a result still returns it.
+func runBenchmark(ctx context.Context, path string, names []string, o benchOptions) (*report.Bench, string, int) {
+	bm, err := benchmark.Load(resolve(path, kindBenchmark))
+	if err != nil {
+		return nil, "", usageErr(err)
+	}
+	tf, err := loadTargets(o.targetsPath)
+	if err != nil {
+		return nil, "", usageErr(err)
+	}
+	var tgts []target.Config
+	seen := map[string]bool{}
+	for _, name := range names {
+		name = strings.TrimSpace(name)
+		if seen[name] {
+			return nil, "", usageErr(fmt.Errorf("target %s listed twice", name))
+		}
+		seen[name] = true
+		t, err := tf.Get(name)
+		if err != nil {
+			return nil, "", usageErr(err)
+		}
+		tgts = append(tgts, t)
+	}
+	if err := checkPaid(tgts, o.paid); err != nil {
+		return nil, "", usageErr(err)
+	}
+	jd, err := judgeFor(tf, o.judge, o.paid)
+	if err != nil {
+		return nil, "", usageErr(err)
+	}
+	dir := filepath.Join(o.runsDir, fmt.Sprintf("bench-%s-%s", bm.Name, time.Now().UTC().Format("20060102T150405Z")))
+	sp, err := speakerFor(o.targetsPath, o.voice, o.paid)
+	if err != nil {
+		return nil, "", usageErr(err)
+	}
+	r := newRunner(dir, 0, o.verbose)
+	r.Opts.Judge = jd
+	r.Opts.Speaker = sp
+	fmt.Fprintf(os.Stderr, "bench %s: %d agent(s), %d session(s) per test, %d warm-up, %s; results in %s\n", bm.Name, len(tgts), bm.Repeat, bm.Warmup, bm.Order, dir)
+	b, err := bench.Run(ctx, bm, tgts, bench.Options{Runner: r, Dir: dir, Version: version, Probe: o.probe,
+		Logf: func(f string, a ...any) { fmt.Fprintf(os.Stderr, f+"\n", a...) }})
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "rteval: bench: %v\n", err)
+		if b == nil {
+			return nil, dir, result.ExitError
+		}
+	}
+	return b, dir, 0
 }
 
 // --- report ---

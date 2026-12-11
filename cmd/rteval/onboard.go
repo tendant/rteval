@@ -160,6 +160,9 @@ test your own agent:
 compare it with a provider:
   cp .env.example .env                                       # fill in the keys you have
   rteval bench voice-agent-smoke --targets my-agent,openai-live --paid
+
+gate its releases in CI:
+  rteval gate --workflow                                     # a GitHub Actions workflow for your repo
 `)
 	case kind.key == "none":
 		fmt.Print(`

@@ -32,6 +32,7 @@ func init() {
 		{"Start", "targets", "list the agents in targets.yaml and what each can do", cmdTargets},
 		{"Test an agent", "bench", "run a benchmark against one or more agents and compare them", cmdBench},
 		{"Test an agent", "run", "run tests against one agent (--repeat N to run each several times)", cmdRun},
+		{"Test an agent", "gate", "check one agent against a baseline run and exit 1 on a regression (for CI)", cmdGate},
 		{"Test an agent", "conform", "check a bridge to your own agent before testing it", cmdConform},
 		{"Look at results", "report", "write an HTML page of a benchmark or run", cmdReport},
 		{"Look at results", "compare", "compare two results and exit 1 on a regression", cmdCompare},

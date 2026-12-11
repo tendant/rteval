@@ -345,10 +345,55 @@ well under a dollar. `results/README.md` holds the findings so far
 
 ## 7. In CI
 
-`.github/workflows/ci.yml` is the template: vet, `go test -race ./...`
-(unit, protocol, boundary and the golden suite against the mocks), then
-the CLI smoke. Gate pull requests on the mocks; run paid targets on a
-schedule and `compare` against the last archived summary.
+### Gate your agent's releases
+
+`rteval gate` runs a benchmark against one agent and compares it with a
+baseline run of the same benchmark. It exits 1 when the agent got worse
+beyond noise:
+
+- a latency is slower when its median rose by more than `--tolerance`
+  (10%) and the benchmark's `min_effect` (20 ms), and the rise's 95%
+  interval excludes 0;
+- a test passes less often when Fisher's exact test puts the drop below
+  5% chance: 10/10 then 7/10 can be luck (p = 0.11), 10/10 then 4/10 is
+  not.
+
+A FAIL the baseline had as well does not block (`--strict` makes any
+FAIL block). Exit 2 means sessions ended in ERROR, so the measurement
+cannot be trusted. With fewer than 3 sessions per test, latencies are
+shown but not gated, so use a benchmark with repeats: `voice-agent-latency`
+runs each test 10 times.
+
+```bash
+rteval gate voice-agent-latency --target my-agent                       # first run: no baseline
+rteval gate voice-agent-latency --target my-agent --baseline rteval-gate --out candidate
+```
+
+The gate writes `bench.json`, `gate.json` (the verdicts, and the commit
+measured: `--commit`, default `$GITHUB_SHA`) and `summary.md` to `--out`
+(default `rteval-gate/`). That directory is the next run's baseline. In
+GitHub Actions the summary is also appended to the job's page.
+
+`rteval gate --workflow` writes `.github/workflows/rteval-gate.yml` to your
+agent's repository. It installs rteval, starts your agent (edit that
+step), fetches main's latest successful gate output as the baseline,
+gates the pull request, and keeps each run on main as the next baseline.
+To accept a slowdown on purpose, merge anyway: the run on main after the
+merge becomes the baseline. The workflow needs a secret `RTEVAL_TOKEN`
+that can read this (private) repository. `--wait 120s` waits for the
+agent's port to open before measuring.
+
+The baseline comes from an earlier run, on another GitHub-hosted machine,
+and for a hosted model at another time of day. Read a small slowdown with
+that in mind: rerun the job before chasing it.
+
+### rteval's own CI
+
+`.github/workflows/ci.yml` vets, runs `go test -race ./...` (unit,
+protocol, boundary and the golden suite against the mocks), then the CLI
+smoke, which includes the gate passing an unchanged mock and blocking a
+slower one. Run paid targets on a schedule and `compare` against the last
+archived summary.
 
 ## What it does not do yet
 

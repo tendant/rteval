@@ -1,0 +1,105 @@
+# rteval release gate: measures your voice agent on every pull request
+# and fails the check when it answers or yields slower, or passes tests
+# less often, than main does. Written by `rteval gate --workflow`; edit
+# the step marked EDIT.
+#
+# The repository needs:
+#   - targets.yaml with your agent as my-agent (`rteval init` writes it);
+#   - a secret RTEVAL_TOKEN, a GitHub token that can read tendant/rteval
+#     (its repository is private);
+#   - your agent's own secrets, passed to it in "Start the agent".
+#
+# The baseline is main's latest successful run of this workflow. To accept
+# a slowdown on purpose, merge anyway: the run on main after the merge
+# becomes the new baseline. Run it by hand on main (Actions > rteval gate
+# > Run workflow) to record a first baseline.
+name: rteval gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read # to download main's baseline
+
+concurrency:
+  group: rteval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install rteval
+        env:
+          RTEVAL_TOKEN: ${{ secrets.RTEVAL_TOKEN }}
+          GOPRIVATE: github.com/tendant/rteval
+        run: |
+          git config --global url."https://x-access-token:${RTEVAL_TOKEN}@github.com/tendant/rteval".insteadOf "https://github.com/tendant/rteval"
+          # Pin a commit in place of @main to keep the gate's measurement fixed.
+          go install github.com/tendant/rteval/cmd/rteval@main
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+
+      # EDIT: start your agent in the background on this machine, the way it
+      # runs in production, with the secrets it needs. For example:
+      #   Pipecat:  uv run bot.py > agent.log 2>&1 &
+      #   LiveKit:  curl -sSL https://get.livekit.io | bash
+      #             livekit-server --dev > server.log 2>&1 &
+      #             uv run agent.py start > agent.log 2>&1 &
+      # The gate waits up to --wait for the agent's port to open.
+      - name: Start the agent
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          echo "::error::edit the Start the agent step of .github/workflows/rteval-gate.yml"
+          exit 1
+
+      - name: Fetch the baseline
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow rteval-gate.yml --branch main --status success --limit 1 --json databaseId --jq '.[0].databaseId')"
+          if [ -n "$id" ]; then
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --name rteval-baseline --dir baseline || echo "run $id kept no baseline"
+          fi
+
+      # Exit 1 blocks the merge: a regression against the baseline. Exit 2:
+      # sessions ended in ERROR, so the measurement cannot be trusted. The
+      # summary appears on the run's page.
+      - name: Gate
+        run: rteval gate voice-agent-latency --target my-agent --baseline baseline --wait 120s
+
+      - name: Keep the baseline
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rteval-baseline
+          path: rteval-gate/
+          retention-days: 90
+
+      - name: Keep the details
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: rteval-gate
+          path: |
+            rteval-gate/
+            runs/
+            *.log
+          if-no-files-found: ignore
+          retention-days: 14

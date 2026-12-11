@@ -69,6 +69,13 @@ jobs:
           ./bin/rteval compare --baseline "$b" --candidate "$b"
           ./bin/rteval report "$b" && grep -q '<svg' "$b/report.html"
           ./bin/rteval report "$(ls runs/matrix-*.json | head -1)"
+          # The release gate: a first run has no baseline and passes; the
+          # same agent again passes; 250 ms slower is blocked (exit 1).
+          ./bin/rteval gate smoke --target mock --baseline gate-base --out gate-base --wait 10s
+          ./bin/rteval gate smoke --target mock --baseline gate-base --out gate-same
+          set +e; ./bin/rteval gate smoke --target mock-slow --baseline gate-base --out gate-slow; rc=$?; set -e
+          [ "$rc" -eq 1 ] || { echo "gate exit $rc for the slow mock, expected 1"; exit 1; }
+          grep -q 'rteval gate blocked: mock-slow' "$GITHUB_STEP_SUMMARY"
           # Paid targets are refused without --paid, even inside a matrix.
           if ./bin/rteval matrix scenarios/golden/basic-asr.yaml --targets mock-asr,openai-transcribe; then
             echo "expected paid refusal" && exit 1

@@ -99,9 +99,11 @@ setting behind it.
 3. **Run everything.** `rteval bench voice-agent-full --targets my-agent`.
    A test that needs something your agent does not offer (tool calls, for
    example) is SKIPped, not failed.
-4. **Catch regressions.** Keep the result and compare the next one:
-   `rteval compare --baseline <old> --candidate <new>` lists what changed
-   and exits 1 when a latency or error rate gets worse.
+4. **Catch regressions.** `rteval gate voice-agent-latency --target
+   my-agent --baseline <earlier gate output>` exits 1 when the agent got
+   slower or passes tests less often, beyond noise. `rteval gate
+   --workflow` writes a GitHub Actions workflow that gates every pull
+   request against main. See [usage.md](docs/usage.md#gate-your-agents-releases).
 
 ## Compare providers
 

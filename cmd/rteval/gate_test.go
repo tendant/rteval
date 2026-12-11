@@ -1,0 +1,106 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/tendant/rteval/core/target"
+	"github.com/tendant/rteval/report"
+)
+
+// The workflow the gate writes is valid YAML, runs the gate on the named
+// target, and is not overwritten without --force.
+func TestGateWorkflow(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if code := writeGateWorkflow("bot", false); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	raw, err := os.ReadFile(gateWorkflowPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	gate := ""
+	for _, s := range wf.Jobs["gate"].Steps {
+		if s.Name == "Gate" {
+			gate = s.Run
+		}
+	}
+	if !strings.Contains(gate, "rteval gate voice-agent-latency --target bot --baseline baseline") {
+		t.Errorf("gate step runs %q", gate)
+	}
+	if strings.Contains(string(raw), myAgent) {
+		t.Error("my-agent left in a workflow for target bot")
+	}
+	if code := writeGateWorkflow("bot", false); code == 0 {
+		t.Error("overwrote the workflow without --force")
+	}
+	if code := writeGateWorkflow("", true); code != 0 {
+		t.Errorf("--force: exit %d", code)
+	}
+}
+
+// A missing baseline is the first run, not an error; a gate's output
+// directory carries the commit it measured; anything else is refused.
+func TestLoadBaseline(t *testing.T) {
+	dir := t.TempDir()
+	if b, _, err := loadBaseline(filepath.Join(dir, "none")); b != nil || err != nil {
+		t.Errorf("missing baseline: %v, %v", b, err)
+	}
+	if _, _, err := loadBaseline(dir); err == nil {
+		t.Error("an empty directory loaded as a baseline")
+	}
+	b := &report.Bench{Targets: []report.BenchTarget{{Name: "my-agent"}}}
+	b.Benchmark.Name, b.Benchmark.SHA256 = "smoke", "abc"
+	if err := writeGateOutput(dir, b, report.NewGate(nil, b, "my-agent", 0.1, false)); err != nil {
+		t.Fatal(err)
+	}
+	var g report.Gate
+	raw, err := os.ReadFile(filepath.Join(dir, gateFile))
+	if err != nil || json.Unmarshal(raw, &g) != nil || g.Target != "my-agent" {
+		t.Fatalf("gate.json: %v %s", err, raw)
+	}
+	g.Commit = "c0ffee"
+	raw, _ = json.Marshal(g)
+	os.WriteFile(filepath.Join(dir, gateFile), raw, 0o644)
+	for _, p := range []string{dir, filepath.Join(dir, report.BenchFile)} {
+		got, commit, err := loadBaseline(p)
+		if err != nil || got == nil || got.Benchmark.Name != "smoke" || commit != "c0ffee" {
+			t.Errorf("%s: %v, %q, %v", p, got, commit, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "summary.md")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestAgentAddr(t *testing.T) {
+	for _, c := range []struct {
+		t    target.Config
+		want string
+	}{
+		{target.Config{Endpoint: "ws://localhost:8765"}, "localhost:8765"},
+		{target.Config{Endpoint: "wss://agent.example/ws"}, "agent.example:443"},
+		{target.Config{Config: map[string]string{"url": "ws://localhost:7880"}}, "localhost:7880"},
+		{target.Config{Command: []string{"python3", "bridge.py"}}, ""},
+	} {
+		if got := agentAddr(c.t); got != c.want {
+			t.Errorf("agentAddr(%+v) = %q, want %q", c.t, got, c.want)
+		}
+	}
+}

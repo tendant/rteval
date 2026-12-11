@@ -1,0 +1,273 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/tendant/rteval"
+	"github.com/tendant/rteval/core/result"
+	"github.com/tendant/rteval/core/target"
+	"github.com/tendant/rteval/report"
+)
+
+// gateWorkflow is the bundled GitHub Actions workflow, and where
+// `rteval gate --workflow` writes it.
+const (
+	gateWorkflow     = "ci/rteval-gate.yml"
+	gateWorkflowPath = ".github/workflows/rteval-gate.yml"
+)
+
+// gateFile is the gate's verdict, written next to the benchmark result.
+const gateFile = "gate.json"
+
+func cmdGate(ctx context.Context, args []string) int {
+	fs := newFlags("gate")
+	targetName := fs.String("target", "", "the agent to check, from targets.yaml (required)")
+	baseline := fs.String("baseline", "", "an earlier gate's output directory or bench.json; missing means no baseline yet")
+	tolerance := fs.Float64("tolerance", 0.10, "a latency regresses when its median rises by more than this fraction")
+	strict := fs.Bool("strict", false, "also block on any FAIL, not only on more FAILs than the baseline")
+	out := fs.String("out", "rteval-gate", "directory for bench.json, gate.json and summary.md: keep it as the next baseline")
+	summary := fs.String("summary", os.Getenv("GITHUB_STEP_SUMMARY"), "also append the Markdown summary to this file (default $GITHUB_STEP_SUMMARY)")
+	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "the commit measured, recorded for later comparisons (default $GITHUB_SHA)")
+	wait := fs.Duration("wait", 0, "wait up to this long for the agent's port to accept connections first")
+	workflow := fs.Bool("workflow", false, "write "+gateWorkflowPath+" for GitHub Actions and exit")
+	force := fs.Bool("force", false, "with --workflow, overwrite the file")
+	targetsPath := fs.String("targets-file", "targets.yaml", "targets file")
+	runsDir := fs.String("runs-dir", "runs", "directory under which the benchmark's directory is created")
+	paid := fs.Bool("paid", false, "allow a target marked paid: true (it bills per session)")
+	noProbe := fs.Bool("no-probe", false, "skip the TCP connect probe of the endpoint")
+	judgeName := fs.String("judge", "", "target that answers judge oracles (none: they SKIP)")
+	verbose := fs.Bool("v", false, "log step progress")
+	voice := voiceFlag(fs)
+	fs.Usage = func() {
+		fmt.Fprintln(os.Stderr, "usage: rteval gate <benchmark> --target NAME [--baseline DIR] [flags]")
+		fmt.Fprintln(os.Stderr, "       rteval gate --workflow [--target NAME]")
+		fmt.Fprintln(os.Stderr, "runs a benchmark against one agent and compares it with a baseline run; exits 1")
+		fmt.Fprintln(os.Stderr, "when a latency got slower or a test passes less often, beyond noise, and 2 when")
+		fmt.Fprintln(os.Stderr, "sessions ended in ERROR. Made for CI: see --workflow")
+		fs.PrintDefaults()
+	}
+	paths, err := parseInterspersed(fs, args)
+	if err != nil {
+		return result.ExitUsage
+	}
+	if *workflow {
+		if len(paths) > 0 {
+			fs.Usage()
+			return result.ExitUsage
+		}
+		return writeGateWorkflow(*targetName, *force)
+	}
+	if len(paths) != 1 || *targetName == "" {
+		fs.Usage()
+		return result.ExitUsage
+	}
+
+	var base *report.Bench
+	baseCommit := ""
+	if *baseline != "" {
+		base, baseCommit, err = loadBaseline(*baseline)
+		if err != nil {
+			return usageErr(err)
+		}
+		if base == nil {
+			fmt.Fprintf(os.Stderr, "gate: no baseline at %s yet; this run can become one\n", *baseline)
+		}
+	}
+	if *wait > 0 {
+		tf, err := loadTargets(*targetsPath)
+		if err != nil {
+			return usageErr(err)
+		}
+		t, err := tf.Get(*targetName)
+		if err != nil {
+			return usageErr(err)
+		}
+		if err := waitForAgent(ctx, t, *wait); err != nil {
+			fmt.Fprintf(os.Stderr, "rteval: gate: %v\n", err)
+			return result.ExitError
+		}
+	}
+
+	b, dir, rc := runBenchmark(ctx, paths[0], []string{*targetName}, benchOptions{
+		targetsPath: *targetsPath, runsDir: *runsDir, paid: *paid, probe: !*noProbe, judge: *judgeName, verbose: *verbose, voice: *voice})
+	if b == nil {
+		return rc
+	}
+	g := report.NewGate(base, b, *targetName, *tolerance, *strict)
+	g.Commit, g.BaselineCommit = *commit, baseCommit
+
+	fmt.Fprintln(os.Stdout)
+	report.WriteBench(os.Stdout, b)
+	fmt.Fprintf(os.Stdout, "\nbench: %s\n\n", filepath.Join(dir, report.BenchFile))
+	report.WriteGate(os.Stdout, g, false)
+
+	if err := writeGateOutput(*out, b, g); err != nil {
+		fmt.Fprintf(os.Stderr, "rteval: gate: %v\n", err)
+		return result.ExitError
+	}
+	fmt.Fprintf(os.Stdout, "\ngate: %s\n", *out)
+	if *summary != "" {
+		f, err := os.OpenFile(*summary, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "rteval: gate: summary: %v\n", err)
+			return result.ExitError
+		}
+		report.WriteGate(f, g, true)
+		if err := f.Close(); err != nil {
+			fmt.Fprintf(os.Stderr, "rteval: gate: summary: %v\n", err)
+			return result.ExitError
+		}
+	}
+	switch {
+	case b.ExitCode == result.ExitError:
+		return result.ExitError
+	case g.Blocked:
+		return result.ExitFail
+	}
+	return result.ExitOK
+}
+
+// loadBaseline reads an earlier gate's output directory or a bench.json.
+// A path that does not exist is no baseline yet, not an error: the first
+// run of a gate has none.
+func loadBaseline(path string) (*report.Bench, string, error) {
+	if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+		return nil, "", nil
+	}
+	b, err := report.LoadBench(path)
+	if err != nil {
+		return nil, "", fmt.Errorf("baseline: %w", err)
+	}
+	if b == nil {
+		return nil, "", fmt.Errorf("baseline: %s holds no benchmark result (bench.json)", path)
+	}
+	dir := path
+	if st, err := os.Stat(path); err == nil && !st.IsDir() {
+		dir = filepath.Dir(path)
+	}
+	var g report.Gate
+	if raw, err := os.ReadFile(filepath.Join(dir, gateFile)); err == nil && json.Unmarshal(raw, &g) == nil {
+		return b, g.Commit, nil
+	}
+	return b, "", nil
+}
+
+// writeGateOutput writes the run's bench.json, the verdict and its
+// Markdown summary to dir, a fixed place a CI job can keep.
+func writeGateOutput(dir string, b *report.Bench, g *report.Gate) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	if err := report.WriteBenchJSON(filepath.Join(dir, report.BenchFile), b); err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(g, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(dir, gateFile), raw, 0o644); err != nil {
+		return err
+	}
+	var md strings.Builder
+	report.WriteGate(&md, g, true)
+	return os.WriteFile(filepath.Join(dir, "summary.md"), []byte(md.String()), 0o644)
+}
+
+// agentAddr is the host:port a target's agent listens on: its endpoint,
+// or for a bridge the url in its config (LiveKit's server). Empty when
+// neither says.
+func agentAddr(t target.Config) string {
+	raw := t.Endpoint
+	if raw == "" {
+		raw = t.Config["url"]
+	}
+	u, err := url.Parse(raw)
+	if raw == "" || err != nil || u.Hostname() == "" {
+		return ""
+	}
+	port := u.Port()
+	if port == "" {
+		port = "80"
+		if u.Scheme == "https" || u.Scheme == "wss" {
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}
+
+// waitForAgent waits until the agent's port accepts a connection: in CI
+// the agent starts in the background just before the gate.
+func waitForAgent(ctx context.Context, t target.Config, d time.Duration) error {
+	addr := agentAddr(t)
+	if addr == "" {
+		fmt.Fprintf(os.Stderr, "gate: %s has no endpoint to wait for\n", t.Name)
+		return nil
+	}
+	deadline := time.Now().Add(d)
+	for {
+		c, err := net.DialTimeout("tcp", addr, time.Second)
+		if err == nil {
+			c.Close()
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("%s (%s) did not accept a connection within %s: %v", t.Name, addr, d, err)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(500 * time.Millisecond):
+		}
+	}
+}
+
+// writeGateWorkflow writes the GitHub Actions workflow for the gate, for
+// the named target (default my-agent).
+func writeGateWorkflow(name string, force bool) int {
+	raw, err := rteval.Bundle.ReadFile(gateWorkflow)
+	if err != nil {
+		return usageErr(err)
+	}
+	text := string(raw)
+	if name != "" && name != myAgent {
+		text = strings.ReplaceAll(text, "--target "+myAgent, "--target "+name)
+		text = strings.ReplaceAll(text, "agent as "+myAgent, "agent as "+name)
+	}
+	if !force {
+		if _, err := os.Stat(gateWorkflowPath); err == nil {
+			return usageErr(fmt.Errorf("%s exists (--force overwrites)", gateWorkflowPath))
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(gateWorkflowPath), 0o755); err != nil {
+		return usageErr(err)
+	}
+	if err := os.WriteFile(gateWorkflowPath, []byte(text), 0o644); err != nil {
+		return usageErr(err)
+	}
+	fmt.Printf(`wrote %s
+next:
+  edit its "Start the agent" step to start your agent in the background
+  add a repository secret RTEVAL_TOKEN that can read tendant/rteval
+  try it here first: start your agent, then
+    rteval gate voice-agent-latency --target %s
+  commit the workflow; run it once on main (Actions > rteval gate > Run
+  workflow) to record the first baseline
+`, gateWorkflowPath, orDefault(name, myAgent))
+	return result.ExitOK
+}
+
+func orDefault(s, def string) string {
+	if s == "" {
+		return def
+	}
+	return s
+}
