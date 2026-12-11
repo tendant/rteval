@@ -36,6 +36,7 @@ target that lacks a capability a scenario requires gets SKIP, not FAIL.
 | `canonical` | in-repo reference: JSON control + binary PCM, full lifecycle events | — |
 | `openai-live` | OpenAI GPT-Live: all JSON, base64 PCM, transcript deltas, **no** VAD / response / cancel / audio-done events | `text.input`, `observe.vad`, `observe.response`: the protocol has no such events. Scenarios that need them SKIP. |
 | `zoom-voice-agent` | Zoom Voice Agent: JSON envelopes, base64 PCM16, server VAD and turn events, response lifecycle, function calls; the client cancels and truncates on barge-in (`client_cancel`) | `text.input`: the docs define no text-message item. |
+| `pipecat` | Pipecat bot over a WebSocket: binary protobuf frames (`ProtobufFrameSerializer`), PCM16 both ways, optional RTVI messages for VAD and agent text; streams silence between the user's audio | `observe.response` (an interruption frame comes on every user turn, not only when a reply is cut), `text.input`, `agent.tools` (the bot runs its own functions); without RTVI also `observe.vad` and `observe.agent_text` |
 | `external` | any program speaking the reference protocol as JSON lines on stdio ([external-adapter.md](external-adapter.md)) | whatever the bridge does not declare |
 | `generic-asr-http` | batch speech-to-text over HTTP: multipart `file` + optional `model`, JSON `text` | everything realtime; `commit` triggers the request |
 | `generic-tts-http` | batch text-to-speech over HTTP: JSON `input`/`model`/`voice`, WAV or raw PCM back | everything realtime; each `send_text` is one request |

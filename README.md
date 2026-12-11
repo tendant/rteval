@@ -69,6 +69,9 @@ basic-conversation: Answers within 2 s of the user finishing
 1. **Connect it.** Run `rteval init` to get a `targets.yaml`, an
    `.env.example` for keys and an example bridge, then add your agent to
    `targets.yaml` in one of three ways:
+   - It's a [Pipecat](https://github.com/pipecat-ai/pipecat) bot with a
+     WebSocket transport and `ProtobufFrameSerializer`: start it and use the
+     `my-pipecat-bot` entry (default `ws://localhost:8765`).
    - It speaks the GPT-Live or Zoom Voice Agent protocol: copy the
      `openai-live` or `zoom-va` entry and change the endpoint.
    - Anything else: write a small **bridge**, a program in any language

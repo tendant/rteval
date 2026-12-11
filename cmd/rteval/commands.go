@@ -16,6 +16,7 @@ import (
 	"github.com/tendant/rteval/adapter/canonical"
 	"github.com/tendant/rteval/adapter/external"
 	"github.com/tendant/rteval/adapter/openailive"
+	"github.com/tendant/rteval/adapter/pipecat"
 	"github.com/tendant/rteval/adapter/texthttp"
 	"github.com/tendant/rteval/adapter/ttshttp"
 	"github.com/tendant/rteval/adapter/zoomva"
@@ -44,6 +45,7 @@ func adapters() *session.Registry {
 	r.Register(canonical.Adapter{})
 	r.Register(external.Adapter{})
 	r.Register(openailive.Adapter{})
+	r.Register(pipecat.Adapter{})
 	r.Register(zoomva.Adapter{})
 	r.Register(texthttp.Adapter{})
 	r.Register(ttshttp.Adapter{})

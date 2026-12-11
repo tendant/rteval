@@ -19,6 +19,7 @@ import (
 	"github.com/tendant/rteval/adapter/canonical"
 	"github.com/tendant/rteval/adapter/external"
 	"github.com/tendant/rteval/adapter/openailive"
+	"github.com/tendant/rteval/adapter/pipecat"
 	"github.com/tendant/rteval/adapter/texthttp"
 	"github.com/tendant/rteval/adapter/ttshttp"
 	"github.com/tendant/rteval/adapter/zoomva"
@@ -42,6 +43,7 @@ func newRunner(t *testing.T, judgeURL ...string) *functional.Runner {
 	ad.Register(external.Adapter{})
 	ad.Register(openailive.Adapter{})
 	ad.Register(zoomva.Adapter{})
+	ad.Register(pipecat.Adapter{})
 	ad.Register(texthttp.Adapter{})
 	ad.Register(ttshttp.Adapter{})
 	r := &functional.Runner{Adapters: ad, Oracles: evaluator.DefaultRegistry(),
@@ -84,10 +86,12 @@ func targets(base string) map[string]target.Config {
 		"mock-live-duplex": {Name: "mock-live-duplex", Adapter: openailive.Name, Endpoint: base + "/live?stream_silence=true", Config: map[string]string{"audio_rate": "16000", "output_vad_threshold": "0.01"}},
 		// burst=2: the L1 mock's 1.5 s reply is still being delivered when
 		// barge-in-lifecycle interrupts it, so it is cancelled, not done.
-		"mock-zoom":      {Name: "mock-zoom", Adapter: zoomva.Name, Endpoint: base + "/zoom?require_auth=true&burst=2", Config: map[string]string{"api_key": "mock", "playback": "realtime"}}, // no state_url, as for zoom-va
-		"mock-asr":       {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
-		"mock-tts":       {Name: "mock-tts", Adapter: ttshttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/tts"},
-		"mock-translate": {Name: "mock-translate", Adapter: texthttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/translate", Config: map[string]string{"response_path": "translation"}},
+		"mock-zoom":         {Name: "mock-zoom", Adapter: zoomva.Name, Endpoint: base + "/zoom?require_auth=true&burst=2", Config: map[string]string{"api_key": "mock", "playback": "realtime"}}, // no state_url, as for zoom-va
+		"mock-pipecat":      {Name: "mock-pipecat", Adapter: pipecat.Name, Endpoint: base + "/pipecat", Config: map[string]string{"rtvi": "true"}},
+		"mock-pipecat-bare": {Name: "mock-pipecat-bare", Adapter: pipecat.Name, Endpoint: base + "/pipecat?rtvi=false"},
+		"mock-asr":          {Name: "mock-asr", Adapter: asrhttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/asr"},
+		"mock-tts":          {Name: "mock-tts", Adapter: ttshttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/tts"},
+		"mock-translate":    {Name: "mock-translate", Adapter: texthttp.Name, Endpoint: "http" + strings.TrimPrefix(base, "ws") + "/translate", Config: map[string]string{"response_path": "translation"}},
 	}
 }
 
@@ -185,10 +189,14 @@ func TestGolden(t *testing.T) {
 		"toy-agent":        skip(append(append(asr, tools...), "basic-translation")...),
 		"mock-live-duplex": skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
 		// Zoom Voice Agent: full lifecycle and tools, but no text input.
-		"mock-zoom":      skip(append(asr, "basic-tts", "basic-translation")...),
-		"mock-asr":       skip(append(append(agent, tools...), "basic-tts", "basic-translation")...),
-		"mock-tts":       skip(append(append(append(agent, tools...), asr...), "basic-translation")...),
-		"mock-translate": skip(append(append(append(agent, tools...), asr...), "basic-tts")...),
+		"mock-zoom": skip(append(asr, "basic-tts", "basic-translation")...),
+		// Pipecat: audio, plus VAD and agent text with RTVI; no response
+		// lifecycle, text input or tools.
+		"mock-pipecat":      skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
+		"mock-pipecat-bare": skip(append(append(asr, tools...), "barge-in-lifecycle", "basic-tts", "basic-translation")...),
+		"mock-asr":          skip(append(append(agent, tools...), "basic-tts", "basic-translation")...),
+		"mock-tts":          skip(append(append(append(agent, tools...), asr...), "basic-translation")...),
+		"mock-translate":    skip(append(append(append(agent, tools...), asr...), "basic-tts")...),
 	}
 	base := mockBase(t)
 	r := newRunner(t, judgeURL(base, ""))
@@ -235,6 +243,9 @@ func TestGoldenCatchesRegressions(t *testing.T) {
 		{"mock-live", "barge-in-basic", "&stop_latency=500ms", "latency(user.audio.started -> agent.audio.stopped, latest)"},
 		{"mock-live", "basic-conversation", "&response_delay=2s", "latency(user.audio.ended -> agent.audio.started, first)"},
 		{"mock-live", "basic-conversation", "&error_after=500ms&response_delay=5s", "no_error"},
+		{"mock-pipecat", "barge-in-basic", "?stop_latency=500ms", "latency(user.audio.started -> agent.audio.stopped, latest)"},
+		{"mock-pipecat", "basic-conversation", "?response_delay=2s", "latency(user.audio.ended -> agent.audio.started, first)"},
+		{"mock-pipecat-bare", "barge-in-basic", "&stop_latency=500ms", "latency(user.audio.started -> agent.audio.stopped, latest)"},
 		{"mock-asr", "basic-asr", "?mutate=1,520:1,250", "entities(2 expected)"},
 		{"mock-asr", "basic-asr", "?transcript=please+transfer+the+money+to+my+account+now", "wer(< 0.200)"},
 		{"mock-asr", "basic-asr", "?status=503", "no_error"},
@@ -373,6 +384,10 @@ func TestTurnTaking(t *testing.T) {
 		{"mock", "pause-in-turn", "", result.FAIL, cutIn, ""},
 		{"mock-zoom", "pause-in-turn", "&vad_silence=1500ms", result.PASS, "", ""},
 		{"mock-zoom", "pause-in-turn", "", result.FAIL, cutIn, ""},
+		{"mock-pipecat", "pause-in-turn", "?vad_silence=1500ms", result.PASS, "", ""},
+		{"mock-pipecat", "pause-in-turn", "", result.FAIL, cutIn, ""},
+		{"mock-pipecat", "backchannel", "?response_duration=4s&min_barge_in=800ms", result.PASS, "", ""},
+		{"mock-pipecat", "backchannel", "?response_duration=4s", result.FAIL, stopped, ""},
 		// The L1 mock's replies last 1.5 s; the backchannel window is 3 s.
 		{"mock", "backchannel", "?response_duration=4s&min_barge_in=800ms", result.PASS, "", ""},
 		{"mock", "backchannel", "?response_duration=4s", result.FAIL, stopped, ""},
@@ -471,7 +486,7 @@ func TestInterruptionTopic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"mock", "mock-live", "mock-zoom"} {
+	for _, name := range []string{"mock", "mock-live", "mock-zoom", "mock-pipecat"} {
 		for _, c := range []struct {
 			query string
 			want  result.Outcome

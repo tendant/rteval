@@ -124,6 +124,20 @@ targets:
       # No state_url, as for zoom-va: the runner plays the tools, and the
       # calls it answered are the final state.
 
+  # A Pipecat bot (WebSocket transport, ProtobufFrameSerializer) with an
+  # RTVIProcessor, as the mock imitates it; mock-pipecat-bare has no RTVI.
+  mock-pipecat:
+    adapter: pipecat
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}pipecat
+    config:
+      rtvi: "true"
+
+  mock-pipecat-bare:
+    adapter: pipecat
+    transport: websocket
+    endpoint: ${RTEVAL_MOCK_ENDPOINT:-ws://127.0.0.1:9000/}pipecat?rtvi=false
+
   # Batch ASR imitation (HTTP). Returns the reference transcript of
   # fixtures/transfer-request.wav; ?mutate=1,520:1,250 corrupts the amount.
   mock-asr:
@@ -222,6 +236,19 @@ targets:
       backend_url: https://api.openai.com/v1/chat/completions
       backend_model: ${OPENAI_BACKEND_MODEL:-gpt-4o-mini}
       backend_api_key: ${OPENAI_API_KEY}
+
+  # Your Pipecat bot: a WebsocketServerTransport or FastAPIWebsocketTransport
+  # with serializer=ProtobufFrameSerializer(). Start the bot, then
+  #   rteval bench voice-agent-smoke --targets my-pipecat-bot
+  # Set rtvi to "false" if the pipeline has no RTVIProcessor (PipelineTask
+  # adds one by default since Pipecat 1.x). Free: the bot's own services bill.
+  my-pipecat-bot:
+    adapter: pipecat
+    transport: websocket
+    endpoint: ${PIPECAT_BOT_URL:-ws://localhost:8765}
+    config:
+      rtvi: "true"
+      audio_rate: "16000"
 
   # Zoom Voice Agent. Needs ZOOM_API_KEY (an AI Services API key or JWT
   # from Platform Studio > Credentials) and --paid; never run by CI.

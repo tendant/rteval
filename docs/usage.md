@@ -260,15 +260,23 @@ Targets live in `targets.yaml`; credentials come from the environment.
       response_path: choices.0.message.content
 ```
 
-**A realtime agent** — one of four routes:
+**A realtime agent** — one of five routes:
 
-1. It speaks GPT-Live's or Zoom Voice Agent's protocol: use `adapter: openai-live`
+1. It is a Pipecat bot served over a WebSocket with `ProtobufFrameSerializer`:
+   use `adapter: pipecat` (the `my-pipecat-bot` entry in `targets.yaml`).
+   Audio goes both ways as Pipecat frames, and the adapter streams silence
+   between the user's lines as a microphone would, so the bot's VAD ends
+   turns as it does on a call. With `rtvi: "true"` it also reads the bot's
+   RTVI events (user speaking, transcripts, `bot-output`). Validated against
+   a Pipecat 1.18 bot (Silero VAD, RTVI): handshake, VAD events, audio,
+   barge-in; `bot-output` text only against the mock so far.
+2. It speaks GPT-Live's or Zoom Voice Agent's protocol: use `adapter: openai-live`
    or `adapter: zoom-voice-agent` with your endpoint.
-2. It can speak the reference protocol (`adapter/canonical/wire`: JSON
+3. It can speak the reference protocol (`adapter/canonical/wire`: JSON
    control + binary PCM over a WebSocket, ~10 message types): use
    `adapter: canonical`. This is the smallest thing a service can implement
    to be fully observable (VAD, response lifecycle, tools).
-3. **Write a bridge in any language**: a program that speaks the same
+4. **Write a bridge in any language**: a program that speaks the same
    protocol as JSON lines on stdin/stdout and calls your service however
    it likes. rteval launches it per session (`docs/external-adapter.md`;
    `bridges/toy_agent_bridge.py` is a working example in standard
@@ -285,7 +293,7 @@ Targets live in `targets.yaml`; credentials come from the environment.
    ```bash
    bin/rteval conform --target my-agent     # protocol checks, then run the goldens
    ```
-4. Write a Go adapter. `adapter/canonical` is the template: dial,
+5. Write a Go adapter. `adapter/canonical` is the template: dial,
    handshake, items ↔ messages, record the events the target reports.
    Register it in `cmd/rteval/commands.go`.
 

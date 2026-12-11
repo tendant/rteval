@@ -94,9 +94,10 @@ try it, free:
   rteval report runs/bench-*/                                # an HTML page of it
 
 test your own agent:
-  edit targets.yaml                                          # copy openai-live or zoom-va if your agent speaks
-                                                             # their protocol; else copy toy-agent and start
-                                                             # your bridge from ` + exampleBridge + `
+  edit targets.yaml                                          # a Pipecat bot: use my-pipecat-bot; GPT-Live or Zoom's
+                                                             # protocol: copy openai-live or zoom-va; anything else:
+                                                             # copy toy-agent, start your bridge from ` + exampleBridge + `
+  rteval bench voice-agent-smoke --targets my-pipecat-bot    # with your Pipecat bot running on :8765
   rteval conform --target toy-agent                          # checks a bridge (python3 needed for the example)
   rteval bench voice-agent-smoke --targets toy-agent         # then the smoke benchmark
 

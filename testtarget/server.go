@@ -90,7 +90,7 @@ func (w *World) StateHandler() http.Handler {
 
 // Handler returns a mux serving the reference protocol at "/", the
 // GPT-Live imitation at "/live", the Zoom Voice Agent imitation at
-// "/zoom", the batch ASR, TTS and translation imitations at "/asr", "/tts"
+// "/zoom", the Pipecat imitation at "/pipecat", the batch ASR, TTS and translation imitations at "/asr", "/tts"
 // and "/translate", and a model judge at "/judge".
 func Handler(cfg Config, logf func(string, ...any)) http.Handler {
 	mux := http.NewServeMux()
@@ -104,6 +104,7 @@ func Handler(cfg Config, logf func(string, ...any)) http.Handler {
 	mux.Handle("/backend", BackendServer{})
 	mux.Handle("/live", &LiveServer{Config: cfg, Logf: logf})
 	mux.Handle("/zoom", &ZoomServer{Config: cfg, Logf: logf, World: srv.World})
+	mux.Handle("/pipecat", &PipecatServer{Config: cfg, Logf: logf})
 	mux.Handle("/", srv)
 	return mux
 }
