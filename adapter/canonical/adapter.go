@@ -108,6 +108,9 @@ func Start(ctx context.Context, l Link, rec *timeline.Recorder, o StartOptions) 
 	if err != nil {
 		return fail(fmt.Errorf("handshake: %w", err))
 	}
+	if m.Type == wire.Error && m.Message != "" {
+		return fail(fmt.Errorf("handshake: the peer refused the session: %s", m.Message))
+	}
 	if m.Type != wire.SessionStarted {
 		return fail(fmt.Errorf("handshake: expected %s, got %q", wire.SessionStarted, m.Type))
 	}

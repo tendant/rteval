@@ -15,6 +15,7 @@ type agentKind struct {
 	key      string // the --agent value
 	choice   string // the menu line
 	endpoint string // the default endpoint to ask about; "" asks for none
+	ask      string // the endpoint question; default "its WebSocket URL"
 	// entry is the my-agent target, given the endpoint; "" adds none.
 	entry func(endpoint string) string
 	next  string // the "test your agent" steps
@@ -48,6 +49,37 @@ var agentKinds = []agentKind{
 		next: `  start your bot, then
   rteval bench voice-agent-smoke --targets my-agent          # a first check of your bot
   rteval bench voice-agent-full --targets my-agent           # every voice agent test
+`,
+	},
+	{
+		key:      "livekit",
+		choice:   "LiveKit (an agent built on LiveKit Agents, in a LiveKit room)",
+		endpoint: "ws://localhost:7880",
+		ask:      "the LiveKit server's URL",
+		entry: func(ep string) string {
+			return `
+  # Your LiveKit agent, added by rteval init. The bridge joins a new room
+  # per session as the caller; LiveKit dispatches the agent to it. Keys and
+  # the agent's name (if it registers with one) come from .env; the
+  # defaults fit livekit-server --dev. uv installs the bridge's packages.
+  my-agent:
+    adapter: external
+    command: ["uv", "run", "--script", "` + livekitBridge + `"]
+    capabilities: [audio.input, audio.output, text.input, agent.realtime, agent.interruption, observe.agent_text, asr.streaming]
+    config:
+      url: ` + ep + `
+      api_key: ${LIVEKIT_API_KEY:-devkey}
+      api_secret: ${LIVEKIT_API_SECRET:-secret}
+      agent_name: ${LIVEKIT_AGENT_NAME:-}
+      output_vad_threshold: "0.01"
+`
+		},
+		next: `  cp .env.example .env                                       # LiveKit Cloud: set LIVEKIT_API_KEY and
+                                                             # LIVEKIT_API_SECRET; LIVEKIT_AGENT_NAME if
+                                                             # your agent registers with an agent_name
+  start your agent (and locally, livekit-server --dev), then
+  rteval conform --target my-agent                           # joins a room and checks the agent answers
+  rteval bench voice-agent-smoke --targets my-agent          # a first check of your agent
 `,
 	},
 	{
@@ -111,8 +143,9 @@ var agentKinds = []agentKind{
 	{
 		key:    "none",
 		choice: "skip: try rteval on its mock agents first",
-		next: `  edit targets.yaml                                          # a Pipecat bot: use my-pipecat-bot; GPT-Live or Zoom's
-                                                             # protocol: copy openai-live or zoom-va; anything else:
+		next: `  edit targets.yaml                                          # a Pipecat bot: use my-pipecat-bot; LiveKit:
+                                                             # my-livekit-agent; GPT-Live or Zoom's protocol:
+                                                             # copy openai-live or zoom-va; anything else:
                                                              # copy toy-agent, start your bridge from ` + exampleBridge + `
                                                              # (or run rteval init --force again and answer the question)
   rteval conform --target toy-agent                          # checks a bridge (python3 needed for the example)
@@ -183,7 +216,11 @@ func askAgent(in io.Reader, out io.Writer) (agentKind, string, error) {
 		return kind, "", nil
 	}
 	for {
-		fmt.Fprintf(out, "its WebSocket URL [%s]: ", kind.endpoint)
+		ask := kind.ask
+		if ask == "" {
+			ask = "its WebSocket URL"
+		}
+		fmt.Fprintf(out, "%s [%s]: ", ask, kind.endpoint)
 		line, err := r.ReadString('\n')
 		line = strings.TrimSpace(line)
 		if line == "" {

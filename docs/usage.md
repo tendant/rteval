@@ -262,7 +262,7 @@ Targets live in `targets.yaml`; credentials come from the environment.
       response_path: choices.0.message.content
 ```
 
-**A realtime agent** — one of five routes:
+**A realtime agent** — one of six routes:
 
 1. It is a Pipecat bot served over a WebSocket with `ProtobufFrameSerializer`:
    use `adapter: pipecat` (the `my-pipecat-bot` entry in `targets.yaml`).
@@ -272,13 +272,26 @@ Targets live in `targets.yaml`; credentials come from the environment.
    RTVI events (user speaking, transcripts, `bot-output`). Validated against
    a Pipecat 1.18 bot (Silero VAD, RTVI): handshake, VAD events, audio,
    barge-in; `bot-output` text only against the mock so far.
-2. It speaks GPT-Live's or Zoom Voice Agent's protocol: use `adapter: openai-live`
+2. It is a LiveKit agent (LiveKit Agents, Python or Node): use the
+   `my-livekit-agent` entry, which runs `bridges/livekit_bridge.py` (written
+   by `rteval init`; `uv` installs its two packages). Per session the bridge
+   joins a new room as the caller; LiveKit dispatches the agent by name
+   (`LIVEKIT_AGENT_NAME`) or, for an agent without one, automatically. It
+   streams silence between the user's lines, records the agent's audio,
+   reads what the agent says and heard from `lk.transcription`, and the
+   agent starting to think from `lk.agent.state`. The defaults fit
+   `livekit-server --dev`. Validated against livekit-server 1.9 and a
+   LiveKit Agents 1.9 `AgentSession`. Note that LiveKit Agents 1.9 ignores
+   interruptions for the first 3 s of the agent's first reply
+   (`aec_warmup_duration`), so `barge-in-basic` fails on default settings:
+   a caller cannot cut that reply short.
+3. It speaks GPT-Live's or Zoom Voice Agent's protocol: use `adapter: openai-live`
    or `adapter: zoom-voice-agent` with your endpoint.
-3. It can speak the reference protocol (`adapter/canonical/wire`: JSON
+4. It can speak the reference protocol (`adapter/canonical/wire`: JSON
    control + binary PCM over a WebSocket, ~10 message types): use
    `adapter: canonical`. This is the smallest thing a service can implement
    to be fully observable (VAD, response lifecycle, tools).
-4. **Write a bridge in any language**: a program that speaks the same
+5. **Write a bridge in any language**: a program that speaks the same
    protocol as JSON lines on stdin/stdout and calls your service however
    it likes. rteval launches it per session (`docs/external-adapter.md`;
    `bridges/toy_agent_bridge.py` is a working example in standard
@@ -295,7 +308,7 @@ Targets live in `targets.yaml`; credentials come from the environment.
    ```bash
    bin/rteval conform --target my-agent     # protocol checks, then run the goldens
    ```
-5. Write a Go adapter. `adapter/canonical` is the template: dial,
+6. Write a Go adapter. `adapter/canonical` is the template: dial,
    handshake, items ↔ messages, record the events the target reports.
    Register it in `cmd/rteval/commands.go`.
 

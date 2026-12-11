@@ -27,7 +27,7 @@ func cmdInit(_ context.Context, args []string) int {
 	force := fs.Bool("force", false, "overwrite files that already exist")
 	all := fs.Bool("scenarios", false, "also copy the built-in scenarios, benchmarks, profiles and fixtures, to edit or add to")
 	agent := fs.String("agent", "", "what your agent is built on, without asking: "+strings.Join(agentKeys(), ", "))
-	endpoint := fs.String("endpoint", "", "your agent's WebSocket URL, with --agent pipecat or canonical")
+	endpoint := fs.String("endpoint", "", "your agent's WebSocket URL (the server's, for LiveKit), with --agent pipecat, livekit or canonical")
 	fs.Usage = func() {
 		fmt.Fprintln(os.Stderr, "usage: rteval init [dir] [--agent KIND [--endpoint URL]] [--scenarios] [--force]")
 		fmt.Fprintln(os.Stderr, "writes targets.yaml and .env.example (default: the current directory);")
@@ -72,12 +72,17 @@ func cmdInit(_ context.Context, args []string) int {
 	if err != nil {
 		return usageErr(err)
 	}
+	lkBridge, err := rteval.Bundle.ReadFile(livekitBridge)
+	if err != nil {
+		return usageErr(err)
+	}
 	// The example bridge is the starting point for connecting an agent
 	// rteval has no adapter for; targets.yaml's toy-agent runs it.
 	files := map[string][]byte{
 		defaultTargets: targets,
 		".env.example": envExample(string(targets)),
 		exampleBridge:  bridge,
+		livekitBridge:  lkBridge,
 	}
 	if *all {
 		files, err = withBundle(files)
@@ -130,7 +135,7 @@ func cmdInit(_ context.Context, args []string) int {
 			return usageErr(err)
 		}
 	}
-	wrote := []string{filepath.Join(dir, defaultTargets), filepath.Join(dir, ".env.example"), filepath.Join(dir, exampleBridge)}
+	wrote := []string{filepath.Join(dir, defaultTargets), filepath.Join(dir, ".env.example"), filepath.Join(dir, exampleBridge), filepath.Join(dir, livekitBridge)}
 	if kind.key == "bridge" {
 		wrote = append(wrote, filepath.Join(dir, myBridge))
 	}
@@ -167,8 +172,12 @@ compare providers:
 }
 
 // exampleBridge is the bundled example bridge, at the path targets.yaml's
-// toy-agent runs it from.
-const exampleBridge = "bridges/toy_agent_bridge.py"
+// toy-agent runs it from; livekitBridge is the LiveKit bridge, at the path
+// my-livekit-agent runs it from.
+const (
+	exampleBridge = "bridges/toy_agent_bridge.py"
+	livekitBridge = "bridges/livekit_bridge.py"
+)
 
 // withBundle adds every built-in file except the targets file.
 func withBundle(files map[string][]byte) (map[string][]byte, error) {

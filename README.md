@@ -73,6 +73,11 @@ basic-conversation: Answers within 2 s of the user finishing
    --endpoint ws://localhost:8765`.) The answers:
    - A [Pipecat](https://github.com/pipecat-ai/pipecat) bot with a
      WebSocket transport and `ProtobufFrameSerializer`: give its URL.
+   - A [LiveKit](https://docs.livekit.io/agents/) agent: give the LiveKit
+     server's URL; keys, and the agent's name if it registers with one,
+     go in `.env`. The bundled bridge joins a room per session as the
+     caller (it needs [uv](https://docs.astral.sh/uv/), or `pip install
+     livekit livekit-api` and `python3`).
    - GPT-Live or Zoom Voice Agent, hosted by them: put the key in `.env`
      and use the `openai-live` or `zoom-va` entry.
    - Its own WebSocket server speaking rteval's reference protocol

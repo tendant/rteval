@@ -137,7 +137,7 @@ func TestInitWritesAndRefusesToOverwrite(t *testing.T) {
 	if code := cmdInit(nil, []string{dir}); code != 0 {
 		t.Fatalf("init exited %d", code)
 	}
-	for _, f := range []string{"targets.yaml", ".env.example"} {
+	for _, f := range []string{"targets.yaml", ".env.example", "bridges/livekit_bridge.py"} {
 		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
 			t.Error(err)
 		}
@@ -187,8 +187,8 @@ func TestInitAgent(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if k.endpoint != "" && tgt.Endpoint != "wss://agent.example/ws" {
-				t.Errorf("endpoint %q", tgt.Endpoint)
+			if k.endpoint != "" && tgt.Endpoint != "wss://agent.example/ws" && tgt.Config["url"] != "wss://agent.example/ws" {
+				t.Errorf("endpoint %q, url %q", tgt.Endpoint, tgt.Config["url"])
 			}
 			if k.key == "bridge" {
 				if _, err := os.Stat(filepath.Join(dir, myBridge)); err != nil {
@@ -207,7 +207,7 @@ func TestInitAgent(t *testing.T) {
 
 func TestAskAgent(t *testing.T) {
 	var out strings.Builder
-	k, ep, err := askAgent(strings.NewReader("7\n1\nhttp://no\n\n"), &out)
+	k, ep, err := askAgent(strings.NewReader("9\n1\nhttp://no\n\n"), &out)
 	if err != nil || k.key != "pipecat" || ep != "ws://localhost:8765" {
 		t.Fatalf("got %q %q %v\n%s", k.key, ep, err, out.String())
 	}

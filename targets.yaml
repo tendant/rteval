@@ -250,6 +250,26 @@ targets:
       rtvi: "true"
       audio_rate: "16000"
 
+  # Your LiveKit agent (LiveKit Agents, Python or Node). The bridge joins a
+  # new room per session as the caller; LiveKit dispatches the agent to it.
+  # Start the agent (and, locally, livekit-server --dev), then
+  #   rteval bench voice-agent-smoke --targets my-livekit-agent
+  # The defaults fit livekit-server --dev; for LiveKit Cloud set LIVEKIT_URL,
+  # LIVEKIT_API_KEY and LIVEKIT_API_SECRET, and LIVEKIT_AGENT_NAME if the
+  # agent registers with an agent_name. uv installs the bridge's packages
+  # (livekit, livekit-api) on first use. Free: the agent's services bill.
+  my-livekit-agent:
+    adapter: external
+    command: ["uv", "run", "--script", "bridges/livekit_bridge.py"]
+    capabilities: [audio.input, audio.output, text.input, agent.realtime, agent.interruption, observe.agent_text, asr.streaming]
+    config:
+      url: ${LIVEKIT_URL:-ws://localhost:7880}
+      api_key: ${LIVEKIT_API_KEY:-devkey}
+      api_secret: ${LIVEKIT_API_SECRET:-secret}
+      agent_name: ${LIVEKIT_AGENT_NAME:-}
+      # The agent's track carries silence between replies: gate on energy.
+      output_vad_threshold: "0.01"
+
   # Zoom Voice Agent. Needs ZOOM_API_KEY (an AI Services API key or JWT
   # from Platform Studio > Credentials) and --paid; never run by CI.
   zoom-va:
