@@ -27,7 +27,7 @@ var groups = []string{"Start", "Test an agent", "Look at results", "More"}
 func init() {
 	commands = []command{
 		{"Start", "mock", "serve free mock agents to try rteval without keys", cmdMock},
-		{"Start", "init", "write targets.yaml and .env.example to add your agent and keys", cmdInit},
+		{"Start", "init", "ask what your agent is built on; write targets.yaml with it, and .env.example", cmdInit},
 		{"Start", "list", "list the built-in benchmarks and tests", cmdList},
 		{"Start", "targets", "list the agents in targets.yaml and what each can do", cmdTargets},
 		{"Test an agent", "bench", "run a benchmark against one or more agents and compare them", cmdBench},

@@ -66,31 +66,23 @@ basic-conversation: Answers within 2 s of the user finishing
 
 ## Test your own agent
 
-1. **Connect it.** Run `rteval init` to get a `targets.yaml`, an
-   `.env.example` for keys and an example bridge, then add your agent to
-   `targets.yaml` in one of three ways:
-   - It's a [Pipecat](https://github.com/pipecat-ai/pipecat) bot with a
-     WebSocket transport and `ProtobufFrameSerializer`: start it and use the
-     `my-pipecat-bot` entry (default `ws://localhost:8765`).
-   - It speaks the GPT-Live or Zoom Voice Agent protocol: copy the
-     `openai-live` or `zoom-va` entry and change the endpoint.
-   - Anything else: write a small **bridge**, a program in any language
-     that passes audio between rteval (JSON lines on stdin/stdout) and
-     your agent. `rteval init` writes
-     [`bridges/toy_agent_bridge.py`](bridges/toy_agent_bridge.py), a
-     complete example in plain Python; `rteval conform --target toy-agent`
-     runs it. Copy it and replace the toy agent with calls to yours. See
-     [external-adapter.md](docs/external-adapter.md).
-
-     ```yaml
-     my-agent:
-       adapter: external
-       command: ["python3", "bridges/my_agent.py"]
-       capabilities: [audio.input, audio.output, agent.realtime, agent.interruption]
-       config: {api_key: "${MY_AGENT_KEY}"}
-     ```
-   - Your agent can serve rteval's own reference protocol over a
-     WebSocket: `adapter: canonical`.
+1. **Connect it.** Run `rteval init`. It asks what your agent is built on
+   and adds it to `targets.yaml` as `my-agent`, then prints the next
+   commands for that kind of agent. (It also writes an `.env.example` for
+   keys. Without a terminal, pass the answer: `rteval init --agent pipecat
+   --endpoint ws://localhost:8765`.) The answers:
+   - A [Pipecat](https://github.com/pipecat-ai/pipecat) bot with a
+     WebSocket transport and `ProtobufFrameSerializer`: give its URL.
+   - GPT-Live or Zoom Voice Agent, hosted by them: put the key in `.env`
+     and use the `openai-live` or `zoom-va` entry.
+   - Its own WebSocket server speaking rteval's reference protocol
+     (`adapter: canonical`): give its URL.
+   - Anything else: a small **bridge**, a program in any language that
+     passes audio between rteval (JSON lines on stdin/stdout) and your
+     agent. init writes `bridges/my_agent_bridge.py`, a copy of the plain
+     Python [toy agent](bridges/toy_agent_bridge.py) that already passes
+     `rteval conform --target my-agent`; replace the toy agent with calls
+     to yours. See [external-adapter.md](docs/external-adapter.md).
 2. **Check the connection.** `rteval conform --target my-agent` checks a
    bridge, then `rteval bench voice-agent-smoke --targets my-agent` runs
    one call per test.

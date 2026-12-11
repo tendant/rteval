@@ -16,7 +16,9 @@ repository path (`scenarios/hearing/hearing-noisy.yaml`). Without a
 `targets.yaml` in the working directory the built-in one is used.
 
 ```bash
-rteval init               # targets.yaml and .env.example to edit (--scenarios: copy everything)
+rteval init               # targets.yaml and .env.example; asks what your agent is built on and adds
+                          # it as my-agent (--agent KIND --endpoint URL to answer up front;
+                          # --scenarios: copy everything)
 rteval list               # the built-in benchmarks, scenarios and profiles
 rteval mock               # the mock agents, judge and backend on :9000 (as make mock)
 ```

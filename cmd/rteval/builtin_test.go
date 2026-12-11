@@ -159,3 +159,68 @@ func TestFirstComment(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// Each answer to init's question yields a targets file that loads, with
+// my-agent where the answer has one.
+func TestInitAgent(t *testing.T) {
+	for _, k := range agentKinds {
+		t.Run(k.key, func(t *testing.T) {
+			dir := t.TempDir()
+			args := []string{dir, "--agent", k.key}
+			if k.endpoint != "" {
+				args = append(args, "--endpoint", "wss://agent.example/ws")
+			}
+			if code := cmdInit(nil, args); code != 0 {
+				t.Fatalf("init exited %d", code)
+			}
+			tf, err := loadTargets(filepath.Join(dir, "targets.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			tgt, err := tf.Get(myAgent)
+			if k.entry == nil {
+				if err == nil {
+					t.Fatalf("%s added %s", k.key, myAgent)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if k.endpoint != "" && tgt.Endpoint != "wss://agent.example/ws" {
+				t.Errorf("endpoint %q", tgt.Endpoint)
+			}
+			if k.key == "bridge" {
+				if _, err := os.Stat(filepath.Join(dir, myBridge)); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	if code := cmdInit(nil, []string{t.TempDir(), "--agent", "nosuch"}); code == 0 {
+		t.Error("an unknown --agent was accepted")
+	}
+	if code := cmdInit(nil, []string{t.TempDir(), "--agent", "pipecat", "--endpoint", "http://x"}); code == 0 {
+		t.Error("a non-WebSocket endpoint was accepted")
+	}
+}
+
+func TestAskAgent(t *testing.T) {
+	var out strings.Builder
+	k, ep, err := askAgent(strings.NewReader("7\n1\nhttp://no\n\n"), &out)
+	if err != nil || k.key != "pipecat" || ep != "ws://localhost:8765" {
+		t.Fatalf("got %q %q %v\n%s", k.key, ep, err, out.String())
+	}
+	if !strings.Contains(out.String(), "answer a number") || !strings.Contains(out.String(), "not a WebSocket URL") {
+		t.Errorf("bad answers were not explained:\n%s", out.String())
+	}
+	if k, _, err := askAgent(strings.NewReader("\n"), &out); err != nil || k.key != "none" {
+		t.Errorf("the default: %q %v", k.key, err)
+	}
+	if k, _, err := askAgent(strings.NewReader("bridge\n"), &out); err != nil || k.key != "bridge" {
+		t.Errorf("by name: %q %v", k.key, err)
+	}
+	if _, _, err := askAgent(strings.NewReader(""), &out); err == nil {
+		t.Error("end of input was taken as an answer")
+	}
+}

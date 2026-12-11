@@ -26,15 +26,39 @@ func cmdInit(_ context.Context, args []string) int {
 	fs := newFlags("init")
 	force := fs.Bool("force", false, "overwrite files that already exist")
 	all := fs.Bool("scenarios", false, "also copy the built-in scenarios, benchmarks, profiles and fixtures, to edit or add to")
+	agent := fs.String("agent", "", "what your agent is built on, without asking: "+strings.Join(agentKeys(), ", "))
+	endpoint := fs.String("endpoint", "", "your agent's WebSocket URL, with --agent pipecat or canonical")
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: rteval init [dir] [--scenarios] [--force]")
-		fmt.Fprintln(os.Stderr, "writes targets.yaml and .env.example (default: the current directory)")
+		fmt.Fprintln(os.Stderr, "usage: rteval init [dir] [--agent KIND [--endpoint URL]] [--scenarios] [--force]")
+		fmt.Fprintln(os.Stderr, "writes targets.yaml and .env.example (default: the current directory);")
+		fmt.Fprintln(os.Stderr, "asks what your agent is built on and adds it to targets.yaml as my-agent")
 		fs.PrintDefaults()
 	}
 	paths, err := parseInterspersed(fs, args)
 	if err != nil || len(paths) > 1 {
 		fs.Usage()
 		return result.ExitUsage
+	}
+	kind, _ := findAgentKind("none")
+	if *agent != "" {
+		k, ok := findAgentKind(*agent)
+		if !ok {
+			return usageErr(fmt.Errorf("--agent %s: not one of %s", *agent, strings.Join(agentKeys(), ", ")))
+		}
+		kind = k
+		if *endpoint != "" && k.endpoint == "" {
+			return usageErr(fmt.Errorf("--endpoint: --agent %s has no endpoint to set", k.key))
+		}
+		if k.endpoint != "" {
+			if *endpoint == "" {
+				*endpoint = k.endpoint
+			}
+			if err := checkEndpoint(*endpoint); err != nil {
+				return usageErr(fmt.Errorf("--endpoint: %w", err))
+			}
+		}
+	} else if *endpoint != "" {
+		return usageErr(fmt.Errorf("--endpoint needs --agent"))
 	}
 	dir := "."
 	if len(paths) == 1 {
@@ -61,18 +85,42 @@ func cmdInit(_ context.Context, args []string) int {
 			return usageErr(err)
 		}
 	}
+	exists := func() error {
+		if *force {
+			return nil
+		}
+		for n := range files {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(n))); err == nil {
+				return fmt.Errorf("%s exists (--force overwrites)", filepath.Join(dir, filepath.FromSlash(n)))
+			}
+		}
+		return nil
+	}
+	// Refuse before asking, so no answer is wasted.
+	if err := exists(); err != nil {
+		return usageErr(err)
+	}
+	if *agent == "" && isTerminal(os.Stdin) {
+		kind, *endpoint, err = askAgent(os.Stdin, os.Stdout)
+		if err != nil {
+			return usageErr(err)
+		}
+		fmt.Println()
+	}
+	if kind.entry != nil {
+		files[defaultTargets] = append(files[defaultTargets], kind.entry(*endpoint)...)
+	}
+	if kind.key == "bridge" {
+		files[myBridge] = bridge
+		if err := exists(); err != nil {
+			return usageErr(err)
+		}
+	}
 	names := make([]string, 0, len(files))
 	for n := range files {
 		names = append(names, n)
 	}
 	sort.Strings(names)
-	if !*force {
-		for _, n := range names {
-			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(n))); err == nil {
-				return usageErr(fmt.Errorf("%s exists (--force overwrites)", filepath.Join(dir, filepath.FromSlash(n))))
-			}
-		}
-	}
 	for _, n := range names {
 		dst := filepath.Join(dir, filepath.FromSlash(n))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
@@ -82,10 +130,16 @@ func cmdInit(_ context.Context, args []string) int {
 			return usageErr(err)
 		}
 	}
+	wrote := []string{filepath.Join(dir, defaultTargets), filepath.Join(dir, ".env.example"), filepath.Join(dir, exampleBridge)}
+	if kind.key == "bridge" {
+		wrote = append(wrote, filepath.Join(dir, myBridge))
+	}
 	if *all {
-		fmt.Printf("wrote targets.yaml, .env.example, %s and %d built-in files under %s\n", exampleBridge, len(files)-3, dir)
-	} else {
-		fmt.Printf("wrote %s, %s and %s\n", filepath.Join(dir, defaultTargets), filepath.Join(dir, ".env.example"), filepath.Join(dir, exampleBridge))
+		wrote = append(wrote, fmt.Sprintf("%d built-in files under %s", len(files)-len(wrote), dir))
+	}
+	fmt.Printf("wrote %s and %s\n", strings.Join(wrote[:len(wrote)-1], ", "), wrote[len(wrote)-1])
+	if kind.entry != nil {
+		fmt.Printf("added your agent to targets.yaml as %s\n", myAgent)
 	}
 	fmt.Print(`
 try it, free:
@@ -94,17 +148,21 @@ try it, free:
   rteval report runs/bench-*/                                # an HTML page of it
 
 test your own agent:
-  edit targets.yaml                                          # a Pipecat bot: use my-pipecat-bot; GPT-Live or Zoom's
-                                                             # protocol: copy openai-live or zoom-va; anything else:
-                                                             # copy toy-agent, start your bridge from ` + exampleBridge + `
-  rteval bench voice-agent-smoke --targets my-pipecat-bot    # with your Pipecat bot running on :8765
-  rteval conform --target toy-agent                          # checks a bridge (python3 needed for the example)
-  rteval bench voice-agent-smoke --targets toy-agent         # then the smoke benchmark
-
+` + kind.next)
+	switch {
+	case kind.entry != nil:
+		fmt.Print(`
+compare it with a provider:
+  cp .env.example .env                                       # fill in the keys you have
+  rteval bench voice-agent-smoke --targets my-agent,openai-live --paid
+`)
+	case kind.key == "none":
+		fmt.Print(`
 compare providers:
   cp .env.example .env                                       # fill in the keys you have
   rteval bench voice-agent-smoke --targets openai-live --paid
 `)
+	}
 	return result.ExitOK
 }
 
