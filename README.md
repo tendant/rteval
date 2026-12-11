@@ -22,13 +22,22 @@ interval, so a difference between two agents is either real or labelled
 
 ## Try it (2 minutes, free)
 
+You need [Go](https://go.dev/dl/) 1.25 or newer and access to this
+repository (it is private).
+
 ```bash
-go install github.com/tendant/rteval/cmd/rteval@latest   # or, from a clone: make install
+git clone git@github.com:tendant/rteval.git
+cd rteval && make install          # installs rteval into $(go env GOPATH)/bin
+cd ..                              # rteval carries its tests, so it runs from any directory
 
 rteval mock &                                     # free mock agents on :9000, no keys
 rteval bench voice-agent-smoke --targets mock,mock-live
 rteval report runs/bench-*/                       # writes report.html, a self-contained page
 ```
+
+If your shell says `rteval: command not found`, add Go's bin directory
+to your PATH: `export PATH="$PATH:$(go env GOPATH)/bin"`. To update
+later, run `git pull && make install` in the clone.
 
 The mock agents are there to show what passing and failing look like.
 `rteval run barge-in-basic --target mock-slow-stop` fails on purpose:

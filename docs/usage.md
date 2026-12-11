@@ -3,9 +3,9 @@
 A walkthrough of what works today, from the free mocks to your own systems.
 Terms are defined in [`CONTEXT.md`](../CONTEXT.md).
 
-## Without a clone
+## Installed
 
-An installed `rteval` (`go install` or `make install`) carries the
+An installed `rteval` (`make install` in a clone) carries the
 scenarios, benchmarks, fixtures, load profiles and an example
 `targets.yaml`, unpacked on first use to the user cache directory
 (`RTEVAL_CACHE` overrides it). Wherever a command takes a path, a name
