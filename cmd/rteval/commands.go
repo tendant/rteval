@@ -559,7 +559,7 @@ func runAll(ctx context.Context, r *functional.Runner, in *inputs, tgts []target
 					fmt.Fprintf(os.Stderr, "rteval: %s on %s: %v\n", sc.Name, tgt.Name, err)
 				}
 				if printEach {
-					printResult(os.Stdout, res)
+					printResult(os.Stdout, res, report.Hint(report.Framework(tgt.Adapter, tgt.Command), sc.Name))
 				} else {
 					fmt.Fprintf(os.Stderr, "%-5s %s on %s (%s)\n", res.Outcome, sc.Name, tgt.Name, res.Duration.Round(time.Millisecond))
 				}
@@ -710,7 +710,7 @@ func cmdReplay(_ context.Context, args []string) int {
 			results = append(results, result.ScenarioResult{Scenario: dir, Outcome: result.ERROR, Reason: err.Error()})
 			continue
 		}
-		printResult(os.Stdout, res)
+		printResult(os.Stdout, res, "")
 		results = append(results, res)
 	}
 	printSummary(os.Stdout, results)
@@ -878,7 +878,8 @@ var technical bool
 // printResult says what the scenario looks for, whether the agent did it,
 // and each check in the scenario's own words, with what was measured. A
 // check that did not hold says why on the line below.
-func printResult(w io.Writer, res result.ScenarioResult) {
+// printResult prints one run; hint, if any, follows a FAIL.
+func printResult(w io.Writer, res result.ScenarioResult, hint string) {
 	head := fmt.Sprintf("%-5s %s on %s", res.Outcome, res.Scenario, res.Target)
 	if res.Behavior != "" {
 		head += ": " + res.Behavior
@@ -919,6 +920,9 @@ func printResult(w io.Writer, res result.ScenarioResult) {
 		if o.Reason != "" && (o.Outcome != result.PASS || technical) {
 			fmt.Fprintf(w, "        %s\n", o.Reason)
 		}
+	}
+	if hint != "" && res.Outcome == result.FAIL {
+		fmt.Fprint(w, report.Wrap("hint: "+hint, "      ", 78))
 	}
 	tail := []string{}
 	if res.RunDir != "" {

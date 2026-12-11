@@ -473,9 +473,11 @@ func WriteBench(w io.Writer, b *Bench) {
 func writeBenchSummary(w io.Writer, b *Bench) {
 	var names []string
 	tw := 8
+	framework := map[string]string{}
 	for _, t := range b.Targets {
 		names = append(names, t.Name)
 		tw = max(tw, len(t.Name))
+		framework[t.Name] = Framework(t.Adapter, t.Command)
 	}
 	fmt.Fprintf(w, "%s: %s, %d session(s) per test per agent (%s)\n", b.Benchmark.Name,
 		strings.Join(names, " vs "), b.Settings.Repeat, b.Finished.Sub(b.Started).Round(time.Second))
@@ -527,6 +529,9 @@ func writeBenchSummary(w io.Writer, b *Bench) {
 				}
 			}
 			fmt.Fprintln(w, line)
+			if h := Hint(framework[a.Target], sc); h != "" && a.Outcomes[result.FAIL] > 0 {
+				fmt.Fprint(w, Wrap("hint: "+h, strings.Repeat(" ", tw+4), max(78, tw+4+64)))
+			}
 		}
 	}
 	fmt.Fprintln(w, "\nx/n PASS: sessions that did what the test looks for. Times are medians.")

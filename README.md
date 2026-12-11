@@ -64,6 +64,11 @@ basic-conversation: Answers within 2 s of the user finishing
   mock-slow  4/4 PASS   response latency 683 ms   249 ms slower than mock
 ```
 
+To see a real framework instead of a mock, [examples/](examples/) has
+a Pipecat bot and a LiveKit agent that cost nothing to run. When a test
+fails on Pipecat or LiveKit, rteval adds a hint naming the framework
+setting behind it.
+
 ## Test your own agent
 
 1. **Connect it.** Run `rteval init`. It asks what your agent is built on
