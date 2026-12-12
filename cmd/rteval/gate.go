@@ -21,8 +21,9 @@ import (
 // gateWorkflow is the bundled GitHub Actions workflow, and where
 // `rteval gate --workflow` writes it.
 const (
-	gateWorkflow     = "ci/rteval-gate.yml"
-	gateWorkflowPath = ".github/workflows/rteval-gate.yml"
+	gateWorkflow       = "ci/rteval-gate.yml"
+	gatePairedWorkflow = "ci/rteval-gate-paired.yml"
+	gateWorkflowPath   = ".github/workflows/rteval-gate.yml"
 )
 
 // gateFile is the gate's verdict, written next to the benchmark result.
@@ -32,6 +33,7 @@ func cmdGate(ctx context.Context, args []string) int {
 	fs := newFlags("gate")
 	targetName := fs.String("target", "", "the agent to check, from targets.yaml (required)")
 	baseline := fs.String("baseline", "", "an earlier gate's output directory or bench.json; missing means no baseline yet")
+	against := fs.String("against", "", "paired: a target running the reference version (main), measured in the same run, taking turns")
 	tolerance := fs.Float64("tolerance", 0.10, "a latency regresses when its median rises by more than this fraction")
 	strict := fs.Bool("strict", false, "also block on any FAIL, not only on more FAILs than the baseline")
 	out := fs.String("out", "rteval-gate", "directory for bench.json, gate.json and summary.md: keep it as the next baseline")
@@ -39,6 +41,7 @@ func cmdGate(ctx context.Context, args []string) int {
 	commit := fs.String("commit", os.Getenv("GITHUB_SHA"), "the commit measured, recorded for later comparisons (default $GITHUB_SHA)")
 	wait := fs.Duration("wait", 0, "wait up to this long for the agent's port to accept connections first")
 	workflow := fs.Bool("workflow", false, "write "+gateWorkflowPath+" for GitHub Actions and exit")
+	paired := fs.Bool("paired", false, "with --workflow, a workflow that runs main's agent next to the pull request's (--against)")
 	force := fs.Bool("force", false, "with --workflow, overwrite the file")
 	targetsPath := fs.String("targets-file", "targets.yaml", "targets file")
 	runsDir := fs.String("runs-dir", "runs", "directory under which the benchmark's directory is created")
@@ -48,8 +51,8 @@ func cmdGate(ctx context.Context, args []string) int {
 	verbose := fs.Bool("v", false, "log step progress")
 	voice := voiceFlag(fs)
 	fs.Usage = func() {
-		fmt.Fprintln(os.Stderr, "usage: rteval gate <benchmark> --target NAME [--baseline DIR] [flags]")
-		fmt.Fprintln(os.Stderr, "       rteval gate --workflow [--target NAME]")
+		fmt.Fprintln(os.Stderr, "usage: rteval gate <benchmark> --target NAME [--baseline DIR | --against NAME] [flags]")
+		fmt.Fprintln(os.Stderr, "       rteval gate --workflow [--paired] [--target NAME]")
 		fmt.Fprintln(os.Stderr, "runs a benchmark against one agent and compares it with a baseline run; exits 1")
 		fmt.Fprintln(os.Stderr, "when a latency got slower or a test passes less often, beyond noise, and 2 when")
 		fmt.Fprintln(os.Stderr, "sessions ended in ERROR. Made for CI: see --workflow")
@@ -64,11 +67,22 @@ func cmdGate(ctx context.Context, args []string) int {
 			fs.Usage()
 			return result.ExitUsage
 		}
-		return writeGateWorkflow(*targetName, *force)
+		return writeGateWorkflow(*targetName, *paired, *force)
 	}
 	if len(paths) != 1 || *targetName == "" {
 		fs.Usage()
 		return result.ExitUsage
+	}
+	if *against != "" && *baseline != "" {
+		return usageErr(fmt.Errorf("--against and --baseline: give one, a target to run alongside or an earlier run"))
+	}
+	if *against == *targetName && *against != "" {
+		return usageErr(fmt.Errorf("--against %s is the target itself", *against))
+	}
+	names := []string{*targetName}
+	if *against != "" {
+		// The reference first: the benchmark compares the others with it.
+		names = []string{*against, *targetName}
 	}
 
 	var base *report.Bench
@@ -87,22 +101,27 @@ func cmdGate(ctx context.Context, args []string) int {
 		if err != nil {
 			return usageErr(err)
 		}
-		t, err := tf.Get(*targetName)
-		if err != nil {
-			return usageErr(err)
-		}
-		if err := waitForAgent(ctx, t, *wait); err != nil {
-			fmt.Fprintf(os.Stderr, "rteval: gate: %v\n", err)
-			return result.ExitError
+		for _, name := range names {
+			t, err := tf.Get(name)
+			if err != nil {
+				return usageErr(err)
+			}
+			if err := waitForAgent(ctx, t, *wait); err != nil {
+				fmt.Fprintf(os.Stderr, "rteval: gate: %v\n", err)
+				return result.ExitError
+			}
 		}
 	}
 
-	b, dir, rc := runBenchmark(ctx, paths[0], []string{*targetName}, benchOptions{
+	b, dir, rc := runBenchmark(ctx, paths[0], names, benchOptions{
 		targetsPath: *targetsPath, runsDir: *runsDir, paid: *paid, probe: !*noProbe, judge: *judgeName, verbose: *verbose, voice: *voice})
 	if b == nil {
 		return rc
 	}
 	g := report.NewGate(base, b, *targetName, *tolerance, *strict)
+	if *against != "" {
+		g = report.NewPairedGate(b, *against, *targetName, *tolerance, *strict)
+	}
 	g.Commit, g.BaselineCommit = *commit, baseCommit
 
 	fmt.Fprintln(os.Stdout)
@@ -231,16 +250,20 @@ func waitForAgent(ctx context.Context, t target.Config, d time.Duration) error {
 }
 
 // writeGateWorkflow writes the GitHub Actions workflow for the gate, for
-// the named target (default my-agent).
-func writeGateWorkflow(name string, force bool) int {
-	raw, err := rteval.Bundle.ReadFile(gateWorkflow)
+// the named target (default my-agent): against main's last run, or with
+// paired, against main's agent running next to the pull request's.
+func writeGateWorkflow(name string, paired, force bool) int {
+	src := gateWorkflow
+	if paired {
+		src = gatePairedWorkflow
+	}
+	raw, err := rteval.Bundle.ReadFile(src)
 	if err != nil {
 		return usageErr(err)
 	}
 	text := string(raw)
 	if name != "" && name != myAgent {
-		text = strings.ReplaceAll(text, "--target "+myAgent, "--target "+name)
-		text = strings.ReplaceAll(text, "agent as "+myAgent, "agent as "+name)
+		text = strings.ReplaceAll(text, myAgent, name)
 	}
 	if !force {
 		if _, err := os.Stat(gateWorkflowPath); err == nil {
@@ -253,6 +276,19 @@ func writeGateWorkflow(name string, force bool) int {
 	if err := os.WriteFile(gateWorkflowPath, []byte(text), 0o644); err != nil {
 		return usageErr(err)
 	}
+	n := orDefault(name, myAgent)
+	if paired {
+		fmt.Printf(`wrote %s
+next:
+  add %s-main to targets.yaml: a copy of %s on a second port, for main's agent
+  edit the workflow's "Start both agents" step to start both versions
+  add a repository secret RTEVAL_TOKEN that can read tendant/rteval
+  try it here first: start your agent twice, on both ports, then
+    rteval gate voice-agent-latency --target %s --against %s-main
+  commit the workflow; every pull request then runs the gate
+`, gateWorkflowPath, n, n, n, n)
+		return result.ExitOK
+	}
 	fmt.Printf(`wrote %s
 next:
   edit its "Start the agent" step to start your agent in the background
@@ -261,7 +297,7 @@ next:
     rteval gate voice-agent-latency --target %s
   commit the workflow; run it once on main (Actions > rteval gate > Run
   workflow) to record the first baseline
-`, gateWorkflowPath, orDefault(name, myAgent))
+`, gateWorkflowPath, n)
 	return result.ExitOK
 }
 

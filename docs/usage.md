@@ -385,7 +385,27 @@ agent's port to open before measuring.
 
 The baseline comes from an earlier run, on another GitHub-hosted machine,
 and for a hosted model at another time of day. Read a small slowdown with
-that in mind: rerun the job before chasing it.
+that in mind: rerun the job before chasing it, or gate paired.
+
+#### Paired: main's agent next to the pull request's
+
+`--against NAME` runs a second target, main's version of the agent, in
+the same benchmark: the two take turns, session by session, so both see
+the same machine, network and time of day. The gate then compares the
+target with it in place of an earlier run:
+
+```bash
+uv run bot.py 8765 &                  # the pull request's agent: my-agent
+(cd main-checkout && uv run bot.py 8766 &)   # main's: my-agent-main, a copy of my-agent on port 8766
+rteval gate voice-agent-latency --target my-agent --against my-agent-main
+```
+
+`rteval gate --workflow --paired` writes a workflow that checks out main
+next to the pull request, starts both (edit that step), and gates. It
+needs no stored baseline, so there is nothing to record on main first.
+It runs twice the sessions, and calls a hosted model twice as often.
+Your agent has to take its port as a setting, and targets.yaml needs the
+second entry.
 
 ### rteval's own CI
 

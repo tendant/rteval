@@ -25,12 +25,15 @@ type Gate struct {
 	Commit string `json:"commit,omitempty"`
 	// Baseline says when the run compared against was measured; empty
 	// when there is none. BaselineCommit is its commit, when known.
-	Baseline       string    `json:"baseline,omitempty"`
-	BaselineCommit string    `json:"baseline_commit,omitempty"`
-	Tolerance      float64   `json:"tolerance"`
-	Rows           []GateRow `json:"rows"`
-	Regressed      int       `json:"regressed"`
-	Improved       int       `json:"improved"`
+	Baseline       string `json:"baseline,omitempty"`
+	BaselineCommit string `json:"baseline_commit,omitempty"`
+	// Against is the reference target of a paired gate: both versions of
+	// the agent measured in the same benchmark, taking turns.
+	Against   string    `json:"against,omitempty"`
+	Tolerance float64   `json:"tolerance"`
+	Rows      []GateRow `json:"rows"`
+	Regressed int       `json:"regressed"`
+	Improved  int       `json:"improved"`
 	// Failing lists the candidate's tests with a FAIL, each with a hint
 	// when one is known for the agent's framework.
 	Failing  []GateFailure `json:"failing,omitempty"`
@@ -92,12 +95,6 @@ const GateAlpha = 0.05
 // blocks on any FAIL, not only on more FAILs than the baseline had.
 func NewGate(base, cand *Bench, target string, tolerance float64, strict bool) *Gate {
 	g := &Gate{Target: target, Benchmark: cand.Benchmark.Name, Repeat: cand.Settings.Repeat, Tolerance: tolerance}
-	fw := ""
-	for _, t := range cand.Targets {
-		if t.Name == target {
-			fw = Framework(t.Adapter, t.Command)
-		}
-	}
 	baseTarget := ""
 	if base != nil {
 		baseTarget = target
@@ -114,6 +111,30 @@ func NewGate(base, cand *Bench, target string, tolerance float64, strict bool) *
 	if base != nil {
 		g.Baseline = base.Started.UTC().Format("2006-01-02 15:04 UTC")
 		g.Warnings = append(g.Warnings, gateBenchWarnings(base, cand)...)
+	}
+	g.check(base, baseTarget, cand, strict)
+	return g
+}
+
+// NewPairedGate checks target against reference, both measured in b:
+// the pull request's agent and main's, taking turns in one benchmark, so
+// the machine, the network and a hosted model's time of day are the same
+// for both.
+func NewPairedGate(b *Bench, reference, target string, tolerance float64, strict bool) *Gate {
+	g := &Gate{Target: target, Against: reference, Benchmark: b.Benchmark.Name, Repeat: b.Settings.Repeat, Tolerance: tolerance}
+	g.check(b, reference, b, strict)
+	return g
+}
+
+// check compares cand's target with base's baseTarget (base nil: no
+// baseline) and decides whether the gate blocks.
+func (g *Gate) check(base *Bench, baseTarget string, cand *Bench, strict bool) {
+	target, tolerance := g.Target, g.Tolerance
+	fw := ""
+	for _, t := range cand.Targets {
+		if t.Name == target {
+			fw = Framework(t.Adapter, t.Command)
+		}
 	}
 	baseAgg := map[string]Aggregate{}
 	if base != nil {
@@ -167,7 +188,11 @@ func NewGate(base, cand *Bench, target string, tolerance float64, strict bool) *
 	}
 	if g.Regressed > 0 {
 		g.Blocked = true
-		g.Reasons = append(g.Reasons, fmt.Sprintf("%d regression(s) against the baseline", g.Regressed))
+		against := "the baseline"
+		if g.Against != "" {
+			against = g.Against
+		}
+		g.Reasons = append(g.Reasons, fmt.Sprintf("%d regression(s) against %s", g.Regressed, against))
 	}
 	if strict && len(g.Failing) > 0 {
 		g.Blocked = true
@@ -179,7 +204,6 @@ func NewGate(base, cand *Bench, target string, tolerance float64, strict bool) *
 			break
 		}
 	}
-	return g
 }
 
 func (g *Gate) add(r GateRow) {
@@ -307,7 +331,10 @@ func WriteGate(w io.Writer, g *Gate, markdown bool) {
 	if g.BaselineCommit != "" {
 		base = fmt.Sprintf("compared with the baseline of commit %s, measured %s", short(g.BaselineCommit), g.Baseline)
 	}
-	if g.Baseline == "" {
+	switch {
+	case g.Against != "":
+		base = fmt.Sprintf("compared with %s, measured in the same run, taking turns", g.Against)
+	case g.Baseline == "":
 		base = "no baseline to compare with yet: this run can become the baseline"
 	}
 	if markdown {
@@ -327,6 +354,9 @@ func WriteGate(w io.Writer, g *Gate, markdown bool) {
 	}
 
 	header := []string{"test", "measure", "baseline", "this run", "change", "verdict"}
+	if g.Against != "" {
+		header[2], header[3] = g.Against, g.Target
+	}
 	var rows [][]string
 	last := ""
 	for _, r := range g.Rows {

@@ -1,0 +1,94 @@
+# rteval release gate, paired: on every pull request, runs main's version
+# of your agent next to the pull request's on the same machine, measures
+# both in one benchmark, taking turns, and fails the check when the pull
+# request's agent answers or yields slower, or passes tests less often.
+# Measured together, both see the same machine, network and (for a hosted
+# model) time of day, which a baseline recorded earlier cannot promise.
+# Written by `rteval gate --workflow --paired`; edit the step marked EDIT.
+#
+# The repository needs:
+#   - targets.yaml with your agent as my-agent (`rteval init` writes it),
+#     and a copy of that entry named my-agent-main whose endpoint is a
+#     second port, for main's agent:
+#       my-agent-main:
+#         adapter: pipecat               # as my-agent
+#         endpoint: ws://localhost:8766  # main's agent listens here
+#   - an agent that takes its port from the command line or environment;
+#   - a secret RTEVAL_TOKEN, a GitHub token that can read tendant/rteval
+#     (its repository is private);
+#   - your agent's own secrets, passed to it in "Start both agents". Each
+#     run calls a hosted model twice as often as the agent alone would.
+name: rteval gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rteval-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      # Main as it is now: the version the pull request would replace.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: .main
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+          cache: false
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Install rteval
+        env:
+          RTEVAL_TOKEN: ${{ secrets.RTEVAL_TOKEN }}
+          GOPRIVATE: github.com/tendant/rteval
+        run: |
+          git config --global url."https://x-access-token:${RTEVAL_TOKEN}@github.com/tendant/rteval".insteadOf "https://github.com/tendant/rteval"
+          # Pin a commit in place of @main to keep the gate's measurement fixed.
+          go install github.com/tendant/rteval/cmd/rteval@main
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+
+      # EDIT: start both versions of your agent in the background, the
+      # pull request's on my-agent's port and main's (in .main) on
+      # my-agent-main's, with the secrets they need. For example, a Pipecat
+      # bot that takes its port as an argument:
+      #   (cd .main && uv run bot.py 8766 > ../agent-main.log 2>&1 &)
+      #   uv run bot.py 8765 > agent.log 2>&1 &
+      # The gate waits up to --wait for both ports to open.
+      - name: Start both agents
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          echo "::error::edit the Start both agents step of .github/workflows/rteval-gate.yml"
+          exit 1
+
+      # Exit 1 blocks the merge: the pull request's agent did worse than
+      # main's. Exit 2: sessions ended in ERROR, so the measurement cannot
+      # be trusted. The summary appears on the run's page.
+      - name: Gate
+        run: rteval gate voice-agent-latency --target my-agent --against my-agent-main --wait 180s
+
+      - name: Keep the details
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rteval-gate
+          path: |
+            rteval-gate/
+            runs/
+            *.log
+          if-no-files-found: ignore
+          retention-days: 14

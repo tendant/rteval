@@ -76,6 +76,10 @@ jobs:
           set +e; ./bin/rteval gate smoke --target mock-slow --baseline gate-base --out gate-slow; rc=$?; set -e
           [ "$rc" -eq 1 ] || { echo "gate exit $rc for the slow mock, expected 1"; exit 1; }
           grep -q 'rteval gate blocked: mock-slow' "$GITHUB_STEP_SUMMARY"
+          # Paired: the slow mock measured alongside the mock is blocked too.
+          set +e; ./bin/rteval gate smoke --target mock-slow --against mock --out gate-paired; rc=$?; set -e
+          [ "$rc" -eq 1 ] || { echo "paired gate exit $rc, expected 1"; exit 1; }
+          grep -q 'compared with mock, measured in the same run' gate-paired/summary.md
           # Paid targets are refused without --paid, even inside a matrix.
           if ./bin/rteval matrix scenarios/golden/basic-asr.yaml --targets mock-asr,openai-transcribe; then
             echo "expected paid refusal" && exit 1

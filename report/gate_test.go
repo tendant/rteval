@@ -121,3 +121,26 @@ func TestWriteGate(t *testing.T) {
 		}
 	}
 }
+
+// A paired gate compares two targets of one benchmark: the pull request's
+// agent against main's, measured taking turns.
+func TestPairedGate(t *testing.T) {
+	b := gateBench("my-agent-main", 10, 10, around(400, 10)...)
+	pr := gateBench("my-agent", 10, 10, around(480, 10)...)
+	b.Targets = append(b.Targets, pr.Targets...)
+	b.Aggregates = append(b.Aggregates, pr.Aggregates...)
+	g := NewPairedGate(b, "my-agent-main", "my-agent", 0.10, false)
+	if !g.Blocked || g.Regressed != 1 || g.Against != "my-agent-main" || g.Reasons[0] != "1 regression(s) against my-agent-main" {
+		t.Fatalf("blocked %v, regressed %d, against %q, reasons %v", g.Blocked, g.Regressed, g.Against, g.Reasons)
+	}
+	var md bytes.Buffer
+	WriteGate(&md, g, true)
+	for _, want := range []string{"compared with my-agent-main, measured in the same run", "| test | measure | my-agent-main | my-agent |"} {
+		if !strings.Contains(md.String(), want) {
+			t.Errorf("markdown lacks %q:\n%s", want, md.String())
+		}
+	}
+	if g := NewPairedGate(b, "my-agent", "my-agent", 0.10, false); g.Blocked {
+		t.Errorf("an agent against itself blocked: %v", g.Reasons)
+	}
+}

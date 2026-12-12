@@ -103,7 +103,8 @@ setting behind it.
    my-agent --baseline <earlier gate output>` exits 1 when the agent got
    slower or passes tests less often, beyond noise. `rteval gate
    --workflow` writes a GitHub Actions workflow that gates every pull
-   request against main. See [usage.md](docs/usage.md#gate-your-agents-releases).
+   request against main (`--paired` runs main's agent alongside, in the
+   same job). See [usage.md](docs/usage.md#gate-your-agents-releases).
 
 ## Compare providers
 

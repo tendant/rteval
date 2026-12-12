@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,8 +17,20 @@ import (
 // The workflow the gate writes is valid YAML, runs the gate on the named
 // target, and is not overwritten without --force.
 func TestGateWorkflow(t *testing.T) {
+	for _, c := range []struct {
+		paired bool
+		run    string
+	}{
+		{false, "rteval gate voice-agent-latency --target bot --baseline baseline"},
+		{true, "rteval gate voice-agent-latency --target bot --against bot-main"},
+	} {
+		t.Run(fmt.Sprint("paired=", c.paired), func(t *testing.T) { testGateWorkflow(t, c.paired, c.run) })
+	}
+}
+
+func testGateWorkflow(t *testing.T, paired bool, run string) {
 	t.Chdir(t.TempDir())
-	if code := writeGateWorkflow("bot", false); code != 0 {
+	if code := writeGateWorkflow("bot", paired, false); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	raw, err := os.ReadFile(gateWorkflowPath)
@@ -41,16 +54,16 @@ func TestGateWorkflow(t *testing.T) {
 			gate = s.Run
 		}
 	}
-	if !strings.Contains(gate, "rteval gate voice-agent-latency --target bot --baseline baseline") {
+	if !strings.Contains(gate, run) {
 		t.Errorf("gate step runs %q", gate)
 	}
 	if strings.Contains(string(raw), myAgent) {
 		t.Error("my-agent left in a workflow for target bot")
 	}
-	if code := writeGateWorkflow("bot", false); code == 0 {
+	if code := writeGateWorkflow("bot", paired, false); code == 0 {
 		t.Error("overwrote the workflow without --force")
 	}
-	if code := writeGateWorkflow("", true); code != 0 {
+	if code := writeGateWorkflow("", paired, true); code != 0 {
 		t.Errorf("--force: exit %d", code)
 	}
 }
