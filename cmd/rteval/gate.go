@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +44,7 @@ func cmdGate(ctx context.Context, args []string) int {
 	workflow := fs.Bool("workflow", false, "write "+gateWorkflowPath+" for GitHub Actions and exit")
 	paired := fs.Bool("paired", false, "with --workflow, a workflow that runs main's agent next to the pull request's (--against)")
 	force := fs.Bool("force", false, "with --workflow, overwrite the file")
+	start := fs.String("start", "", "with --workflow, the shell command that starts your agent in the background")
 	targetsPath := fs.String("targets-file", "targets.yaml", "targets file")
 	runsDir := fs.String("runs-dir", "runs", "directory under which the benchmark's directory is created")
 	paid := fs.Bool("paid", false, "allow a target marked paid: true (it bills per session)")
@@ -67,7 +69,10 @@ func cmdGate(ctx context.Context, args []string) int {
 			fs.Usage()
 			return result.ExitUsage
 		}
-		return writeGateWorkflow(*targetName, *paired, *force)
+		if *start != "" && *paired {
+			return usageErr(fmt.Errorf("--start: the paired workflow starts two agents; edit its step"))
+		}
+		return writeGateWorkflow(*targetName, *start, *paired, *force)
 	}
 	if len(paths) != 1 || *targetName == "" {
 		fs.Usage()
@@ -252,7 +257,7 @@ func waitForAgent(ctx context.Context, t target.Config, d time.Duration) error {
 // writeGateWorkflow writes the GitHub Actions workflow for the gate, for
 // the named target (default my-agent): against main's last run, or with
 // paired, against main's agent running next to the pull request's.
-func writeGateWorkflow(name string, paired, force bool) int {
+func writeGateWorkflow(name, start string, paired, force bool) int {
 	src := gateWorkflow
 	if paired {
 		src = gatePairedWorkflow
@@ -264,6 +269,12 @@ func writeGateWorkflow(name string, paired, force bool) int {
 	text := string(raw)
 	if name != "" && name != myAgent {
 		text = strings.ReplaceAll(text, myAgent, name)
+	}
+	if start != "" {
+		var err error
+		if text, err = withStartStep(text, start); err != nil {
+			return usageErr(err)
+		}
 	}
 	if !force {
 		if _, err := os.Stat(gateWorkflowPath); err == nil {
@@ -288,14 +299,18 @@ next:
 `, gateWorkflowPath, n, n, n, n)
 		return result.ExitOK
 	}
+	edit := `  edit its "Start the agent" step to start your agent in the background
+`
+	if start != "" {
+		edit = ""
+	}
 	fmt.Printf(`wrote %s
 next:
-  edit its "Start the agent" step to start your agent in the background
-  try it here first: start your agent, then
+%s  try it here first: start your agent, then
     rteval gate voice-agent-latency --target %s
   commit the workflow; run it once on main (Actions > rteval gate > Run
   workflow) to record the first baseline
-`, gateWorkflowPath, n)
+`, gateWorkflowPath, edit, n)
 	return result.ExitOK
 }
 
@@ -304,4 +319,17 @@ func orDefault(s, def string) string {
 		return def
 	}
 	return s
+}
+
+// withStartStep replaces the workflow's placeholder start step, and the
+// comment asking to edit it, with one that runs start.
+func withStartStep(text, start string) (string, error) {
+	from := strings.Index(text, "      # EDIT: start your agent")
+	end := strings.Index(text, "          exit 1\n")
+	if from < 0 || end < from || strings.ContainsAny(start, "\n") {
+		return "", fmt.Errorf("--start: cannot place %q in the workflow", start)
+	}
+	step := "      - name: Start the agent\n        run: " + strconv.Quote(start) + "\n"
+	text = text[:from] + step + text[end+len("          exit 1\n"):]
+	return strings.Replace(text, "; edit\n# the step marked EDIT.\n", ".\n", 1), nil
 }

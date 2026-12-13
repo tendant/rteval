@@ -36,7 +36,10 @@ rteval report runs/bench-*/                       # writes report.html, a self-c
 If your shell says `rteval: command not found`, add Go's bin directory
 to your PATH: `export PATH="$PATH:$(go env GOPATH)/bin"`. To update
 later, run the same `go install` again. To work on rteval itself, clone
-the repository and run `make install` in it.
+the repository and run `make install` in it; `make sandbox` sets up a
+git-ignored `sandbox/` laid out like an agent repository (the Pipecat
+example bot, `targets.yaml`, the gate workflow) to try rteval as a user
+would.
 
 The mock agents are there to show what passing and failing look like.
 `rteval run barge-in-basic --target mock-slow-stop` fails on purpose:

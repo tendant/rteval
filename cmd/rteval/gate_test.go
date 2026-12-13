@@ -31,7 +31,7 @@ func TestGateWorkflow(t *testing.T) {
 
 func testGateWorkflow(t *testing.T, paired bool, run string) {
 	t.Chdir(t.TempDir())
-	if code := writeGateWorkflow("bot", paired, false); code != 0 {
+	if code := writeGateWorkflow("bot", "", paired, false); code != 0 {
 		t.Fatalf("exit %d", code)
 	}
 	raw, err := os.ReadFile(gateWorkflowPath)
@@ -61,10 +61,10 @@ func testGateWorkflow(t *testing.T, paired bool, run string) {
 	if strings.Contains(string(raw), myAgent) {
 		t.Error("my-agent left in a workflow for target bot")
 	}
-	if code := writeGateWorkflow("bot", paired, false); code == 0 {
+	if code := writeGateWorkflow("bot", "", paired, false); code == 0 {
 		t.Error("overwrote the workflow without --force")
 	}
-	if code := writeGateWorkflow("", paired, true); code != 0 {
+	if code := writeGateWorkflow("", "", paired, true); code != 0 {
 		t.Errorf("--force: exit %d", code)
 	}
 }
@@ -131,5 +131,34 @@ func TestModuleVersion(t *testing.T) {
 		if got := moduleVersion(c.set, info(c.module)); got != c.want {
 			t.Errorf("moduleVersion(%q, %q) = %q, want %q", c.set, c.module, got, c.want)
 		}
+	}
+}
+
+// --start fills in the start step, so the workflow runs as written.
+func TestGateWorkflowStart(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if code := writeGateWorkflow("", "uv run bot.py > agent.log 2>&1 &", false, false); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	raw, _ := os.ReadFile(gateWorkflowPath)
+	var wf struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				Name string `yaml:"name"`
+				Run  string `yaml:"run"`
+			} `yaml:"steps"`
+		} `yaml:"jobs"`
+	}
+	if err := yaml.Unmarshal(raw, &wf); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, s := range wf.Jobs["gate"].Steps {
+		if s.Name == "Start the agent" {
+			found = s.Run == "uv run bot.py > agent.log 2>&1 &"
+		}
+	}
+	if !found || strings.Contains(string(raw), "EDIT") || strings.Contains(string(raw), "exit 1") {
+		t.Errorf("start step not filled in:\n%s", raw)
 	}
 }

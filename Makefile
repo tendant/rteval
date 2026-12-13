@@ -29,7 +29,7 @@ PAIDFLAG  = $(if $(filter 1 yes true,$(PAID)),--paid,)
 NEWEST    = ls -dt runs/bench-*/ runs/matrix-*.json runs/summary-*.json 2>/dev/null | head -1
 
 .DEFAULT_GOAL := help
-.PHONY: help build test test-race lint check fixtures mock golden run matrix bench bench-paid report archive clean
+.PHONY: help build test test-race lint check fixtures mock golden run matrix bench bench-paid report archive sandbox clean
 
 help: ## list the commands
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  make %-12s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -91,6 +91,15 @@ report: build ## HTML report of IN (default: the newest bench, matrix or summary
 
 archive: ## copy real-target runs from runs/ into results/
 	scripts/save-results.sh
+
+sandbox: build ## set up sandbox/ (git-ignored) as a user's agent repo: Pipecat example bot, targets.yaml, gate workflow
+	@if [ -e sandbox ]; then echo "sandbox/ exists; remove it to start over"; exit 0; fi; \
+	mkdir -p sandbox && cp examples/pipecat-echo/bot.py sandbox/ && cd sandbox && \
+	../bin/rteval init --agent pipecat --endpoint ws://localhost:8765 > /dev/null && \
+	../bin/rteval gate --workflow --start "uv run bot.py > agent.log 2>&1 &" > /dev/null && \
+	echo "sandbox/ is an agent repo: bot.py (Pipecat), targets.yaml (my-agent), .github/workflows/rteval-gate.yml" && \
+	echo "  cd sandbox && uv run bot.py &" && \
+	echo "  ../bin/rteval gate voice-agent-latency --target my-agent --wait 120s"
 
 clean: ## remove bin/ and runs/
 	rm -rf bin runs

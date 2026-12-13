@@ -35,6 +35,10 @@ go.work.sum
 bin/
 runs/
 
+# A scratch agent repository for trying rteval as a user would
+# (`make sandbox`): targets.yaml, the Pipecat example bot, the gate workflow.
+sandbox/
+
 # Archived results stay local by default. Commit a credible one on purpose
 # with `git add -f results/<date>/...`; files already tracked stay tracked.
 results/*/

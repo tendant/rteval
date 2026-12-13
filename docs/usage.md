@@ -379,6 +379,7 @@ GitHub Actions the summary is also appended to the job's page.
 agent's repository. It installs rteval, starts your agent (edit that
 step), fetches main's latest successful gate output as the baseline,
 gates the pull request, and keeps each run on main as the next baseline.
+`--start "uv run bot.py > agent.log 2>&1 &"` fills in the start step.
 To accept a slowdown on purpose, merge anyway: the run on main after the
 merge becomes the baseline. `--wait 120s` waits for the
 agent's port to open before measuring.
