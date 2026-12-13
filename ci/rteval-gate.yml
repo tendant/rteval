@@ -5,8 +5,6 @@
 #
 # The repository needs:
 #   - targets.yaml with your agent as my-agent (`rteval init` writes it);
-#   - a secret RTEVAL_TOKEN, a GitHub token that can read tendant/rteval
-#     (its repository is private);
 #   - your agent's own secrets, passed to it in "Start the agent".
 #
 # The baseline is main's latest successful run of this workflow. To accept
@@ -44,11 +42,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
 
       - name: Install rteval
-        env:
-          RTEVAL_TOKEN: ${{ secrets.RTEVAL_TOKEN }}
-          GOPRIVATE: github.com/tendant/rteval
         run: |
-          git config --global url."https://x-access-token:${RTEVAL_TOKEN}@github.com/tendant/rteval".insteadOf "https://github.com/tendant/rteval"
           # Pin a commit in place of @main to keep the gate's measurement fixed.
           go install github.com/tendant/rteval/cmd/rteval@main
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"

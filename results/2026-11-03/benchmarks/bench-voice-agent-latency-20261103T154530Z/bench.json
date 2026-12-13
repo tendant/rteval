@@ -70,7 +70,7 @@
   },
   "client": {
     "rteval": "4e16628",
-    "host": "Ls-MBP.local",
+    "host": "macbook",
     "platform": "darwin/arm64"
   },
   "started": "2026-11-03T07:45:30.179558-08:00",

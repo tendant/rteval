@@ -14,8 +14,6 @@
 #         adapter: pipecat               # as my-agent
 #         endpoint: ws://localhost:8766  # main's agent listens here
 #   - an agent that takes its port from the command line or environment;
-#   - a secret RTEVAL_TOKEN, a GitHub token that can read tendant/rteval
-#     (its repository is private);
 #   - your agent's own secrets, passed to it in "Start both agents". Each
 #     run calls a hosted model twice as often as the agent alone would.
 name: rteval gate
@@ -51,11 +49,7 @@ jobs:
       - uses: astral-sh/setup-uv@v5
 
       - name: Install rteval
-        env:
-          RTEVAL_TOKEN: ${{ secrets.RTEVAL_TOKEN }}
-          GOPRIVATE: github.com/tendant/rteval
         run: |
-          git config --global url."https://x-access-token:${RTEVAL_TOKEN}@github.com/tendant/rteval".insteadOf "https://github.com/tendant/rteval"
           # Pin a commit in place of @main to keep the gate's measurement fixed.
           go install github.com/tendant/rteval/cmd/rteval@main
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"

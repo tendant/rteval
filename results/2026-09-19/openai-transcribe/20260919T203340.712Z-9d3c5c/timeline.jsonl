@@ -1,6 +1,6 @@
 {"kind":"event","name":"session.created","t_ns":370292,"wall":"2026-09-19T13:33:40.712423-07:00"}
 {"kind":"event","name":"session.connected","t_ns":399750,"wall":"2026-09-19T13:33:40.712452-07:00","session_id":"asr-1789850020712448000"}
-{"kind":"event","name":"user.audio.started","t_ns":1040250,"wall":"2026-09-19T13:33:40.713093-07:00","session_id":"asr-1789850020712448000","attributes":{"duration_ms":5956,"file":"/Users/lei/workspace/speech/rteval/fixtures/transfer-request.wav","frames":298,"sample_rate":16000,"transform":"snr_db=-10"}}
+{"kind":"event","name":"user.audio.started","t_ns":1040250,"wall":"2026-09-19T13:33:40.713093-07:00","session_id":"asr-1789850020712448000","attributes":{"duration_ms":5956,"file":"fixtures/transfer-request.wav","frames":298,"sample_rate":16000,"transform":"snr_db=-10"}}
 {"kind":"event","name":"user.audio.ended","t_ns":1099917,"wall":"2026-09-19T13:33:40.713152-07:00","session_id":"asr-1789850020712448000"}
 {"kind":"span","name":"asr","t_ns":1157542,"end_t_ns":1254789375,"wall":"2026-09-19T13:33:40.71321-07:00","session_id":"asr-1789850020712448000","span_id":"asr-1","attributes":{"request_bytes":191014,"status":200}}
 {"kind":"event","name":"asr.final","t_ns":1254789375,"wall":"2026-09-19T13:33:41.966851-07:00","session_id":"asr-1789850020712448000","attributes":{"text":"Nečakaj!"},"adapter":{"status":200}}

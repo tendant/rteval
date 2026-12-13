@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"runtime/debug"
 
 	"github.com/tendant/rteval/core/result"
 )
@@ -45,7 +46,20 @@ func init() {
 }
 
 func main() {
+	version = moduleVersion(version, debug.ReadBuildInfo)
 	os.Exit(run(os.Args[1:]))
+}
+
+// moduleVersion is the version set at build time, or for a binary from
+// `go install ...@v1.2.3` the module version Go recorded in it.
+func moduleVersion(set string, read func() (*debug.BuildInfo, bool)) string {
+	if set != "dev" {
+		return set
+	}
+	if bi, ok := read(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return set
 }
 
 func run(args []string) int {

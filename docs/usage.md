@@ -5,7 +5,8 @@ Terms are defined in [`CONTEXT.md`](../CONTEXT.md).
 
 ## Installed
 
-An installed `rteval` (`make install` in a clone) carries the
+An installed `rteval` (`go install github.com/tendant/rteval/cmd/rteval@latest`,
+or `make install` in a clone) carries the
 scenarios, benchmarks, fixtures, load profiles and an example
 `targets.yaml`, unpacked on first use to the user cache directory
 (`RTEVAL_CACHE` overrides it). Wherever a command takes a path, a name
@@ -379,8 +380,7 @@ agent's repository. It installs rteval, starts your agent (edit that
 step), fetches main's latest successful gate output as the baseline,
 gates the pull request, and keeps each run on main as the next baseline.
 To accept a slowdown on purpose, merge anyway: the run on main after the
-merge becomes the baseline. The workflow needs a secret `RTEVAL_TOKEN`
-that can read this (private) repository. `--wait 120s` waits for the
+merge becomes the baseline. `--wait 120s` waits for the
 agent's port to open before measuring.
 
 The baseline comes from an earlier run, on another GitHub-hosted machine,

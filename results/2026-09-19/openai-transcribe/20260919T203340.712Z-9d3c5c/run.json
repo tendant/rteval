@@ -13,7 +13,7 @@
       {
         "kind": "send_audio",
         "send_audio": {
-          "file": "/Users/lei/workspace/speech/rteval/fixtures/transfer-request.wav",
+          "file": "fixtures/transfer-request.wav",
           "realtime": false,
           "transform": {
             "snr_db": -10

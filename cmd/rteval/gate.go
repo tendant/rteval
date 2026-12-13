@@ -282,7 +282,6 @@ func writeGateWorkflow(name string, paired, force bool) int {
 next:
   add %s-main to targets.yaml: a copy of %s on a second port, for main's agent
   edit the workflow's "Start both agents" step to start both versions
-  add a repository secret RTEVAL_TOKEN that can read tendant/rteval
   try it here first: start your agent twice, on both ports, then
     rteval gate voice-agent-latency --target %s --against %s-main
   commit the workflow; every pull request then runs the gate
@@ -292,7 +291,6 @@ next:
 	fmt.Printf(`wrote %s
 next:
   edit its "Start the agent" step to start your agent in the background
-  add a repository secret RTEVAL_TOKEN that can read tendant/rteval
   try it here first: start your agent, then
     rteval gate voice-agent-latency --target %s
   commit the workflow; run it once on main (Actions > rteval gate > Run
