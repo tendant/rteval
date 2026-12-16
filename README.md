@@ -34,7 +34,11 @@ rteval report runs/bench-*/                       # writes report.html, a self-c
 ```
 
 If your shell says `rteval: command not found`, add Go's bin directory
-to your PATH: `export PATH="$PATH:$(go env GOPATH)/bin"`. To update
+to your PATH: `export PATH="$PATH:$(go env GOPATH)/bin"`. The
+phone-line tests in `voice-agent-hearing` and `voice-agent-full` also
+need [ffmpeg](https://ffmpeg.org/download.html) on your PATH (`brew
+install ffmpeg`, `apt install ffmpeg`); without it they end in ERROR,
+and every other test still runs. To update
 later, run the same `go install` again. To work on rteval itself, clone
 the repository and run `make install` in it; `make sandbox` sets up a
 git-ignored `sandbox/` laid out like an agent repository (the Pipecat
