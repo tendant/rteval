@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -266,7 +267,7 @@ func writeGateWorkflow(name, start string, paired, force bool) int {
 	if err != nil {
 		return usageErr(err)
 	}
-	text := string(raw)
+	text := pinRteval(string(raw), version)
 	if name != "" && name != myAgent {
 		text = strings.ReplaceAll(text, myAgent, name)
 	}
@@ -319,6 +320,24 @@ func orDefault(s, def string) string {
 		return def
 	}
 	return s
+}
+
+// installable matches a version `go install pkg@v` accepts that names one
+// fixed build: a release (v1.2.3) or a Go pseudo-version. A build from a
+// clone reports `git describe` output or "dev", and matches neither.
+var installable = regexp.MustCompile(`^v\d+\.\d+\.\d+(-(.+\.)?\d{14}-[0-9a-f]{12})?$`)
+
+// pinRteval makes the workflow install the rteval that wrote it, so the
+// gate's measurement changes only when its user upgrades. A build with
+// no installable version leaves @main.
+func pinRteval(text, v string) string {
+	if !installable.MatchString(v) {
+		return text
+	}
+	text = strings.Replace(text,
+		"# A release (@v1.2.3) in place of @main keeps the measurement fixed.",
+		"# The rteval that wrote this workflow; change the version to upgrade.", 1)
+	return strings.Replace(text, "/cmd/rteval@main", "/cmd/rteval@"+v, 1)
 }
 
 // withStartStep replaces the workflow's placeholder start step, and the

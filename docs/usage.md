@@ -376,8 +376,10 @@ measured: `--commit`, default `$GITHUB_SHA`) and `summary.md` to `--out`
 GitHub Actions the summary is also appended to the job's page.
 
 `rteval gate --workflow` writes `.github/workflows/rteval-gate.yml` to your
-agent's repository. It installs rteval, starts your agent (edit that
-step), fetches main's latest successful gate output as the baseline,
+agent's repository. It installs the rteval release that wrote it (a
+build from a clone writes `@main`; change the version there to upgrade,
+since a new release can measure differently), starts your agent (edit
+that step), fetches main's latest successful gate output as the baseline,
 gates the pull request, and keeps each run on main as the next baseline.
 `--start "uv run bot.py > agent.log 2>&1 &"` fills in the start step.
 To accept a slowdown on purpose, merge anyway: the run on main after the

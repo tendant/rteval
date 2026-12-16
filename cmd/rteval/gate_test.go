@@ -11,6 +11,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/tendant/rteval"
+
 	"github.com/tendant/rteval/core/target"
 	"github.com/tendant/rteval/report"
 )
@@ -160,5 +162,29 @@ func TestGateWorkflowStart(t *testing.T) {
 	}
 	if !found || strings.Contains(string(raw), "EDIT") || strings.Contains(string(raw), "exit 1") {
 		t.Errorf("start step not filled in:\n%s", raw)
+	}
+}
+
+func TestPinRteval(t *testing.T) {
+	raw, err := rteval.Bundle.ReadFile(gateWorkflow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ version, want string }{
+		{"v0.1.0", "rteval@v0.1.0\n"},
+		{"v0.1.1-0.20261216101500-c91d874abcde", "rteval@v0.1.1-0.20261216101500-c91d874abcde\n"},
+		{"v0.0.0-20261213232956-e6e902ce0b99", "rteval@v0.0.0-20261213232956-e6e902ce0b99\n"},
+		{"dev", "rteval@main\n"},
+		{"v0.1.0-3-gc91d874", "rteval@main\n"}, // make build past a tag
+		{"v0.1.0-dirty", "rteval@main\n"},      // make build with changes
+		{"c91d874", "rteval@main\n"},           // make build with no tag
+	} {
+		got := pinRteval(string(raw), tc.version)
+		if !strings.Contains(got, "cmd/"+tc.want) {
+			t.Errorf("%s: want install of %q:\n%s", tc.version, tc.want, got)
+		}
+		if pinned := tc.want != "rteval@main\n"; pinned == strings.Contains(got, "in place of @main") {
+			t.Errorf("%s: install comment not matched to the version", tc.version)
+		}
 	}
 }

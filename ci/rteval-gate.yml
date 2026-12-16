@@ -43,7 +43,7 @@ jobs:
 
       - name: Install rteval
         run: |
-          # Pin a commit in place of @main to keep the gate's measurement fixed.
+          # A release (@v1.2.3) in place of @main keeps the measurement fixed.
           go install github.com/tendant/rteval/cmd/rteval@main
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
           sudo apt-get install -y -qq ffmpeg > /dev/null
